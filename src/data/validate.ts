@@ -285,13 +285,30 @@ function validateMaps(data: GameData): void {
       assert(def.tagline.length > 0, `${path}: tagline vazia (omita o campo se não há descrição)`);
     }
     assertFinitePositive(def.arena.halfSize, `${path}.arena.halfSize`);
-
     if (def.playable) {
       playableCount++;
       assert(
         data.spawn.ringMaxRadius < def.arena.halfSize,
         `${path}: spawn.ringMaxRadius deve ser < arena.halfSize`,
       );
+      // Recheio do mapa: todo prop dentro da arena e com números sãos (a sim
+      // monta a grade de obstáculos a partir daqui).
+      const props = def.props ?? [];
+      for (let p = 0; p < props.length; p++) {
+        const prop = props[p]!;
+        const propPath = `${path}.props[${p}] (${prop.kind})`;
+        assert(
+          Number.isFinite(prop.x) && Number.isFinite(prop.z) && Number.isFinite(prop.rot),
+          `${propPath}: posição/giro inválidos`,
+        );
+        assert(Number.isFinite(prop.radius) && prop.radius >= 0, `${propPath}: radius deve ser >= 0`);
+        assert(Number.isFinite(prop.height) && prop.height >= 0, `${propPath}: height deve ser >= 0`);
+        assertFinitePositive(prop.size, `${propPath}.size`);
+        assert(
+          Math.max(Math.abs(prop.x), Math.abs(prop.z)) + prop.radius <= def.arena.halfSize,
+          `${propPath}: fora da arena`,
+        );
+      }
       // A curva de dificuldade é do mapa: jogável sem cronograma não abre.
       assert(
         def.spawnSchedule !== undefined,

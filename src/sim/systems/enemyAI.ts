@@ -2,6 +2,7 @@ import type { World } from '../world';
 import { EnemyState } from '../enemyState';
 import { allocOrb, freeEnemy } from '../pool';
 import { EnemyRank, enemyRadius } from '../enemyRank';
+import { DROP_CLEARANCE, OBSTACLE_MAX_ENEMY_RADIUS, pushOutOfObstacles, pushed } from '../obstacles';
 
 /**
  * Avança a FSM de cada inimigo e move os que estão em Chasing. A FSM
@@ -15,6 +16,22 @@ import { EnemyRank, enemyRadius } from '../enemyRank';
 /** Clamp simétrico em ±limit (borda da arena menos o raio do tipo). */
 function clampTo(value: number, limit: number): number {
   return value < -limit ? -limit : value > limit ? limit : value;
+}
+
+/**
+ * Cenário sólido (2026-12-03): inimigo PEQUENO de chão contorna prédio, árvore
+ * e lago. Os grandes (raio do tipo acima de `OBSTACLE_MAX_ENEMY_RADIUS`),
+ * elites e chefe atropelam — ver o porquê em sim/obstacles.ts. Voadores
+ * (`flyby`) nem chamam isto.
+ */
+function collideWithScenery(world: World, i: number, typeRadius: number): void {
+  if (typeRadius > OBSTACLE_MAX_ENEMY_RADIUS) return;
+  const { enemies } = world;
+  if (enemies.rank[i] !== EnemyRank.Normal) return;
+  if (pushOutOfObstacles(world.obstacles, enemies.posX[i]!, enemies.posZ[i]!, typeRadius)) {
+    enemies.posX[i] = pushed.x;
+    enemies.posZ[i] = pushed.z;
+  }
 }
 
 export function updateEnemyAI(world: World, dt: number): void {
@@ -45,6 +62,7 @@ export function updateEnemyAI(world: World, dt: number): void {
             enemies.posX[i] = enemies.posX[i]! + (dx / dist) * step;
             enemies.posZ[i] = enemies.posZ[i]! + (dz / dist) * step;
           }
+          collideWithScenery(world, i, type.radius);
           break;
         }
         case 'investida': {
@@ -70,6 +88,7 @@ export function updateEnemyAI(world: World, dt: number): void {
             const limit = world.arenaHalfSize - enemyRadius(world, i);
             enemies.posX[i] = clampTo(enemies.posX[i]! + enemies.dirX[i]! * step, limit);
             enemies.posZ[i] = clampTo(enemies.posZ[i]! + enemies.dirZ[i]! * step, limit);
+            collideWithScenery(world, i, type.radius);
           }
           break;
         }
@@ -104,10 +123,18 @@ export function updateEnemyAI(world: World, dt: number): void {
       if (enemies.stateTime[i]! >= type.dyingStateDuration) {
         const orbIndex = allocOrb(orbs);
         if (orbIndex >= 0) {
-          orbs.posX[orbIndex] = enemies.posX[i]!;
-          orbs.posZ[orbIndex] = enemies.posZ[i]!;
-          orbs.prevX[orbIndex] = enemies.posX[i]!;
-          orbs.prevZ[orbIndex] = enemies.posZ[i]!;
+          // Quem atravessa o cenário pode morrer dentro de um prédio: o orbe
+          // sai para a borda do obstáculo, ao alcance do jogador.
+          let orbX = enemies.posX[i]!;
+          let orbZ = enemies.posZ[i]!;
+          if (pushOutOfObstacles(world.obstacles, orbX, orbZ, DROP_CLEARANCE)) {
+            orbX = pushed.x;
+            orbZ = pushed.z;
+          }
+          orbs.posX[orbIndex] = orbX;
+          orbs.posZ[orbIndex] = orbZ;
+          orbs.prevX[orbIndex] = orbX;
+          orbs.prevZ[orbIndex] = orbZ;
           // Elite rende mais XP (`data.elite.xpMult`); os demais, o do tipo.
           orbs.xpValue[orbIndex] =
             enemies.rank[i] === EnemyRank.Elite ? type.xpValue * data.elite.xpMult : type.xpValue;

@@ -20,13 +20,32 @@ import { applyVertexSnap } from './retro';
 import { createNatureProps } from './props';
 import type { GroundHeightFn } from './terrain';
 import { CORCOVADO_X, CORCOVADO_Z } from './terrain';
+import type { MapProp } from '../data/mapProps';
+import { CITY_STREET_SPACING } from '../data/mapProps';
+import { buildMapProps } from './mapProps';
+
+/** Lado de um segmento do chão com relevo (u): fino o bastante para as ladeiras. */
+const GROUND_SEGMENT = 3;
+
+/** Chão quadrado de lado `size`, subdividido e deformado pelo relevo. */
+function createGroundGeometry(size: number, ground: GroundHeightFn, segment = GROUND_SEGMENT): THREE.PlaneGeometry {
+  const segments = Math.max(24, Math.round(size / segment));
+  const geometry = new THREE.PlaneGeometry(size, size, segments, segments);
+  geometry.rotateX(-Math.PI / 2);
+  displaceGround(geometry, ground);
+  return geometry;
+}
 
 /**
  * Rua de cidade tosca: asfalto rabiscado, faixas tortas, guia zebrada e prédios
  * inclinados atrás da névoa. `halfSize` vem do MapDef do mapa escolhido
  * (`gameData.arena` saiu da tabela — decisão de 2026-11-17).
  */
-export function createArena(halfSize: number): THREE.Group {
+export function createArena(
+  halfSize: number,
+  ground: GroundHeightFn,
+  props: readonly MapProp[],
+): THREE.Group {
   const group = new THREE.Group();
   const half = halfSize;
   const size = half * 2;
@@ -36,19 +55,19 @@ export function createArena(halfSize: number): THREE.Group {
   asphalt.wrapS = THREE.RepeatWrapping;
   asphalt.wrapT = THREE.RepeatWrapping;
   asphalt.repeat.set(half / 2, half / 2);
-  // Subdividido: com um quad único, os cantos ficam atrás da câmera e o
-  // vertex snapping deformaria a parte visível (flicker ao mover).
+  // Subdividido e deformado pelo relevo (ladeiras dos bairros — 2026-12-03).
   const floor = new THREE.Mesh(
-    new THREE.PlaneGeometry(size, size, 24, 24),
+    createGroundGeometry(size, ground),
     applyVertexSnap(new THREE.MeshLambertMaterial({ map: asphalt })),
   );
-  floor.rotation.x = -Math.PI / 2;
   group.add(floor);
 
-  group.add(createRoadLines(size));
+  group.add(createStreets(half, ground));
   addBorders(group, half, size);
   addBuildings(group, half);
-  addCityDetails(group, half);
+  addCityDetails(group, half, ground);
+  // Recheio do bairro: prédios, sobrados, praças, obras, carros, postes.
+  group.add(buildMapProps(props, ground));
 
   return group;
 }
@@ -60,7 +79,11 @@ export function createArena(halfSize: number): THREE.Group {
  * grande subdividida (vertex snapping PS1 deformaria o quad único) e nenhuma
  * colisão fora da arena.
  */
-export function createFeiraArena(halfSize: number): THREE.Group {
+export function createFeiraArena(
+  halfSize: number,
+  ground: GroundHeightFn,
+  props: readonly MapProp[],
+): THREE.Group {
   const group = new THREE.Group();
   const half = halfSize;
   const size = half * 2;
@@ -71,15 +94,16 @@ export function createFeiraArena(halfSize: number): THREE.Group {
   dirt.wrapT = THREE.RepeatWrapping;
   dirt.repeat.set(half / 2, half / 2);
   const floor = new THREE.Mesh(
-    new THREE.PlaneGeometry(size, size, 24, 24),
+    createGroundGeometry(size, ground),
     applyVertexSnap(new THREE.MeshLambertMaterial({ map: dirt })),
   );
-  floor.rotation.x = -Math.PI / 2;
   group.add(floor);
 
   addCrateBorders(group, half, size);
   addMarketStalls(group, half);
   addFeiraDetails(group, half);
+  // Recheio: ruas de barracas, vilas, igreja, roça, lagos, mato.
+  group.add(buildMapProps(props, ground));
 
   return group;
 }
@@ -123,7 +147,8 @@ function addMarketStalls(group: THREE.Group, half: number): void {
     );
   }
 
-  const perSide = 8;
+  // Uma barraca a cada ~7,5 u de borda (eram 8 por lado na arena de 60).
+  const perSide = Math.max(8, Math.round(half / 7.5));
   for (let side = 0; side < 4; side++) {
     for (let slot = 0; slot < perSide; slot++) {
       const stall = new THREE.Group();
@@ -185,16 +210,21 @@ function addMarketStalls(group: THREE.Group, half: number): void {
   }
 }
 
-/** Duas "avenidas" cruzando o centro: faixa amarela pintada sem capricho. */
-function createRoadLines(size: number): THREE.Group {
-  const lines = new THREE.Group();
+/**
+ * Malha de avenidas do bairro (2026-12-03): uma a cada `CITY_STREET_SPACING`
+ * nos dois eixos, cada uma com a faixa amarela pintada sem capricho; e, entre
+ * elas, a CALÇADA de cada quarteirão (forro de concreto mais claro). Tudo é
+ * forro sobre o chão: acompanha o relevo vértice a vértice e se afasta dele
+ * no depth buffer por polygonOffset + altura (sem isso pisca em z-fighting).
+ */
+function createStreets(half: number, ground: GroundHeightFn): THREE.Group {
+  const streets = new THREE.Group();
+  const size = half * 2;
 
   const texture = createRoadLineTexture();
   texture.wrapT = THREE.RepeatWrapping;
   texture.repeat.set(1, size / 8);
-  // polygonOffset + altura maior afastam a faixa do chão no depth buffer
-  // (sem isso ela pisca em z-fighting à distância).
-  const material = applyVertexSnap(
+  const lineMaterial = applyVertexSnap(
     new THREE.MeshBasicMaterial({
       map: texture,
       transparent: true,
@@ -204,18 +234,39 @@ function createRoadLines(size: number): THREE.Group {
       polygonOffsetUnits: -2,
     }),
   );
-
-  // Subdividida no comprimento: as pontas ficam atrás da câmera (ver chão).
-  const geometry = new THREE.PlaneGeometry(0.45, size, 1, 24);
-  for (const alongX of [false, true]) {
-    const stripe = new THREE.Mesh(geometry, material);
-    stripe.rotation.x = -Math.PI / 2;
-    if (alongX) stripe.rotation.z = Math.PI / 2;
-    stripe.position.y = 0.05;
-    lines.add(stripe);
+  const segments = Math.round(size / GROUND_SEGMENT);
+  for (let offset = -half + CITY_STREET_SPACING; offset < half; offset += CITY_STREET_SPACING) {
+    for (const alongX of [false, true]) {
+      const geometry = new THREE.PlaneGeometry(0.45, size, 1, segments);
+      geometry.rotateX(-Math.PI / 2);
+      if (alongX) geometry.rotateY(Math.PI / 2);
+      geometry.translate(alongX ? 0 : offset, 0, alongX ? offset : 0);
+      displaceGround(geometry, ground, 0.06);
+      streets.add(new THREE.Mesh(geometry, lineMaterial));
+    }
   }
 
-  return lines;
+  const sidewalkMaterial = applyVertexSnap(
+    new THREE.MeshLambertMaterial({
+      color: 0x6a6870,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    }),
+  );
+  const blockSize = CITY_STREET_SPACING - 11;
+  const blockSegments = Math.round(blockSize / GROUND_SEGMENT);
+  for (let cx = -half + CITY_STREET_SPACING / 2; cx < half; cx += CITY_STREET_SPACING) {
+    for (let cz = -half + CITY_STREET_SPACING / 2; cz < half; cz += CITY_STREET_SPACING) {
+      const geometry = new THREE.PlaneGeometry(blockSize, blockSize, blockSegments, blockSegments);
+      geometry.rotateX(-Math.PI / 2);
+      geometry.translate(cx, 0, cz);
+      displaceGround(geometry, ground, 0.04);
+      streets.add(new THREE.Mesh(geometry, sidewalkMaterial));
+    }
+  }
+
+  return streets;
 }
 
 /** Bordas da arena viram guia de calçada zebrada (amarelo/preto torto). */
@@ -253,7 +304,8 @@ function addBuildings(group: THREE.Group, half: number): void {
     );
   }
 
-  const perSide = 7;
+  // Um prédio a cada ~8,5 u de borda (eram 7 por lado na arena de 60).
+  const perSide = Math.max(7, Math.round(half / 8.5));
   for (let side = 0; side < 4; side++) {
     for (let slot = 0; slot < perSide; slot++) {
       const width = 6 + rnd() * 5;
@@ -312,7 +364,11 @@ function displaceGround(geometry: THREE.BufferGeometry, ground: GroundHeightFn, 
   geometry.computeVertexNormals();
 }
 
-export function createRioArena(halfSize: number, ground: GroundHeightFn): THREE.Group {
+export function createRioArena(
+  halfSize: number,
+  ground: GroundHeightFn,
+  props: readonly MapProp[],
+): THREE.Group {
   const group = new THREE.Group();
   const half = halfSize;
   const size = half * 2;
@@ -326,9 +382,8 @@ export function createRioArena(halfSize: number, ground: GroundHeightFn): THREE.
   morroGround.wrapS = THREE.RepeatWrapping;
   morroGround.wrapT = THREE.RepeatWrapping;
   morroGround.repeat.set((half + 30) / 2, (half + 30) / 2);
-  const floorGeometry = new THREE.PlaneGeometry(size + 60, size + 60, 128, 128);
-  floorGeometry.rotateX(-Math.PI / 2);
-  displaceGround(floorGeometry, ground);
+  // ~2,3 u por segmento em qualquer tamanho de arena (eram 128 fixos).
+  const floorGeometry = createGroundGeometry(size + 60, ground, 2.3);
   const floor = new THREE.Mesh(
     floorGeometry,
     applyVertexSnap(new THREE.MeshLambertMaterial({ map: morroGround })),
@@ -342,6 +397,8 @@ export function createRioArena(halfSize: number, ground: GroundHeightFn): THREE.
   addPaoDeAcucar(group, half);
   addCasarioDoMorro(group, half, ground);
   addRioDetails(group, half, ground);
+  // Recheio: favela nas encostas, espigões da orla, quiosques, mata e pedras.
+  group.add(buildMapProps(props, ground));
 
   return group;
 }
@@ -379,7 +436,7 @@ function addCalcadao(group: THREE.Group, half: number, ground: GroundHeightFn): 
     }),
   );
 
-  const geometry = new THREE.PlaneGeometry(half * 2, 6, 48, 2);
+  const geometry = new THREE.PlaneGeometry(half * 2, 6, Math.round(half / 2.3), 2);
   geometry.rotateX(-Math.PI / 2);
   geometry.translate(0, 0, half - 3);
   displaceGround(geometry, ground, 0.06);
@@ -397,7 +454,7 @@ function addPraia(group: THREE.Group, half: number, ground: GroundHeightFn): voi
   sand.wrapS = THREE.RepeatWrapping;
   sand.wrapT = THREE.RepeatWrapping;
   sand.repeat.set((half + 30) / 2, 5);
-  const sandGeometry = new THREE.PlaneGeometry(half * 2 + 60, 20, 48, 6);
+  const sandGeometry = new THREE.PlaneGeometry(half * 2 + 60, 20, Math.round(half / 2.3), 6);
   sandGeometry.rotateX(-Math.PI / 2);
   sandGeometry.translate(0, 0, half + 10);
   displaceGround(sandGeometry, ground, 0.05);
@@ -424,18 +481,23 @@ function addPraia(group: THREE.Group, half: number, ground: GroundHeightFn): voi
 
   // Guarda-sóis tortos na faixa de areia, com a lona listrada das barracas.
   const poleMaterial = applyVertexSnap(new THREE.MeshLambertMaterial({ color: 0x8a6a44 }));
-  for (let i = 0; i < 13; i++) {
-    const x = -half + 8 + i * ((half * 2 - 16) / 12) + (rnd() - 0.5) * 5;
+  // Uma lona por variante, compartilhada (era uma textura nova por guarda-sol).
+  const lonaMaterials: THREE.MeshLambertMaterial[] = [];
+  for (let v = 0; v < AWNING_VARIANTS; v++) {
+    lonaMaterials.push(applyVertexSnap(new THREE.MeshLambertMaterial({ map: createAwningTexture(v) })));
+  }
+  const umbrellas = Math.round(half / 8);
+  for (let i = 0; i < umbrellas; i++) {
+    const x = -half + 8 + i * ((half * 2 - 16) / (umbrellas - 1)) + (rnd() - 0.5) * 5;
     const z = half + 3.5 + rnd() * 5;
     const base = ground(x, z);
 
     const umbrella = new THREE.Group();
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 2.4, 5), poleMaterial);
     pole.position.y = 1.2;
-    const canvasTexture = createAwningTexture(Math.floor(rnd() * AWNING_VARIANTS));
     const top = new THREE.Mesh(
       new THREE.ConeGeometry(1.6, 0.8, 7),
-      applyVertexSnap(new THREE.MeshLambertMaterial({ map: canvasTexture })),
+      lonaMaterials[Math.floor(rnd() * AWNING_VARIANTS) % AWNING_VARIANTS]!,
     );
     top.position.y = 2.4;
     umbrella.add(pole, top);
@@ -454,10 +516,11 @@ function addPraia(group: THREE.Group, half: number, ground: GroundHeightFn): voi
 function addMureta(group: THREE.Group, half: number, size: number, ground: GroundHeightFn): void {
   const material = applyVertexSnap(new THREE.MeshLambertMaterial({ color: 0xcfc8b4 }));
   for (const sign of [-1, 1]) {
-    const geometryX = new THREE.BoxGeometry(size + 1, 0.7, 0.45, 96, 1, 1);
+    const wallSegments = Math.round(size / 2.3);
+    const geometryX = new THREE.BoxGeometry(size + 1, 0.7, 0.45, wallSegments, 1, 1);
     geometryX.translate(0, 0.35, sign * (half + 0.22));
     raiseOnGround(geometryX, ground);
-    const geometryZ = new THREE.BoxGeometry(0.45, 0.7, size + 1, 1, 1, 96);
+    const geometryZ = new THREE.BoxGeometry(0.45, 0.7, size + 1, 1, 1, wallSegments);
     geometryZ.translate(sign * (half + 0.22), 0.35, 0);
     raiseOnGround(geometryZ, ground);
     group.add(new THREE.Mesh(geometryX, material), new THREE.Mesh(geometryZ, material));
@@ -550,10 +613,11 @@ function addCasarioDoMorro(group: THREE.Group, half: number, ground: GroundHeigh
     );
   }
 
-  for (let i = 0; i < 28; i++) {
+  const casas = Math.round(half / 3.2);
+  for (let i = 0; i < casas; i++) {
     const out = 3 + rnd() * 16; // distância além da borda (dentro do chão estendido)
     const x = -(half + out);
-    const z = -44 + rnd() * 88;
+    const z = (rnd() - 0.5) * (half * 1.6);
     const w = 1.8 + rnd() * 1.2;
     const h = 1.8 + rnd() * 1.4;
     const d = 1.8 + rnd() * 1.2;
@@ -593,7 +657,7 @@ function addCasarioDoMorro(group: THREE.Group, half: number, ground: GroundHeigh
  * entulho, montes de areia/brita e placas zebradas. (As faixas de pedestre
  * de 2026-11-24 saíram no mesmo dia, a pedido do autor.)
  */
-function addCityDetails(group: THREE.Group, half: number): void {
+function addCityDetails(group: THREE.Group, half: number, ground: GroundHeightFn): void {
   const rnd = makeRng(1930);
 
   // Bueiros: círculos escuros espalhados no asfalto.
@@ -606,55 +670,21 @@ function addCityDetails(group: THREE.Group, half: number): void {
     }),
   );
   const bueiroGeometry = new THREE.CircleGeometry(0.5, 8);
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < Math.round(half / 3); i++) {
     const bueiro = new THREE.Mesh(bueiroGeometry, bueiroMaterial);
     bueiro.rotation.x = -Math.PI / 2;
-    bueiro.position.set((rnd() - 0.5) * (half * 2 - 16), 0.04, (rnd() - 0.5) * (half * 2 - 16));
+    // Na pista de uma avenida (a malha de CITY_STREET_SPACING), nunca na calçada.
+    const street = Math.round(((rnd() - 0.5) * (half * 2 - 60)) / CITY_STREET_SPACING) * CITY_STREET_SPACING;
+    const along = (rnd() - 0.5) * (half * 2 - 16);
+    const x = i % 2 === 0 ? street + 2.4 : along;
+    const z = i % 2 === 0 ? along : street - 2.4;
+    bueiro.position.set(x, ground(x, z) + 0.07, z);
     group.add(bueiro);
   }
 
-  // Postes de luz acesos ao longo das avenidas (o entardecer pede luz).
+  // Os postes de luz acesos agora vêm do recheio do mapa (data/mapProps.ts,
+  // kind 'poste'): um a cada 20 u em TODAS as avenidas.
   const posteMaterial = applyVertexSnap(new THREE.MeshLambertMaterial({ color: 0x4a4a52 }));
-  const lampadaMaterial = applyVertexSnap(new THREE.MeshBasicMaterial({ color: 0xffd98a }));
-  const manchaMaterial = new THREE.MeshBasicMaterial({
-    color: 0xffc96b,
-    transparent: true,
-    opacity: 0.2,
-    depthWrite: false,
-    polygonOffset: true,
-    polygonOffsetFactor: -1,
-    polygonOffsetUnits: -1,
-  });
-  const hasteGeometry = new THREE.CylinderGeometry(0.09, 0.12, 4.4, 5);
-  const bracoGeometry = new THREE.BoxGeometry(1.2, 0.12, 0.12);
-  const lampadaGeometry = new THREE.BoxGeometry(0.5, 0.2, 0.3);
-  const manchaGeometry = new THREE.CircleGeometry(2.6, 10);
-  for (let i = 0; i < 10; i++) {
-    const alongAvenueX = i < 5;
-    const along = -40 + (i % 5) * 20;
-    const side = i % 2 === 0 ? 1 : -1;
-    const x = alongAvenueX ? along : side * 4;
-    const z = alongAvenueX ? side * 4 : along;
-
-    const poste = new THREE.Group();
-    const haste = new THREE.Mesh(hasteGeometry, posteMaterial);
-    haste.position.y = 2.2;
-    const braco = new THREE.Mesh(bracoGeometry, posteMaterial);
-    braco.position.set(-0.55, 4.3, 0);
-    const lampada = new THREE.Mesh(lampadaGeometry, lampadaMaterial);
-    lampada.position.set(-1.05, 4.2, 0);
-    poste.add(haste, braco, lampada);
-    // Braço apontando para a pista (o centro da avenida).
-    poste.rotation.y = alongAvenueX ? (side > 0 ? Math.PI / 2 : -Math.PI / 2) : side > 0 ? Math.PI : 0;
-    poste.rotation.z = (rnd() - 0.5) * 0.05;
-    poste.position.set(x, 0, z);
-    group.add(poste);
-
-    const mancha = new THREE.Mesh(manchaGeometry, manchaMaterial);
-    mancha.rotation.x = -Math.PI / 2;
-    mancha.position.set(alongAvenueX ? x : x - side * 1.05, 0.03, alongAvenueX ? z - side * 1.05 : z);
-    group.add(mancha);
-  }
 
   // Caçambas de entulho tortas junto à guia, por fora.
   const cacambaMaterial = applyVertexSnap(new THREE.MeshLambertMaterial({ color: 0xb0582a }));
@@ -799,7 +829,7 @@ function addFeiraDetails(group: THREE.Group, half: number): void {
   const nature = createNatureProps();
 
   // Árvores de praça no anel de fora, entre as barracas.
-  for (let i = 0; i < 14; i++) {
+  for (let i = 0; i < Math.round(half / 4); i++) {
     const tree = nature.arvore(rnd);
     const side = i % 4;
     const along = (rnd() - 0.5) * (half * 2 - 12);
@@ -812,11 +842,12 @@ function addFeiraDetails(group: THREE.Group, half: number): void {
     group.add(tree);
   }
 
-  // Varais de bandeirinhas nas DIAGONAIS da arena (altura ~7 u: por cima de
-  // todo mundo), pendurados em postes de madeira nos 4 cantos.
+  // Varais de bandeirinhas nas DIAGONAIS do LARGO central (altura ~7 u: por
+  // cima de todo mundo), pendurados em postes de madeira nos 4 cantos dele —
+  // o largo é a antiga arena inteira; o mapa ampliado cresce em volta.
   const madeiraMaterial = applyVertexSnap(new THREE.MeshLambertMaterial({ color: 0x8a6a44 }));
   const posteGeometry = new THREE.CylinderGeometry(0.08, 0.11, 7.4, 5);
-  const corner = half - 2;
+  const corner = 30;
   for (const sx of [-1, 1]) {
     for (const sz of [-1, 1]) {
       const poste = new THREE.Mesh(posteGeometry, madeiraMaterial);
@@ -1033,17 +1064,8 @@ function addRioDetails(group: THREE.Group, half: number, ground: GroundHeightFn)
   const rnd = makeRng(2016);
   const nature = createNatureProps();
 
-  // Coqueiros do calçadão (faixa plana da orla, dentro da arena).
-  for (let i = 0; i < 10; i++) {
-    const palm = nature.coqueiro(rnd);
-    const x = -half + 12 + i * ((half * 2 - 24) / 9) + (rnd() - 0.5) * 6;
-    const z = half - 5.5 + (rnd() - 0.5) * 2;
-    palm.position.set(x, ground(x, z), z);
-    palm.scale.setScalar(1.0 + rnd() * 0.35);
-    group.add(palm);
-  }
   // Coqueiros da areia, já fora da arena.
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < Math.round(half / 14); i++) {
     const palm = nature.coqueiro(rnd);
     const x = -half + 20 + rnd() * (half * 2 - 40);
     const z = half + 4 + rnd() * 5;
@@ -1051,38 +1073,8 @@ function addRioDetails(group: THREE.Group, half: number, ground: GroundHeightFn)
     group.add(palm);
   }
 
-  // Mata e pedras nas encostas: rejeição na altura do relevo — aceita só
-  // encosta (nem o plano do spawn, nem o cume do Corcovado, nem a orla).
-  const scatter = (
-    count: number,
-    minHeight: number,
-    maxHeight: number,
-    place: (x: number, z: number, y: number) => void,
-  ): void => {
-    let placed = 0;
-    for (let attempt = 0; attempt < count * 30 && placed < count; attempt++) {
-      const x = (rnd() - 0.5) * (half * 2 - 16);
-      const z = (rnd() - 0.5) * (half * 2 - 16);
-      const h = ground(x, z);
-      if (h < minHeight || h > maxHeight) continue;
-      if (Math.hypot(x, z) < 32) continue; // o spawn nasce no plano limpo
-      place(x, z, h);
-      placed++;
-    }
-  };
-  scatter(36, 2.5, 12, (x, z, y) => {
-    const tree = nature.arvore(rnd);
-    tree.position.set(x, y - 0.15, z);
-    tree.scale.setScalar(0.9 + rnd() * 1.0);
-    group.add(tree);
-  });
-  scatter(12, 1.5, 14, (x, z, y) => {
-    const rock = nature.pedra(rnd);
-    rock.position.x = x;
-    rock.position.y += y - 0.3;
-    rock.position.z = z;
-    group.add(rock);
-  });
+  // Coqueiros do calçadão, mata e pedras das encostas agora vêm do recheio
+  // do mapa (data/mapProps.ts) — e são obstáculo de verdade.
 
   // Barcos no mar (y do mar: -1.95 — ver addPraia), dois deles à vela.
   const cascoGeometry = new THREE.BoxGeometry(3.2, 0.8, 1.4);
@@ -1091,22 +1083,27 @@ function addRioDetails(group: THREE.Group, half: number, ground: GroundHeightFn)
   const velaGeometry = new THREE.BoxGeometry(0.06, 1.6, 1.1);
   const velaMaterial = applyVertexSnap(new THREE.MeshLambertMaterial({ color: 0xe8e4da }));
   const mastroMaterial = applyVertexSnap(new THREE.MeshLambertMaterial({ color: 0x5a3c22 }));
-  for (let i = 0; i < 4; i++) {
+  const barcos = 9;
+  for (let i = 0; i < barcos; i++) {
     const barco = new THREE.Group();
     const casco = new THREE.Mesh(
       cascoGeometry,
-      applyVertexSnap(new THREE.MeshLambertMaterial({ color: cascoColors[i]! })),
+      applyVertexSnap(new THREE.MeshLambertMaterial({ color: cascoColors[i % cascoColors.length]! })),
     );
     casco.position.y = 0.25;
     barco.add(casco);
-    if (i < 2) {
+    if (i % 2 === 0) {
       const mastro = new THREE.Mesh(mastroGeometry, mastroMaterial);
       mastro.position.y = 1.7;
       const vela = new THREE.Mesh(velaGeometry, velaMaterial);
       vela.position.set(0.35, 1.9, 0);
       barco.add(mastro, vela);
     }
-    barco.position.set(-80 + i * 52 + (rnd() - 0.5) * 16, -1.7, half + 24 + rnd() * 18);
+    barco.position.set(
+      -half + 20 + (i * (half * 2 - 40)) / (barcos - 1) + (rnd() - 0.5) * 16,
+      -1.7,
+      half + 24 + rnd() * 18,
+    );
     barco.rotation.y = rnd() * Math.PI * 2;
     barco.rotation.z = (rnd() - 0.5) * 0.08;
     group.add(barco);
@@ -1115,7 +1112,7 @@ function addRioDetails(group: THREE.Group, half: number, ground: GroundHeightFn)
   // Quiosques de praia (balcão redondo + chapéu de palha) e trave de futebol.
   const palhaMaterial = applyVertexSnap(new THREE.MeshLambertMaterial({ color: 0xc2a95a }));
   const balcaoMaterial = applyVertexSnap(new THREE.MeshLambertMaterial({ color: 0xd8d4c8 }));
-  for (const qx of [-34, 42]) {
+  for (const qx of [-148, -92, -34, 42, 96, 150]) {
     const quiosque = new THREE.Group();
     const balcao = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 1.1, 8), balcaoMaterial);
     balcao.position.y = 0.55;

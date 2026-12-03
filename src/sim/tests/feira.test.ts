@@ -45,7 +45,7 @@ describe('mapa feira', () => {
   it('mapId e arena vêm do mapa escolhido', () => {
     const world = makeFeiraWorld();
     expect(world.mapId).toBe('feira');
-    expect(world.arenaHalfSize).toBe(60);
+    expect(world.arenaHalfSize).toBe(150); // ampliação de 2026-12-03 (era 60)
   });
 });
 

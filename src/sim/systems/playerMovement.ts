@@ -1,5 +1,6 @@
 import type { World } from '../world';
 import type { InputFrame } from '../tick';
+import { pushOutOfObstacles, pushed } from '../obstacles';
 
 /** Velocidade inicial do pulo (u/s). Ápice = SPEED²/(2·GRAVITY) ≈ 2,1 u. */
 const JUMP_SPEED = 9;
@@ -30,6 +31,14 @@ export function updatePlayerMovement(world: World, input: InputFrame, dt: number
     const facingLength = Math.hypot(moveX, moveZ);
     player.facingX = moveX / facingLength;
     player.facingZ = moveZ / facingLength;
+  }
+
+  // Cenário sólido (2026-12-03): prédio, árvore, lago… empurram para fora.
+  // Antes do clamp da arena, que tem a palavra final. O pulo não passa por
+  // cima: são altos demais.
+  if (pushOutOfObstacles(world.obstacles, player.x, player.z, world.stats.playerRadius)) {
+    player.x = pushed.x;
+    player.z = pushed.z;
   }
 
   const limit = world.arenaHalfSize - world.stats.playerRadius;

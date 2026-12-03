@@ -26,7 +26,7 @@ describe('mapa rio', () => {
   it('mapId e arena vêm do mapa escolhido', () => {
     const world = makeTestWorld({ data: cloneGameData(), mapId: 'rio' });
     expect(world.mapId).toBe('rio');
-    // 110 desde a ampliação de 2026-11-23 (o maior mapa — ver data/maps.ts).
-    expect(world.arenaHalfSize).toBe(110);
+    // 200 desde a ampliação de 2026-12-03 (o maior mapa — ver data/maps.ts).
+    expect(world.arenaHalfSize).toBe(200);
   });
 });

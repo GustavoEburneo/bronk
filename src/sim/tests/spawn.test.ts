@@ -77,8 +77,9 @@ describe('spawn de inimigos', () => {
     for (const type of data.enemyTypes) type.maxHp = 1e6;
     const world = makeTestWorld({ data, seed: 5 });
     // Player no canto: boa parte do anel cai fora da arena.
-    world.player.x = 59;
-    world.player.z = 59;
+    const corner = mapById(data, 'cidade').arena.halfSize - 1;
+    world.player.x = corner;
+    world.player.z = corner;
     const limit = mapById(data, 'cidade').arena.halfSize - baseEnemyType(data).radius;
 
     const samples = collectSpawnPositions(world, 240);

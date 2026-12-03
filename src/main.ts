@@ -27,9 +27,13 @@ import { mulberry32 } from './sim/rng';
 import { createKeyboardInput, rotateFrameToCamera } from './app/input';
 import { createMouseLook } from './app/mouseLook';
 import { createPerf } from './app/perf';
+import { createFrameStats } from './app/frameStats';
+import { createDebugLog } from './app/debugLog';
+import type { DebugSection } from './ui/debugOverlay';
+import { createDebugOverlay } from './ui/debugOverlay';
 import type { GameLoopHandle } from './app/gameLoop';
 import { startGameLoop } from './app/gameLoop';
-import { createRenderer } from './render/renderer';
+import { RENDER_STAGES, createRenderer } from './render/renderer';
 import { createAudio } from './audio/audio';
 import { setSnapEnabled } from './render/retro';
 import { createHud } from './ui/hud';
@@ -47,7 +51,7 @@ import { createMetaStore } from './meta/metaStore';
 import { createSettingsStore } from './meta/settingsStore';
 import { buildRunCeremony } from './meta/runCeremony';
 import { createRunSignalReader } from './sim/runSignals';
-import { createComboTracker } from './app/combo';
+import { COMBO_MILESTONES, createComboTracker } from './app/combo';
 import {
   BOSS_KILL_FREEZE_MS,
   BOSS_KILL_SLOW_MS,
@@ -65,6 +69,8 @@ import {
 //                     o passe gráfico; era o contrário)
 //   ?debug=1        → mostra a linha FPS/sim/render da HUD (F3 alterna na run;
 //                     lido em src/ui/hud.ts)
+//   ?log=1          → abre a tela de diagnóstico no boot (a tecla ' alterna; lido em
+//                     src/ui/debugOverlay.ts) — o caminho do celular
 // Overrides para verificação (o estado desejado entra direto, sem jogar até o
 // sorteio dar o build; valem também após o restart):
 //   ?melhorias=cafe,cafe,bocao → aplica melhorias por id na criação do mundo
@@ -73,6 +79,8 @@ import {
 //                     (ids de src/data/orelhaoOffers.ts); id inválido → Error
 //   ?raspadinha=1   → abre uma raspadinha direto na criação do mundo
 //   ?desafio=2026-12-03 → força a data do desafio do dia (menu e partida)
+//   ?pos=80,-60     → nasce em (x, z) em vez do centro: conferir um canto do
+//                     mapa sem atravessá-lo a pé (vale na criação e no restart)
 //   ?tempo=400      → inicia world.time em N segundos: fases tardias do
 //                     cronograma de spawn (e a taxa crescente) sem jogar até
 //                     lá; vale na criação E no restart
@@ -117,6 +125,7 @@ if (offerOverrideId !== null && offerOverride < 0) {
 }
 const seedOverride = readNumber(params, 'seed');
 const startTimeOverride = readNumber(params, 'tempo');
+const startPosOverride = readStartPosition(params);
 
 const canvasOrNull = document.querySelector<HTMLCanvasElement>('#game');
 const hudElementOrNull = document.querySelector<HTMLElement>('#hud');
@@ -139,6 +148,28 @@ const renderer = createRenderer(canvas, {
 });
 const perf = createPerf();
 const hud = createHud(hudElement);
+
+// Tela de diagnóstico (tecla '): histórico de frames + registro de eventos. Os dois
+// são alimentados sempre (custo desprezível); o painel só lê quando aberto.
+const frameStats = createFrameStats();
+const debugLog = createDebugLog();
+const logEvent = (text: string): void => debugLog.push(text, performance.now());
+logEvent(`jogo carregado · janela ${window.innerWidth}×${window.innerHeight}`);
+window.addEventListener('error', (event) => logEvent(`ERRO: ${event.message}`));
+window.addEventListener('unhandledrejection', (event) =>
+  logEvent(`ERRO (promise): ${String(event.reason)}`),
+);
+document.addEventListener('visibilitychange', () =>
+  logEvent(document.hidden ? 'aba foi para segundo plano' : 'aba voltou ao primeiro plano'),
+);
+canvas.addEventListener('webglcontextlost', () => logEvent('ERRO: contexto WebGL perdido'));
+/** Frame acima disto entra no registro com o culpado (ms). */
+const LONG_FRAME_MS = 50;
+/** No máximo um aviso de frame longo a cada tanto (ms): rajada não varre o log. */
+const LONG_FRAME_LOG_INTERVAL_MS = 500;
+let lastLongFrameLogAt = Number.NEGATIVE_INFINITY;
+/** Situação da partida no frame anterior: a troca vai para o registro. */
+let lastPhase = '';
 // Cofre de meta-progressão (bananas + talentos), vida do APP como o renderer:
 // carregado uma vez do localStorage; loja compra e fim de run credita via API.
 const meta = createMetaStore(data);
@@ -191,6 +222,10 @@ let selection: MatchSelection | null = null;
 let loop: GameLoopHandle | null = null;
 /** Desafio do dia em jogo, ou null em partida normal. */
 let activeDaily: DailyChallenge | null = null;
+/** Combo do último frame (só para a tela de diagnóstico). */
+let debugCombo = 0;
+
+createDebugOverlay({ log: debugLog, frames: frameStats, sections: buildDebugSections });
 
 /** O desafio de HOJE (fuso de Brasília), ou o da data forçada por URL. */
 function todaysChallenge(): DailyChallenge {
@@ -413,17 +448,24 @@ function startMatch(picked: MatchSelection, daily: DailyChallenge | null = null)
         timeFx.reset();
       }
       const combo = comboTracker.update(signals.kills, currentWorld.time);
+      debugCombo = combo.count;
+      recordDebugFrame(currentWorld, signals, combo.milestone);
       const reduceEffects = settings.reduceEffects;
       if (!reduceEffects) {
         const now = performance.now();
         if (signals.heavyKills > 0 && timeFx.freeze(HEAVY_KILL_FREEZE_MS, now)) {
           renderer.addTrauma(TRAUMA_HEAVY_KILL);
+          logEvent(`hit-stop de ${HEAVY_KILL_FREEZE_MS} ms (abate pesado) — congelamento PROPOSITAL`);
         }
         // Elite/chefe no chão: parada mais longa e um respiro em câmera lenta.
         if (signals.eliteKills > 0 || signals.bossDefeated) {
           timeFx.freeze(BOSS_KILL_FREEZE_MS, now);
           timeFx.slow(BOSS_KILL_SLOW_SCALE, BOSS_KILL_SLOW_MS, now);
           renderer.addTrauma(TRAUMA_ELITE_KILL);
+          logEvent(
+            `hit-stop de ${BOSS_KILL_FREEZE_MS} ms + câmera lenta de ${BOSS_KILL_SLOW_MS} ms ` +
+              '(elite/chefe) — PROPOSITAL',
+          );
         }
         if (signals.levelUps > 0) renderer.addTrauma(TRAUMA_LEVEL_UP);
         if (combo.milestone >= 0) renderer.addTrauma(TRAUMA_COMBO_MILESTONE);
@@ -478,6 +520,12 @@ function startMatch(picked: MatchSelection, daily: DailyChallenge | null = null)
   });
 
   appState = 'match';
+  frameStats.reset();
+  lastPhase = '';
+  logEvent(
+    `partida iniciada: ${world.data.characters[world.characterIndex]!.id} em ${world.mapId}` +
+      (daily !== null ? ` (desafio ${daily.dateKey})` : ''),
+  );
 }
 
 /**
@@ -502,6 +550,157 @@ function returnToMenu(entry: ScreenFlowEntry = 'character'): void {
 
   appState = 'menu';
   flow.show(entry);
+  logEvent('partida encerrada: de volta ao menu');
+}
+
+// ---------------------------------------------------------------------------
+// Tela de diagnóstico (tecla '): o que entra no registro e o que o painel mostra
+// ---------------------------------------------------------------------------
+
+/** Situação da partida numa palavra (a troca dela vai para o registro). */
+function matchPhase(current: World): string {
+  if (current.status !== 'running') return current.status === 'victory' ? 'vitória' : 'fim da run';
+  if (pauseOverlay.visible) return 'pausado';
+  if (current.orelhaoOffer !== null) return 'proposta do orelhão aberta';
+  if (current.scratchCard !== null) return 'raspadinha aberta';
+  if (current.upgradeChoice !== null) return 'escolha de melhoria aberta';
+  return 'rodando';
+}
+
+/** Uma vez por frame de partida: histórico de frames + eventos no registro. */
+function recordDebugFrame(
+  current: World,
+  signals: ReturnType<typeof runSignals.collect>,
+  comboMilestone: number,
+): void {
+  const frameMs = perf.lastFrameMs;
+  frameStats.record(frameMs);
+  const now = performance.now();
+  if (frameMs > LONG_FRAME_MS && now - lastLongFrameLogAt >= LONG_FRAME_LOG_INTERVAL_MS) {
+    lastLongFrameLogAt = now;
+    // "resto" = o que sobra depois da sim e do render: GPU, navegador, coleta
+    // de lixo, outra aba — tudo que NÃO é código do jogo rodando.
+    const rest = Math.max(0, frameMs - perf.lastSimMs - perf.lastRenderMs);
+    logEvent(
+      `FRAME LONGO ${frameMs.toFixed(0)} ms (sim ${perf.lastSimMs.toFixed(1)}, ` +
+        `render ${perf.lastRenderMs.toFixed(1)}, resto ${rest.toFixed(0)})`,
+    );
+  }
+
+  const phase = matchPhase(current);
+  if (phase !== lastPhase) {
+    if (lastPhase !== '' || phase !== 'rodando') logEvent(`estado: ${phase}`);
+    lastPhase = phase;
+  }
+
+  if (signals.newWorld) return;
+  if (signals.levelUps > 0) logEvent(`subiu para o nível ${current.player.level}`);
+  if (comboMilestone >= 0) {
+    const milestone = COMBO_MILESTONES[comboMilestone]!;
+    logEvent(`combo ×${milestone.at}: "${milestone.shout}"`);
+  }
+  for (const typeIndex of signals.cardDrops) {
+    logEvent(`figurinha caiu: ${current.data.enemyTypes[typeIndex]?.name ?? typeIndex}`);
+  }
+  if (signals.eliteSpawns > 0) logEvent('elite chegou');
+  if (signals.eliteKills > 0) logEvent('elite abatido');
+  if (signals.bossArrived) logEvent('chefe chegou');
+  if (signals.bossDefeated) logEvent('chefe derrotado');
+  if (signals.orelhoesRinging > 0) logEvent('orelhão tocando');
+  if (signals.orelhoesAnswered > 0) logEvent('orelhão atendido');
+  if (signals.contractsWon > 0) logEvent('contrato do orelhão cumprido');
+  if (signals.contractsLost > 0) logEvent('contrato do orelhão perdido');
+  if (signals.hazardWarnings > 0) logEvent('veículo vindo (buzina)');
+  if (signals.scratchCards > 0) logEvent('raspadinha recolhida');
+  if (signals.runEnded) {
+    logEvent(
+      `run encerrada (${current.status}) aos ${current.time.toFixed(0)} s · ` +
+        `${current.kills} abates · nível ${current.player.level}`,
+    );
+  }
+}
+
+function ms(value: number): string {
+  return `${value.toFixed(2)} ms`;
+}
+
+/** Seções do painel de diagnóstico (chamado a 4 Hz, só com ele aberto). */
+function buildDebugSections(): DebugSection[] {
+  const info = renderer.debugInfo();
+  const scene: DebugSection = {
+    title: 'VÍDEO',
+    side: 'right',
+    rows: [
+      ['placa de vídeo', info.gpu],
+      ['resolução interna', `${info.width}×${info.height} (janela ${window.innerWidth}×${window.innerHeight})`],
+      ['draw calls', String(info.drawCalls)],
+      ['triângulos', String(info.triangles)],
+      ['objetos na GPU', `${info.geometries} geometrias · ${info.textures} texturas`],
+    ],
+  };
+  const current = world;
+  if (appState !== 'match' || current === null) {
+    return [
+      { title: 'DESEMPENHO', rows: [['estado', 'no menu — o FPS é medido só na partida']] },
+      scene,
+    ];
+  }
+
+  const summary = frameStats.summary();
+  const rest = Math.max(0, summary.avgMs - perf.simMs - perf.renderMs);
+  const stageRows = RENDER_STAGES.map(
+    (name, index) => [`  ${name}`, ms(info.stageMs[index]!)] as const,
+  );
+  return [
+    {
+      title: 'DESEMPENHO',
+      rows: [
+        ['FPS', `${summary.fps.toFixed(0)} (frame médio ${summary.avgMs.toFixed(1)} ms)`],
+        ['pior frame', `${summary.worstMs.toFixed(0)} ms (${summary.worstFps.toFixed(0)} FPS)`],
+        ['frames lentos', `${summary.slowFrames} de ${summary.count} (> 25 ms)`],
+        ['gargalo', bottleneck(summary.fps, perf.simMs, perf.renderMs, rest)],
+      ],
+    },
+    {
+      title: 'CUSTO POR FRAME (média)',
+      rows: [
+        ['simulação', ms(perf.simMs)],
+        ['render (código)', ms(perf.renderMs)],
+        ...stageRows,
+        ['resto (GPU/navegador)', ms(rest)],
+      ],
+    },
+    {
+      title: 'PARTIDA',
+      rows: [
+        ['estado', matchPhase(current)],
+        ['tempo', `${current.time.toFixed(1)} s · tick ${current.tickCount}`],
+        ['escala de tempo', timeScaleLabel(timeFx.scale(performance.now()))],
+        ['inimigos', `${current.enemies.count} de ${current.data.enemies.maxAlive}`],
+        ['orbes · cartas', `${current.orbs.count} · ${current.cards.count}`],
+        ['jogador', `nível ${current.player.level} · vida ${Math.ceil(current.player.hp)}/${Math.ceil(current.stats.maxHp)}`],
+        ['abates · combo', `${current.kills} · ×${debugCombo}`],
+      ],
+    },
+    scene,
+  ];
+}
+
+function timeScaleLabel(scale: number): string {
+  if (scale === 0) return '0 — hit-stop (congelado de propósito)';
+  if (scale < 1) return `${scale} — câmera lenta (de propósito)`;
+  return '1 (normal)';
+}
+
+/**
+ * Quem está segurando o FPS, em português claro. Com o FPS cheio o "resto" é
+ * só o navegador esperando o próximo quadro do monitor — não é gargalo.
+ */
+function bottleneck(fps: number, simMs: number, renderMs: number, restMs: number): string {
+  if (fps <= 0) return 'medindo…';
+  if (fps >= 55) return 'nenhum (limitado pelo monitor)';
+  if (restMs >= simMs && restMs >= renderMs) return 'GPU/navegador (fora do código do jogo)';
+  return simMs >= renderMs ? 'simulação (lógica do jogo)' : 'render (código de desenho)';
 }
 
 function requireWorld(): World {
@@ -576,6 +775,14 @@ function createStartingWorld(matchSelection: MatchSelection): World {
   // (taxa de spawn e fase do cronograma em enemySpawn) lê world.time, e o
   // spawnAccumulator parte de 0 como num mundo novo. Setar o relógio basta.
   if (startTimeOverride !== undefined) freshWorld.time = startTimeOverride;
+  // ?pos=: só a posição do player muda (o primeiro tick já o tira de dentro
+  // de um obstáculo e o prende à arena).
+  if (startPosOverride !== null) {
+    freshWorld.player.x = startPosOverride.x;
+    freshWorld.player.z = startPosOverride.z;
+    freshWorld.player.prevX = startPosOverride.x;
+    freshWorld.player.prevZ = startPosOverride.z;
+  }
   applyUpgradesById(freshWorld, startingUpgrades);
   // ?proposta=: abre como se o 1º orelhão tivesse sido atendido (recusa = 5).
   if (offerOverride >= 0) openOffer(freshWorld, offerOverride, 0, 5);
@@ -596,6 +803,16 @@ function readStartingUpgrades(search: URLSearchParams): string[] {
     .split(',')
     .map((id) => id.trim())
     .filter((id) => id.length > 0);
+}
+
+function readStartPosition(search: URLSearchParams): { x: number; z: number } | null {
+  const raw = search.get('pos');
+  if (raw === null) return null;
+  const [x, z] = raw.split(',').map(Number);
+  if (x === undefined || z === undefined || !Number.isFinite(x) || !Number.isFinite(z)) {
+    throw new Error(`posição inválida em ?pos= (use x,z): ${raw}`);
+  }
+  return { x, z };
 }
 
 function readNumber(search: URLSearchParams, key: string): number | undefined {

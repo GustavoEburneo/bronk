@@ -30,6 +30,12 @@
   jogador desde o passe de polimento de 2026-12-03: aparece com `?debug=1` na URL ou alternando
   com **F3** durante a run; o texto segue sempre no DOM (o harness lê o `textContent` de `#hud`).
 - Se `simMs` estoura, o gargalo é CPU/simulação; se o FPS cai com `simMs` baixo, é GPU/render.
+- **Tela de diagnóstico (tecla ', 2026-12-03)**: `src/ui/debugOverlay.ts` abre com a tecla **'** (ou `?log=1`
+  na URL, o caminho do celular) e mostra FPS, gráfico de tempo de frame, pior frame, custo por
+  etapa do draw (`RENDER_STAGES` em `render/renderer.ts`), "resto" do frame (GPU/navegador),
+  memória JS (`performance.memory`, só Chromium), objetos na GPU, nome da placa de vídeo e o
+  registro de eventos (`app/debugLog.ts`: partida, level-up, hit-stop, frame > 50 ms com o
+  culpado, erros). **Shift+'** copia o relatório. Fechada custa zero; aberta redesenha a 4 Hz.
 - **As cartas do carteiro entram neste orçamento, sem orçamento novo**: o pior caso técnico é a
   capacidade do pool, **`CARD_POOL_CAPACITY = 32`** (constante em `characters.ts`); em jogo o teto
   real é `maxLive` (3 no carteiro — regra do GDD). Colisão carta×inimigo é O(cartas × inimigos) ≤
@@ -229,6 +235,19 @@ interface MapDef { id: string; name: string; playable: boolean;
   entra junto com a migração das telas para as tabelas (ui-engineer, mesma leva).
 - **`spawnSchedule`** é a curva de dificuldade DO MAPA (ver "Cronograma de spawn") — cada mapa
   tem a própria fauna.
+- **Recheio e obstáculos do mapa (2026-12-03)**: `MapDef.props` (gerado em `data/mapProps.ts`,
+  semente fixa) é a fonte única do cenário de dentro da arena. A sim monta `world.obstacles`
+  (`sim/obstacles.ts`, grade uniforme de círculos) e empurra para fora: o jogador
+  (`playerMovement`), inimigos de chão com raio de tipo <= `OBSTACLE_MAX_ENEMY_RADIUS` e rank
+  normal (`enemyAI`), orelhões e drops (orbe/raspadinha nunca ficam dentro de prédio). Voadores,
+  tanques, elites e chefe atravessam. Regras do gerador, cobertas por teste
+  (`sim/tests/obstacles.test.ts`): nada sólido a menos de `SPAWN_CLEAR` do (0,0) e folga
+  `SOLID_GAP` entre sólidos, maior que o diâmetro de quem colide. O render desenha os mesmos
+  props (`render/mapProps.ts`), refunde TODO o cenário em lotes por célula de 80 u
+  (`render/staticBatch.ts` — cor chapada vira cor por vértice; frustum culling por lote) e a
+  câmera encurta a distância quando um prop alto fica entre ela e o player (`followCamera`).
+  Relevo: tabelas de morros em `data/relief.ts`, função de altura em `render/terrain.ts`
+  (cidade e feira deitam até zero na borda). `?pos=x,z` nasce em outro ponto do mapa.
 - `gameData.arena` **saiu**: `arena.halfSize` vive no `MapDef`; o world lê a arena do mapa
   escolhido. Desde 2026-11-19 o **render escolhe o cenário pelo `map.id`** (`createMapArena` no
   renderer: `cidade` → avenida, `feira` → feira; id sem cenário lança no boot).

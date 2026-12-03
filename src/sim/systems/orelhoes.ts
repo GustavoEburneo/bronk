@@ -1,5 +1,6 @@
 import type { World } from '../world';
 import { openOffer } from '../orelhaoOffer';
+import { pushOutOfObstacles, pushed } from '../obstacles';
 
 /**
  * Orelhões que tocam na run (2026-11-24): um aparelho novo aparece pelo
@@ -20,6 +21,9 @@ const MAX_PLACEMENT_ATTEMPTS = 8;
 /** Margem da borda da arena (u): o aparelho nasce em área confortável. */
 const EDGE_MARGIN = 6;
 
+/** Folga do aparelho em relação ao cenário sólido (u). */
+const ORELHAO_CLEARANCE = 1.5;
+
 export function updateOrelhoes(world: World): void {
   const config = world.data.orelhoes;
   const requirements = config.killRequirements;
@@ -38,6 +42,12 @@ export function updateOrelhoes(world: World): void {
       const dx = x - world.player.x;
       const dz = z - world.player.z;
       if (dx * dx + dz * dz >= MIN_SPAWN_DISTANCE * MIN_SPAWN_DISTANCE) break;
+    }
+    // Nunca dentro de um prédio ou lago: sai para a borda do obstáculo, com
+    // folga para o jogador encostar (sem gastar RNG a mais).
+    if (pushOutOfObstacles(world.obstacles, x, z, ORELHAO_CLEARANCE)) {
+      x = pushed.x;
+      z = pushed.z;
     }
     world.orelhoes.push({
       x,

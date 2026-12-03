@@ -8,6 +8,9 @@
  */
 import type { SpawnPhase } from './enemies';
 import { cidadeSpawnSchedule, feiraSpawnSchedule, rioSpawnSchedule } from './enemies';
+import type { MapProp } from './mapProps';
+import { cidadeProps, feiraProps, rioProps } from './mapProps';
+import { CIDADE_HALF, FEIRA_HALF, RIO_HALF } from './relief';
 
 export interface MapDef {
   id: string;
@@ -17,6 +20,12 @@ export interface MapDef {
   tagline?: string;
   playable: boolean;
   arena: { halfSize: number };
+  /**
+   * Recheio do mapa (2026-12-03): prédios, casas, árvores… A sim trata os de
+   * `radius > 0` como obstáculo e o render desenha todos (`data/mapProps.ts`).
+   * Ausente = arena limpa.
+   */
+  props?: MapProp[];
   /**
    * Cronograma de spawn do mapa (a curva de dificuldade MORA aqui — dado,
    * não código). Obrigatório em mapa jogável (validação de boot); slots
@@ -98,7 +107,10 @@ export const mapTable: MapDef[] = [
     tagline:
       'Pista urbana, cones de trânsito por todo lado, prédios ao fundo — a obra nunca termina',
     playable: true,
-    arena: { halfSize: 60 },
+    // 160 desde a ampliação de 2026-12-03 (era 60): a avenida virou BAIRRO —
+    // malha de avenidas, quarteirões e ladeiras (data/mapProps.ts e relief.ts).
+    arena: { halfSize: CIDADE_HALF },
+    props: cidadeProps,
     spawnSchedule: cidadeSpawnSchedule,
     elite: { typeId: 'britadeira', atSec: ELITE_TIMES },
     hazard: { vehicle: 'onibus', name: 'Ônibus Lotado', icon: '🚌', ...HAZARD_BASE },
@@ -119,7 +131,10 @@ export const mapTable: MapDef[] = [
     tagline:
       'Barracas de lona, chão de terra batida e carrinho desgovernado — leve o troco e corra',
     playable: true,
-    arena: { halfSize: 60 },
+    // 150 desde a ampliação de 2026-12-03 (era 60): o largo da feira no
+    // centro e, em volta, ruas de barracas, vilas, roça, lagos e colinas.
+    arena: { halfSize: FEIRA_HALF },
+    props: feiraProps,
     spawnSchedule: feiraSpawnSchedule,
     elite: { typeId: 'abacaxi', atSec: ELITE_TIMES },
     hazard: { vehicle: 'frutas', name: 'Caminhão de Frutas', icon: '🚚', ...HAZARD_BASE },
@@ -143,9 +158,11 @@ export const mapTable: MapDef[] = [
     tagline:
       'Cartão-postal com morro de verdade: escale o Corcovado até o Cristo, Pão de Açúcar no horizonte, calçadão de Copacabana — e a fauna da orla no seu pé',
     playable: true,
-    // halfSize 110 (2026-11-23, era 60): o maior mapa do jogo — os números do
-    // relevo (render/terrain.ts) e do cenário (arena.ts) casam com este valor.
-    arena: { halfSize: 110 },
+    // halfSize 200 (2026-12-03; era 110 em 2026-11-23 e 60 antes): o maior
+    // mapa do jogo — os números do relevo (data/relief.ts) e do cenário
+    // (arena.ts) casam com este valor.
+    arena: { halfSize: RIO_HALF },
+    props: rioProps,
     spawnSchedule: rioSpawnSchedule,
     elite: { typeId: 'coco', atSec: ELITE_TIMES },
     hazard: { vehicle: 'mudanca', name: 'Caminhão de Mudança', icon: '🚛', ...HAZARD_BASE },

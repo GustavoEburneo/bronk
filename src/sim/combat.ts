@@ -12,6 +12,7 @@
  * module-level reutilizado (a sim é single-thread e processa um golpe por
  * vez) — zero alocação em runtime fora do crescimento amortizado dos arrays.
  */
+import { DROP_CLEARANCE, pushOutOfObstacles, pushed } from './obstacles';
 import type { World } from './world';
 import { EnemyState } from './enemyState';
 import { CRIT_DAMAGE_MULTIPLIER } from '../data/upgrades';
@@ -155,7 +156,15 @@ function resolveDeath(world: World, enemyIndex: number): void {
     const rank = enemies.rank[enemyIndex]!;
     if (rank === EnemyRank.Elite) {
       world.elitesKilled++;
-      world.pickups.push({ x: enemies.posX[enemyIndex]!, z: enemies.posZ[enemyIndex]! });
+      // Elite atravessa o cenário e pode cair DENTRO de um prédio: o prêmio
+      // sai para a borda do obstáculo, onde o jogador alcança.
+      let dropX = enemies.posX[enemyIndex]!;
+      let dropZ = enemies.posZ[enemyIndex]!;
+      if (pushOutOfObstacles(world.obstacles, dropX, dropZ, DROP_CLEARANCE)) {
+        dropX = pushed.x;
+        dropZ = pushed.z;
+      }
+      world.pickups.push({ x: dropX, z: dropZ });
     } else if (rank === EnemyRank.Boss && world.bossConfig !== null) {
       world.boss.state = 'defeated';
       world.boss.hp = 0;

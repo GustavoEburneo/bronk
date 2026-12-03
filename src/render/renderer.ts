@@ -32,6 +32,8 @@ import type { JuiceFx } from './juiceFx';
 import { createJuiceFx } from './juiceFx';
 import { setSnapResolution } from './retro';
 import { setCrudeTextureAnisotropy } from './jankTextures';
+import { batchStaticScenery } from './staticBatch';
+import type { MapProp } from '../data/mapProps';
 
 /** Janela do screen shake de dano sofrido, em ticks (~0,23 s a 60 Hz). */
 const SHAKE_TICKS = 14;
@@ -68,6 +70,41 @@ export interface RendererOptions {
   showDamageNumbers(): boolean;
 }
 
+/**
+ * Etapas do draw cronometradas para a tela de diagnóstico (tecla '), na ordem em
+ * que rodam. A última é a chamada do three: só o lado JS (montar e enviar os
+ * comandos) — o tempo que a GPU leva para desenhar NÃO aparece aqui, e sim
+ * como "resto" do frame na tela de diagnóstico.
+ */
+export const RENDER_STAGES = [
+  'jogador',
+  'inimigos',
+  'sombras',
+  'orbes e cartas',
+  'faíscas',
+  'câmera',
+  'partículas',
+  'números e rótulos',
+  'envio p/ GPU (three)',
+] as const;
+
+/** Retrato do render para a tela de diagnóstico. Objeto REUSADO a cada leitura. */
+export interface RenderDebugInfo {
+  /** Placa de vídeo informada pelo navegador ('?' se ele esconder). */
+  gpu: string;
+  /** Resolução interna de render (o CSS estica até a janela). */
+  width: number;
+  height: number;
+  /** Do último frame desenhado. */
+  drawCalls: number;
+  triangles: number;
+  /** Objetos vivos na GPU (sobe sem parar = vazamento). */
+  geometries: number;
+  textures: number;
+  /** Média móvel em ms de cada etapa de `RENDER_STAGES`. */
+  stageMs: Float64Array;
+}
+
 export interface GameRenderer {
   /**
    * Monta a cena da partida: arena do mapa escolhido, instâncias de inimigos/
@@ -89,6 +126,8 @@ export interface GameRenderer {
   levelUpBurst(world: World): void;
   /** Festa de marco de combo no jogador (`intensity` 0..1). Sem cena é no-op. */
   comboBurst(world: World, intensity: number): void;
+  /** Leitura para a tela de diagnóstico (barata; não toca na cena). */
+  debugInfo(): RenderDebugInfo;
   dispose(): void;
 }
 
@@ -212,7 +251,11 @@ export function createRenderer(canvas: HTMLCanvasElement, options: RendererOptio
     // Relevo do mapa (apresentação — ver render/terrain.ts): a MESMA função
     // deforma o chão e assenta player, inimigos, orbes, cartas e câmera.
     const ground = groundHeightForMap(map.id);
-    const arena = createMapArena(map.id, map.arena.halfSize, ground);
+    // Cenário inteiro (chão, bordas, anel externo e recheio) refundido em
+    // poucos lotes por célula do mapa — ver staticBatch.ts.
+    const arena = batchStaticScenery(
+      createMapArena(map.id, map.arena.halfSize, ground, map.props ?? []),
+    );
     const enemies = createEnemyInstances(data, ground);
     const orbs = createOrbInstances(data, ground);
     const cards = character.ability.kind === 'cartas' ? createCardInstances(ground) : null;
@@ -301,6 +344,29 @@ export function createRenderer(canvas: HTMLCanvasElement, options: RendererOptio
   let trauma = 0;
   let traumaClock = 0;
 
+  // Diagnóstico (tecla '): cronômetro por etapa do draw. Um performance.now() por
+  // etapa (~9 por frame) custa microssegundos — fica sempre ligado.
+  const debug: RenderDebugInfo = {
+    gpu: readGpuName(renderer),
+    width: 0,
+    height: 0,
+    drawCalls: 0,
+    triangles: 0,
+    geometries: 0,
+    textures: 0,
+    stageMs: new Float64Array(RENDER_STAGES.length),
+  };
+  let stageStart = 0;
+  let stageIndex = 0;
+  /** Fecha a etapa corrente (média móvel, mesma suavização do perf). */
+  const endStage = (): void => {
+    const now = performance.now();
+    debug.stageMs[stageIndex] =
+      debug.stageMs[stageIndex]! + (now - stageStart - debug.stageMs[stageIndex]!) * 0.05;
+    stageIndex++;
+    stageStart = now;
+  };
+
   return {
     beginMatch,
     endMatch,
@@ -323,12 +389,19 @@ export function createRenderer(canvas: HTMLCanvasElement, options: RendererOptio
       }
       // O pulo agora é estado da SIM (player.jumpOffset): o playerView já o
       // soma à altura do chão; o render não tem física própria.
+      stageIndex = 0;
+      stageStart = performance.now();
       match.player.update(world, alpha, frameDt);
+      endStage();
       match.enemies.update(world, alpha);
+      endStage();
       match.shadows.update(world, alpha, match.player.group.position.x, match.player.group.position.z);
+      endStage();
       match.orbs.update(world, alpha);
       match.cards?.update(world, alpha, frameDt);
+      endStage();
       match.sparks.update(world, frameDt);
+      endStage();
       match.followCamera.update(
         match.player.group.position.x,
         // Altura do CHÃO sob o player (sem o pulo: a câmera não quica junto).
@@ -337,9 +410,12 @@ export function createRenderer(canvas: HTMLCanvasElement, options: RendererOptio
         options.cameraLook.yaw,
         options.cameraLook.pitch,
         frameDt,
+        world.obstacles,
       );
+      endStage();
       // Depois do followCamera: os billboards usam a orientação desta câmera.
       match.juice.update(world, camera, frameDt);
+      endStage();
       // Screen shake ao SOFRER dano (2026-11-26): tranco translacional curto
       // DEPOIS do followCamera (lookAt já orientou a câmera; deslocar a posição
       // agora não re-mira). Deriva do estado da sim (lastHitTick/time): congela
@@ -371,7 +447,19 @@ export function createRenderer(canvas: HTMLCanvasElement, options: RendererOptio
       match.orelhoes.update(world, camera);
       match.pickups.update(world);
       match.hazard.update(world, alpha);
+      endStage();
       renderer.render(scene, camera);
+      endStage();
+    },
+    debugInfo(): RenderDebugInfo {
+      debug.width = renderer.domElement.width;
+      debug.height = renderer.domElement.height;
+      // info.render zera a cada render(): aqui são os números do último frame.
+      debug.drawCalls = renderer.info.render.calls;
+      debug.triangles = renderer.info.render.triangles;
+      debug.geometries = renderer.info.memory.geometries;
+      debug.textures = renderer.info.memory.textures;
+      return debug;
     },
     dispose(): void {
       if (match !== null) endMatch();
@@ -382,18 +470,41 @@ export function createRenderer(canvas: HTMLCanvasElement, options: RendererOptio
 }
 
 /**
+ * Nome da placa de vídeo. "SwiftShader", "llvmpipe" ou "Basic Render Driver"
+ * aqui significam render por SOFTWARE (aceleração de hardware desligada ou
+ * driver ausente) — a causa mais comum de FPS baixo sem culpa do jogo.
+ */
+function readGpuName(renderer: THREE.WebGLRenderer): string {
+  try {
+    const gl = renderer.getContext();
+    const extension = gl.getExtension('WEBGL_debug_renderer_info');
+    const name: unknown = gl.getParameter(
+      extension !== null ? extension.UNMASKED_RENDERER_WEBGL : gl.RENDERER,
+    );
+    return typeof name === 'string' && name.length > 0 ? name : '?';
+  } catch {
+    return '?';
+  }
+}
+
+/**
  * Cenário por id de mapa (mesmo padrão do createEnemyTypeModel: mapa novo =
  * ramo novo aqui; mapa jogável sem cenário é erro claro no boot, nunca rua
  * de cidade silenciosa no lugar errado).
  */
-function createMapArena(mapId: string, halfSize: number, ground: GroundHeightFn): THREE.Group {
+function createMapArena(
+  mapId: string,
+  halfSize: number,
+  ground: GroundHeightFn,
+  props: readonly MapProp[],
+): THREE.Group {
   switch (mapId) {
     case 'cidade':
-      return createArena(halfSize);
+      return createArena(halfSize, ground, props);
     case 'feira':
-      return createFeiraArena(halfSize);
+      return createFeiraArena(halfSize, ground, props);
     case 'rio':
-      return createRioArena(halfSize, ground);
+      return createRioArena(halfSize, ground, props);
     default:
       throw new Error(`mapa sem cenário: ${mapId}`);
   }

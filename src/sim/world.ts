@@ -1,3 +1,5 @@
+import type { ObstacleField } from './obstacles';
+import { buildObstacleField } from './obstacles';
 import type { GameData } from '../data/tables';
 import type { AbilityDef } from '../data/characters';
 import { CARD_POOL_CAPACITY } from '../data/characters';
@@ -231,6 +233,8 @@ export interface World {
   readonly mapId: string;
   /** Cache de `maps[].arena.halfSize` do mapa escolhido. */
   readonly arenaHalfSize: number;
+  /** Obstáculos do mapa (props sólidos em grade); vazio em mapa sem recheio. */
+  readonly obstacles: ObstacleField;
   /** Cronograma de spawn compilado (índices + pesos acumulados por fase). */
   readonly spawnSchedule: CompiledSpawnPhase[];
   tickCount: number;
@@ -455,6 +459,7 @@ export function createWorld(data: GameData, rng: Rng, selection: MatchSelection)
     ability: character.ability,
     mapId: map.id,
     arenaHalfSize: map.arena.halfSize,
+    obstacles: buildObstacleField(map.props ?? [], map.arena.halfSize),
     spawnSchedule: compileSpawnSchedule(data, map.spawnSchedule),
     tickCount: 0,
     time: 0,

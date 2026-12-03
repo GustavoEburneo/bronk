@@ -11,10 +11,22 @@
  * PS1; relevo serrilhado deixaria entidades saltando).
  */
 
+import type { MorroDef } from '../data/relief';
+import {
+  CIDADE_HALF,
+  FEIRA_HALF,
+  RIO_HALF,
+  cidadeMorros,
+  feiraMorros,
+  rioMorros,
+} from '../data/relief';
+
+export { CORCOVADO_X, CORCOVADO_Z } from '../data/relief';
+
 /** Altura do chão (u) em (x, z) do mundo. Pura e determinística. */
 export type GroundHeightFn = (x: number, z: number) => number;
 
-/** Mapas planos (cidade, feira): altura 0 em todo lugar. */
+/** Mapa sem relevo (slots "EM BREVE", testes): altura 0 em todo lugar. */
 export const flatGround: GroundHeightFn = () => 0;
 
 /** smoothstep clássico em [0, 1]: rampa suave sem quina. */
@@ -23,60 +35,82 @@ function smooth01(t: number): number {
   return clamped * clamped * (3 - 2 * clamped);
 }
 
-/** Morro gaussiano: altura `amp` no centro, espalhamento `sigma`. */
-function morro(x: number, z: number, cx: number, cz: number, amp: number, sigma: number): number {
-  const dx = x - cx;
-  const dz = z - cz;
-  return amp * Math.exp(-(dx * dx + dz * dz) / (sigma * sigma));
+/**
+ * Soma de morros gaussianos a partir da tabela de `data/relief.ts`. Cada morro
+ * só entra na conta dentro de 3 sigmas do centro (além disso vale < 0,02% da
+ * altura — invisível): com ~40 morros no Rio e milhares de consultas por
+ * frame, pular os distantes é o que mantém a função barata.
+ */
+function makeMorros(morros: readonly MorroDef[]): GroundHeightFn {
+  const count = morros.length;
+  const cx = new Float64Array(count);
+  const cz = new Float64Array(count);
+  const amp = new Float64Array(count);
+  const invSigmaSq = new Float64Array(count);
+  const cutSq = new Float64Array(count);
+  for (let i = 0; i < count; i++) {
+    const morro = morros[i]!;
+    cx[i] = morro.x;
+    cz[i] = morro.z;
+    amp[i] = morro.amp;
+    invSigmaSq[i] = 1 / (morro.sigma * morro.sigma);
+    cutSq[i] = 9 * morro.sigma * morro.sigma;
+  }
+  return (x, z) => {
+    let height = 0;
+    for (let i = 0; i < count; i++) {
+      const dx = x - cx[i]!;
+      const dz = z - cz[i]!;
+      const distSq = dx * dx + dz * dz;
+      if (distSq < cutSq[i]!) height += amp[i]! * Math.exp(-distSq * invSigmaSq[i]!);
+    }
+    return height;
+  };
 }
 
 /**
- * Relevo do Rio de Janeiro (arena halfSize 110 — AMPLIADA em 2026-11-23, era
- * 60): o CORCOVADO é JOGÁVEL — pico de ~17 u com o Cristo no topo (arena.ts o
- * posiciona com esta mesma função; escalar até ele é a identidade do mapa) —
- * mais ~20 morros/lombadas espalhados, ondulação leve no resto, e a faixa de
- * +Z vira orla: o relevo deita até o calçadão (plano perto da borda) e, JÁ
- * FORA da arena, a areia desce ao mar. Os números casam com o cenário em
- * arena.ts e com `arena.halfSize` do mapa `rio` em data/maps.ts.
+ * Relevo dos mapas de borda reta (cidade, feira — 2026-12-03): morros da
+ * tabela, DEITANDO até zero perto da borda. Tudo que mora do lado de fora
+ * (anel de prédios, barracas, fazenda, guindaste) segue assentado em y = 0
+ * sem saber que o mapa ganhou ladeira.
  */
+function makeFlatEdgedRelief(morros: readonly MorroDef[], half: number): GroundHeightFn {
+  const base = makeMorros(morros);
+  const fadeStart = half - 34;
+  return (x, z) => {
+    const ax = x < 0 ? -x : x;
+    const az = z < 0 ? -z : z;
+    const edge = ax > az ? ax : az;
+    if (edge >= fadeStart + 26) return 0;
+    const height = base(x, z);
+    return edge <= fadeStart ? height : height * (1 - smooth01((edge - fadeStart) / 26));
+  };
+}
 
-/** Centro do pico do Corcovado jogável (o Cristo fica aqui — ver arena.ts). */
-export const CORCOVADO_X = -62;
-export const CORCOVADO_Z = -76;
+export const cidadeGroundHeight: GroundHeightFn = makeFlatEdgedRelief(cidadeMorros, CIDADE_HALF);
+export const feiraGroundHeight: GroundHeightFn = makeFlatEdgedRelief(feiraMorros, FEIRA_HALF);
+
+/**
+ * Relevo do Rio de Janeiro (arena halfSize 200 — ampliada em 2026-12-03; era
+ * 110): o CORCOVADO é JOGÁVEL — pico de ~17 u com o Cristo no topo (arena.ts o
+ * posiciona com esta mesma função; escalar até ele é a identidade do mapa) —
+ * mais ~40 morros e lombadas, ondulação leve no resto, e a faixa de +Z vira
+ * orla: o relevo deita até o calçadão (plano perto da borda) e, JÁ FORA da
+ * arena, a areia desce ao mar. Os números casam com o cenário em arena.ts e
+ * com `RIO_HALF` (data/relief.ts).
+ */
+const rioMorrosHeight = makeMorros(rioMorros);
 
 export const rioGroundHeight: GroundHeightFn = (x, z) => {
-  // Morros jogáveis (centro e espalhamento escolhidos longe do spawn em 0,0;
-  // a área ao redor de 0,0 fica baixa de propósito — o jogador nasce no plano).
-  let height =
-    // Corcovado escalável: sigma largo = encosta longa, dá para subir andando.
-    morro(x, z, CORCOVADO_X, CORCOVADO_Z, 17, 26) +
-    morro(x, z, 70, -40, 6.0, 18) + // Morro leste
-    morro(x, z, 30, -85, 7.0, 17) + // Morro norte
-    morro(x, z, -90, -90, 6.0, 16) + // Morro do canto noroeste
-    morro(x, z, 95, -85, 5.5, 15) + // Morro do canto nordeste
-    morro(x, z, -80, 50, 5.0, 16) + // Morro sudoeste
-    morro(x, z, 90, 30, 4.5, 14) + // Morro sudeste
-    morro(x, z, -95, -25, 4.5, 13) + // Morro oeste
-    morro(x, z, 0, -65, 4.0, 13) + // Morro ao norte do spawn
-    morro(x, z, -55, 10, 3.6, 12) + // Morro a oeste do spawn
-    morro(x, z, 55, -60, 3.5, 11) + // Morro nordeste
-    morro(x, z, -20, -40, 3.5, 12) + // Lombada noroeste do spawn
-    morro(x, z, 60, 60, 3.2, 12) + // Morro rumo à orla leste
-    morro(x, z, -60, 75, 3.0, 12) + // Morro rumo à orla oeste
-    morro(x, z, 45, 5, 3.0, 11) + // Lombada leste do spawn
-    morro(x, z, 8, 52, 2.8, 11) + // Lombada ao sul do spawn
-    morro(x, z, 85, 80, 2.6, 10) + // Lombada do canto da orla
-    morro(x, z, -35, 55, 2.5, 10) + // Lombada sudoeste
-    morro(x, z, -15, 25, 2.4, 10) + // Lombada perto do spawn
-    morro(x, z, 18, -28, 2.2, 9); // Lombada curta perto do spawn
+  let height = rioMorrosHeight(x, z);
 
   // Ondulação leve de rua carioca (período longo: nada de serrilhado).
   height += 0.35 * Math.sin(x * 0.09) * Math.sin(z * 0.11);
 
-  // Orla em +Z: o relevo deita chegando ao calçadão (z ≈ 102..110 plano)…
-  height *= 1 - smooth01((z - 86) / 16);
-  // …e além da borda a areia desce até o nível do mar (~ -2,1 u em z ≥ 122).
-  height -= 2.1 * smooth01((z - 110) / 12);
+  // Orla em +Z: o relevo deita chegando ao calçadão (os últimos 8 u planos)…
+  height *= 1 - smooth01((z - (RIO_HALF - 24)) / 16);
+  // …e além da borda a areia desce até o nível do mar (~ -2,1 u a 12 u dela).
+  height -= 2.1 * smooth01((z - RIO_HALF) / 12);
 
   return height;
 };
@@ -87,6 +121,10 @@ export const rioGroundHeight: GroundHeightFn = (x, z) => {
  */
 export function groundHeightForMap(mapId: string): GroundHeightFn {
   switch (mapId) {
+    case 'cidade':
+      return cidadeGroundHeight;
+    case 'feira':
+      return feiraGroundHeight;
     case 'rio':
       return rioGroundHeight;
     default:
