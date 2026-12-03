@@ -1,5 +1,7 @@
 import type { World } from '../sim/world';
-import type { AchievementDef } from '../data/achievements';
+import type { AchievementDef, NextGoal } from '../data/achievements';
+import type { DeathReport } from '../meta/deathReport';
+import type { MasteryStatus } from '../meta/metaStore';
 import {
   el,
   injectScreenThemeOnce,
@@ -26,6 +28,29 @@ export interface RunCloseout {
   instant?: boolean | undefined;
   /** Desafio do dia (2026-12-03): linha do resultado e texto para copiar. */
   daily?: DailyCloseout | undefined;
+  /** Causa da morte + dica (só quando a run acabou em morte). */
+  death?: DeathReport | undefined;
+  /** Recordes do mapa batidos nesta run (rótulos prontos). */
+  newRecords?: readonly string[] | undefined;
+  /** XP de maestria que o personagem ganhou nesta run. */
+  mastery?: MasteryCloseout | undefined;
+  /** Conquistas mais perto de sair ("próxima meta"). */
+  goals?: readonly NextGoal[] | undefined;
+}
+
+export interface MasteryCloseout {
+  characterName: string;
+  xp: number;
+  levelsGained: number;
+  /** Situação DEPOIS do crédito. */
+  status: MasteryStatus;
+}
+
+/** "faltam 40 s" / "faltam 2:10" / "faltam 12". */
+function remainingText(goal: NextGoal['goal']): string {
+  const left = Math.max(0, goal.target - goal.current);
+  if (!goal.isTime) return `faltam ${left} (${goal.current}/${goal.target})`;
+  return left < 60 ? `faltaram ${left} s nesta run` : `faltaram ${formatRunTime(left)} nesta run`;
 }
 
 export interface DailyCloseout {
@@ -96,6 +121,15 @@ export function createDeathOverlay(
   dailyBox.append(dailyHeadline, dailyBest, shareButton);
   dailyBox.hidden = true;
   stats.before(dailyBox);
+
+  // Causa da morte + dica: logo abaixo do título, antes dos números — é a
+  // primeira coisa que o jogador lê depois de morrer.
+  const deathBox = el('div', 'death-cause', null);
+  const deathCause = el('div', 'death-cause-line', '');
+  const deathTip = el('div', 'death-cause-tip', '');
+  deathBox.append(deathCause, deathTip);
+  deathBox.hidden = true;
+  stats.before(deathBox);
   let shareText = '';
   shareButton.addEventListener('click', () => {
     const text = shareText;
@@ -166,6 +200,12 @@ export function createDeathOverlay(
         dailyBest.textContent = closeout.daily.bestLine;
         shareText = closeout.daily.shareText;
         shareButton.textContent = SHARE_LABEL;
+      }
+
+      deathBox.hidden = closeout?.death === undefined;
+      if (closeout?.death !== undefined) {
+        deathCause.textContent = `💀 ${closeout.death.cause}`;
+        deathTip.textContent = `💡 ${closeout.death.tip}`;
       }
 
       let cardsEarned = 0;
@@ -279,6 +319,52 @@ export function createDeathOverlay(
           item.textContent = `🏆 ${def.icon} ${def.name} (+${def.reward} 🍌)`;
           list.append(item);
           reveals.push({ node: item, at: cursor, sound: hooks.onAchievementReveal });
+        }
+        stats.append(list);
+      }
+
+      // Recordes do mapa, maestria e próxima meta: o "e agora?" da run.
+      const records = closeout?.newRecords ?? [];
+      const masteryInfo = closeout?.mastery;
+      const goals = closeout?.goals ?? [];
+      if (records.length > 0 || masteryInfo !== undefined || goals.length > 0) {
+        cursor += SECTION_GAP_MS;
+        const list = el('ul', 'death-next', null);
+        const addLine = (className: string, text: string): HTMLElement => {
+          cursor += ACHIEVEMENT_STAGGER_MS;
+          const item = document.createElement('li');
+          item.className = `pending ${className}`;
+          item.textContent = text;
+          list.append(item);
+          reveals.push({ node: item, at: cursor });
+          return item;
+        };
+        if (records.length > 0) {
+          addLine('death-record', `🏅 Novo recorde neste mapa: ${records.join(' · ')}`);
+        }
+        if (masteryInfo !== undefined) {
+          const status = masteryInfo.status;
+          const levelUp =
+            masteryInfo.levelsGained > 0
+              ? ` — SUBIU! ${status.pointsFree} ponto${status.pointsFree === 1 ? '' : 's'} pra gastar na árvore`
+              : '';
+          addLine(
+            masteryInfo.levelsGained > 0 ? 'death-mastery up' : 'death-mastery',
+            `🌳 ${masteryInfo.characterName}: +${masteryInfo.xp} XP de maestria · nível ${status.level} ` +
+              `(${status.xpIntoLevel}/${status.xpToNext})${levelUp}`,
+          );
+        }
+        for (const entry of goals) {
+          const item = addLine(
+            'death-goal',
+            `🎯 ${entry.def.icon} ${entry.def.name} — ${remainingText(entry.goal)}`,
+          );
+          item.append(el('span', 'death-goal-desc', entry.def.description));
+          const bar = el('span', 'death-goal-bar', null);
+          const fill = el('span', 'death-goal-fill', null);
+          fill.style.width = `${Math.round(Math.min(1, entry.fraction) * 100)}%`;
+          bar.append(fill);
+          item.append(bar);
         }
         stats.append(list);
       }
@@ -476,6 +562,37 @@ const DEATH_OVERLAY_CSS = `
   color: var(--ui-text-dim);
   text-align: center;
 }
+/* Causa da morte + dica (2026-12-03): cartão vermelho acima da súmula. */
+.death-cause {
+  margin: 0 auto 10px;
+  max-width: 520px;
+  padding: 9px 12px;
+  text-align: left;
+  background: var(--ui-panel-2);
+  border-left: 5px solid var(--ui-danger);
+}
+.death-cause[hidden] { display: none; }
+.death-cause-line { font-size: 17px; font-weight: 700; }
+.death-cause-tip { margin-top: 4px; font-size: 15px; color: var(--ui-text-dim); }
+
+/* Recordes, maestria e próxima meta. */
+.death-next {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 10px 6px 0;
+  border-top: 1px solid var(--ui-edge);
+  text-align: left;
+  font-size: 15px;
+}
+.death-next li { margin-top: 6px; padding: 6px 10px; background: var(--ui-panel-2); }
+.death-next .death-record { border-left: 4px solid var(--ui-yellow); font-weight: 700; }
+.death-next .death-mastery { border-left: 4px solid var(--ui-green); }
+.death-next .death-mastery.up { font-weight: 700; }
+.death-next .death-goal { border-left: 4px solid var(--ui-blue); font-weight: 700; }
+.death-goal-desc { display: block; font-size: 13px; font-weight: 500; color: var(--ui-text-dim); }
+.death-goal-bar { display: block; margin-top: 4px; height: 5px; background: rgba(0, 0, 0, 0.45); }
+.death-goal-fill { display: block; height: 100%; background: var(--ui-yellow); }
+
 .death-pack {
   display: flex;
   flex-wrap: wrap;

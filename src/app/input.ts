@@ -28,7 +28,7 @@ export function rotateFrameToCamera(frame: InputFrame, yaw: number): InputFrame 
 
 export function createKeyboardInput(target: Window): KeyboardInput {
   const pressed = new Set<string>();
-  const frame: InputFrame = { moveX: 0, moveZ: 0, jump: false };
+  const frame: InputFrame = { moveX: 0, moveZ: 0, jump: false, dash: false };
 
   const onKeyDown = (event: KeyboardEvent): void => {
     pressed.add(event.code);
@@ -62,6 +62,8 @@ export function createKeyboardInput(target: Window): KeyboardInput {
       // Pulo (Espaço) é da SIM desde 2026-11-24 (esquiva o contato no alto):
       // entra no frame como o movimento, nunca por canal paralelo.
       frame.jump = pressed.has('Space');
+      // Esquiva (Shift, qualquer lado) — 2026-12-03: mesma via do pulo.
+      frame.dash = pressed.has('ShiftLeft') || pressed.has('ShiftRight');
       return frame;
     },
     dispose(): void {

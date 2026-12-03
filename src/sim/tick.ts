@@ -11,6 +11,8 @@ import { updateContract } from './systems/contract';
 import { updateScheduledSpawns } from './systems/scheduledSpawns';
 import { updatePickups } from './systems/pickups';
 import { updateHazards } from './systems/hazards';
+import { updateExplosives } from './systems/explosives';
+import { updateShrines } from './systems/shrines';
 import { openPendingUpgradeChoice } from './upgrades';
 
 /**
@@ -33,6 +35,11 @@ export interface InputFrame {
    * contactDamage), então ele precisa ser determinístico como o movimento.
    */
   jump?: boolean;
+  /**
+   * Esquiva (Shift) — 2026-12-03. Opcional como o pulo: ausente = sem esquiva.
+   * Segurar repete a cada recarga.
+   */
+  dash?: boolean;
 }
 
 /**
@@ -54,6 +61,8 @@ export function tick(world: World, input: InputFrame, dt: number): void {
   updateAbility(world, dt);
   // Veículo da cidade (no-op antes do horário; só `eventRng`).
   updateHazards(world, dt);
+  // Botijões do mapa (no-op sem botijão; sem RNG).
+  updateExplosives(world, dt);
   updateXpOrbs(world, dt);
   updateContactDamage(world, dt);
   // Depois do dano: os abates do tick já contaram, e morrer encostado num
@@ -63,6 +72,8 @@ export function tick(world: World, input: InputFrame, dt: number): void {
   updateContract(world, dt);
   // Raspadinha no chão: encostar abre o cartão (uma decisão por vez).
   updatePickups(world);
+  // Santinhos de maldição: parar em cima aceita (no-op sem santinho).
+  updateShrines(world, dt);
   // VITÓRIA: o chefe caiu neste tick. Fecha aqui, no fim, e nada mais abre
   // (o Panfleto checa o status). A morte não disputa: `contactDamage` não
   // fere depois de o chefe cair.

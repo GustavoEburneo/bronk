@@ -9,7 +9,14 @@
 import type { SpawnPhase } from './enemies';
 import { cidadeSpawnSchedule, feiraSpawnSchedule, rioSpawnSchedule } from './enemies';
 import type { MapProp } from './mapProps';
-import { cidadeProps, feiraProps, rioProps } from './mapProps';
+import {
+  cidadeExplosives,
+  cidadeProps,
+  feiraExplosives,
+  feiraProps,
+  rioExplosives,
+  rioProps,
+} from './mapProps';
 import { CIDADE_HALF, FEIRA_HALF, RIO_HALF } from './relief';
 
 export interface MapDef {
@@ -20,6 +27,11 @@ export interface MapDef {
   tagline?: string;
   playable: boolean;
   arena: { halfSize: number };
+  /**
+   * Mapa que precisa ser VENCIDO (chefe derrotado) para este abrir
+   * (2026-12-03; ver `data/unlocks.ts`). Ausente = aberto desde o início.
+   */
+  unlockAfterWinning?: string;
   /**
    * Recheio do mapa (2026-12-03): prédios, casas, árvores… A sim trata os de
    * `radius > 0` como obstáculo e o render desenha todos (`data/mapProps.ts`).
@@ -39,6 +51,10 @@ export interface MapDef {
   elite?: { typeId: string; atSec: number[] };
   /** Chefe do mapa (2026-12-03): derrotá-lo é a VITÓRIA da run. */
   boss?: BossDef;
+  /** Mini-chefe do meio da run (2026-12-03): o exame antes do chefe. */
+  miniBoss?: MiniBossDef;
+  /** Botijões do mapa (cenário como arma); regras em `data.explosives`. */
+  explosives?: { x: number; z: number }[];
   /** Veículo que atravessa a arena (2026-12-03, "a cidade participa"). */
   hazard?: HazardDef;
 }
@@ -78,6 +94,38 @@ const HAZARD_BASE = {
   playerDamage: 25,
 } as const;
 
+/**
+ * Mini-chefe: um tipo COMUM do mapa agigantado (rank próprio no pool, como o
+ * elite), com vida fixa e barra na HUD. Derrotá-lo NÃO fecha a run: rende
+ * bananas e um baú de relíquia. Números: hipótese.
+ */
+export interface MiniBossDef {
+  /** Tipo de chão do mapa (`data.enemyTypes`), nunca um chefe. */
+  typeId: string;
+  /** Nome exibível (a barra da HUD e o aviso). */
+  name: string;
+  atSec: number;
+  /** Vida fixa (não multiplica a do tipo). */
+  hp: number;
+  damageMult: number;
+  xpMult: number;
+  /** Escala do raio (colisão E visual). */
+  scale: number;
+  /** Bananas pagas ao derrubá-lo. */
+  bananas: number;
+}
+
+/** Mini-chefe aos 5:00 — metade do caminho até o chefe. */
+const MINI_BOSS_AT_SEC = 300;
+const MINI_BOSS_BASE = {
+  atSec: MINI_BOSS_AT_SEC,
+  hp: 1400,
+  damageMult: 3,
+  xpMult: 40,
+  scale: 3.2,
+  bananas: 60,
+} as const;
+
 export interface BossDef {
   /** Tipo de chefe em `data.enemyTypes` (fora de todo `spawnSchedule`). */
   typeId: string;
@@ -111,6 +159,8 @@ export const mapTable: MapDef[] = [
     // malha de avenidas, quarteirões e ladeiras (data/mapProps.ts e relief.ts).
     arena: { halfSize: CIDADE_HALF },
     props: cidadeProps,
+    explosives: cidadeExplosives,
+    miniBoss: { typeId: 'rato', name: 'Ratazana do Bueiro', ...MINI_BOSS_BASE },
     spawnSchedule: cidadeSpawnSchedule,
     elite: { typeId: 'britadeira', atSec: ELITE_TIMES },
     hazard: { vehicle: 'onibus', name: 'Ônibus Lotado', icon: '🚌', ...HAZARD_BASE },
@@ -134,7 +184,10 @@ export const mapTable: MapDef[] = [
     // 150 desde a ampliação de 2026-12-03 (era 60): o largo da feira no
     // centro e, em volta, ruas de barracas, vilas, roça, lagos e colinas.
     arena: { halfSize: FEIRA_HALF },
+    unlockAfterWinning: 'cidade',
     props: feiraProps,
+    explosives: feiraExplosives,
+    miniBoss: { typeId: 'galinha', name: 'Galo de Briga', ...MINI_BOSS_BASE },
     spawnSchedule: feiraSpawnSchedule,
     elite: { typeId: 'abacaxi', atSec: ELITE_TIMES },
     hazard: { vehicle: 'frutas', name: 'Caminhão de Frutas', icon: '🚚', ...HAZARD_BASE },
@@ -162,7 +215,10 @@ export const mapTable: MapDef[] = [
     // mapa do jogo — os números do relevo (data/relief.ts) e do cenário
     // (arena.ts) casam com este valor.
     arena: { halfSize: RIO_HALF },
+    unlockAfterWinning: 'feira',
     props: rioProps,
+    explosives: rioExplosives,
+    miniBoss: { typeId: 'sagui', name: 'Sagui Alfa', ...MINI_BOSS_BASE },
     spawnSchedule: rioSpawnSchedule,
     elite: { typeId: 'coco', atSec: ELITE_TIMES },
     hazard: { vehicle: 'mudanca', name: 'Caminhão de Mudança', icon: '🚛', ...HAZARD_BASE },

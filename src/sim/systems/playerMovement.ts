@@ -25,7 +25,34 @@ export function updatePlayerMovement(world: World, input: InputFrame, dt: number
     moveZ /= length;
   }
 
-  if (length > 0) {
+  // ESQUIVA (2026-12-03): arrancada curta com invulnerabilidade. Dispara na
+  // direção do movimento (parado: para onde o player olha), trava a direção
+  // até o fim e só volta depois da recarga (`stats.dashCooldown`). Sem a
+  // entrada `dash`, nada aqui muda um bit do movimento de antes.
+  const dash = world.data.dash;
+  if (player.dashCooldown > 0) player.dashCooldown -= dt;
+  if (input.dash === true && player.dashTimer <= 0 && player.dashCooldown <= 0) {
+    if (length > 0) {
+      const inputLength = Math.hypot(moveX, moveZ);
+      player.dashDirX = moveX / inputLength;
+      player.dashDirZ = moveZ / inputLength;
+    } else {
+      player.dashDirX = player.facingX;
+      player.dashDirZ = player.facingZ;
+    }
+    player.dashTimer = dash.durationSec;
+    player.dashCooldown = world.stats.dashCooldown;
+    player.dashCount++;
+    if (player.invulnTimer < dash.iFramesSec) player.invulnTimer = dash.iFramesSec;
+  }
+
+  if (player.dashTimer > 0) {
+    player.dashTimer -= dt;
+    player.x += player.dashDirX * dash.speed * dt;
+    player.z += player.dashDirZ * dash.speed * dt;
+    player.facingX = player.dashDirX;
+    player.facingZ = player.dashDirZ;
+  } else if (length > 0) {
     player.x += moveX * world.stats.moveSpeed * dt;
     player.z += moveZ * world.stats.moveSpeed * dt;
     const facingLength = Math.hypot(moveX, moveZ);

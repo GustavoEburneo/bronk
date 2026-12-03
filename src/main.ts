@@ -14,6 +14,9 @@ import type { MatchSelection, World } from './sim/world';
 import { abandonRun, createWorld, isSimBlocked } from './sim/world';
 import { acceptOffer, declineOffer, openOffer } from './sim/orelhaoOffer';
 import { claimScratchCard, openScratchCard } from './sim/scratchCard';
+import { chooseRelic, grantRelicsById, openRelicChest, tradeChestForScratchCard } from './sim/relics';
+import { buildDeathReport } from './meta/deathReport';
+import { createRelicOverlay } from './ui/relicOverlay';
 import type { DailyChallenge, DailyResult } from './data/daily';
 import {
   brasiliaDateKey,
@@ -78,6 +81,11 @@ import {
 //   ?proposta=bico  → abre a proposta do orelhão direto na criação do mundo
 //                     (ids de src/data/orelhaoOffers.ts); id inválido → Error
 //   ?raspadinha=1   → abre uma raspadinha direto na criação do mundo
+//   ?bau=1          → abre um baú de relíquias direto na criação do mundo
+//   ?reliquias=figa,fitinha → dá relíquias por id na criação do mundo
+//                     (ids de src/data/relics.ts); id inválido → Error
+//   ?maestria=2000  → credita N de XP de maestria ao personagem de
+//                     ?personagem= (ou à capivara) ANTES do menu; persiste
 //   ?desafio=2026-12-03 → força a data do desafio do dia (menu e partida)
 //   ?pos=80,-60     → nasce em (x, z) em vez do centro: conferir um canto do
 //                     mapa sem atravessá-lo a pé (vale na criação e no restart)
@@ -87,6 +95,8 @@ import {
 // Overrides de seleção (TECH, "Verificação jogável"):
 //   ?bananas=200    → credita N bananas no cofre ANTES do menu (verificação
 //                     da loja sem grind; persiste como uma run que rendeu N)
+//   ?liberar=1      → ignora os BLOQUEIOS de personagem e mapa nas telas (só
+//                     nesta sessão; nada é gravado no cofre)
 //   ?personagem=capivara|carteiro → PULA as telas de menu e inicia a partida
 //                     direto com o personagem (ids de src/data/characters.ts);
 //                     id inválido → Error no boot
@@ -115,6 +125,14 @@ if (dailyDateOverride !== null && !isDateKey(dailyDateOverride)) {
 
 // ?raspadinha=1: abre uma raspadinha na criação do mundo (teste do overlay).
 const scratchOverride = params.get('raspadinha') === '1';
+const chestOverride = params.get('bau') === '1';
+const startingRelics = (params.get('reliquias') ?? '')
+  .split(',')
+  .map((id) => id.trim())
+  .filter((id) => id.length > 0);
+for (const id of startingRelics) {
+  if (!data.relics.some((def) => def.id === id)) throw new Error(`relíquia desconhecida: ${id}`);
+}
 
 // ?proposta=: mesmo fail fast — o índice é resolvido AQUI, no boot.
 const offerOverrideId = params.get('proposta');
@@ -173,8 +191,14 @@ let lastPhase = '';
 // Cofre de meta-progressão (bananas + talentos), vida do APP como o renderer:
 // carregado uma vez do localStorage; loja compra e fim de run credita via API.
 const meta = createMetaStore(data);
+// ?liberar=1: abre todo personagem e mapa nas telas, só nesta sessão.
+if (params.get('liberar') === '1') meta.unlockEverything();
 const bananasOverride = readNumber(params, 'bananas');
 if (bananasOverride !== undefined) meta.credit(Math.floor(bananasOverride));
+const masteryOverride = readNumber(params, 'maestria');
+if (masteryOverride !== undefined) {
+  meta.creditMasteryXp(params.get('personagem') ?? data.characters[0]!.id, masteryOverride);
+}
 // Vida do APP, como o renderer (TECH, "Áudio sintetizado"): o AudioContext é
 // recurso finito — criado lazy no unlock(), nunca recriado por partida.
 const audio = createAudio();
@@ -202,6 +226,7 @@ const TRAUMA_HEAVY_KILL = 0.3;
 const TRAUMA_ELITE_KILL = 0.6;
 const TRAUMA_LEVEL_UP = 0.22;
 const TRAUMA_COMBO_MILESTONE = 0.18;
+const TRAUMA_EXPLOSION = 0.45;
 
 // Clique de UI: um ouvinte só para TODO botão de tela/overlay (o som é mudo
 // até o áudio destravar; o próprio clique de JOGAR é o gesto que destrava).
@@ -224,6 +249,8 @@ let loop: GameLoopHandle | null = null;
 let activeDaily: DailyChallenge | null = null;
 /** Combo do último frame (só para a tela de diagnóstico). */
 let debugCombo = 0;
+/** Maior combo da run em curso (vai para os recordes do mapa). */
+let runMaxCombo = 0;
 
 createDebugOverlay({ log: debugLog, frames: frameStats, sections: buildDebugSections });
 
@@ -318,6 +345,22 @@ const scratchOverlay = createScratchOverlay(() => {
   resyncDecisionOverlays(world);
 });
 
+// Baú de relíquias: mesmo desenho — levar uma ou trocar pela raspadinha.
+const relicOverlay = createRelicOverlay({
+  choose(optionIndex) {
+    const choice = world?.relicChoice;
+    if (world === null || choice === null || choice === undefined) return;
+    if (optionIndex >= choice.options.length) return;
+    chooseRelic(world, optionIndex);
+    resyncDecisionOverlays(world);
+  },
+  trade() {
+    if (world === null || world.relicChoice === null) return;
+    tradeChestForScratchCard(world);
+    resyncDecisionOverlays(world);
+  },
+});
+
 /**
  * Depois de uma decisão: reconcilia os dois overlays já (a proposta resolvida
  * pode abrir o Panfleto que esperava atrás dela) e re-trava o ponteiro se a
@@ -325,6 +368,7 @@ const scratchOverlay = createScratchOverlay(() => {
  */
 function resyncDecisionOverlays(current: World): void {
   orelhaoOverlay.sync(current);
+  relicOverlay.sync(current);
   scratchOverlay.sync(current);
   upgradeOverlay.sync(current);
   if (!isSimBlocked(current)) mouseLook.lock();
@@ -446,9 +490,11 @@ function startMatch(picked: MatchSelection, daily: DailyChallenge | null = null)
       if (signals.newWorld) {
         comboTracker.reset();
         timeFx.reset();
+        runMaxCombo = 0;
       }
       const combo = comboTracker.update(signals.kills, currentWorld.time);
       debugCombo = combo.count;
+      if (combo.count > runMaxCombo) runMaxCombo = combo.count;
       recordDebugFrame(currentWorld, signals, combo.milestone);
       const reduceEffects = settings.reduceEffects;
       if (!reduceEffects) {
@@ -458,7 +504,7 @@ function startMatch(picked: MatchSelection, daily: DailyChallenge | null = null)
           logEvent(`hit-stop de ${HEAVY_KILL_FREEZE_MS} ms (abate pesado) — congelamento PROPOSITAL`);
         }
         // Elite/chefe no chão: parada mais longa e um respiro em câmera lenta.
-        if (signals.eliteKills > 0 || signals.bossDefeated) {
+        if (signals.eliteKills > 0 || signals.bossDefeated || signals.miniBossDefeated) {
           timeFx.freeze(BOSS_KILL_FREEZE_MS, now);
           timeFx.slow(BOSS_KILL_SLOW_SCALE, BOSS_KILL_SLOW_MS, now);
           renderer.addTrauma(TRAUMA_ELITE_KILL);
@@ -468,6 +514,7 @@ function startMatch(picked: MatchSelection, daily: DailyChallenge | null = null)
           );
         }
         if (signals.levelUps > 0) renderer.addTrauma(TRAUMA_LEVEL_UP);
+        if (signals.explosions > 0) renderer.addTrauma(TRAUMA_EXPLOSION);
         if (combo.milestone >= 0) renderer.addTrauma(TRAUMA_COMBO_MILESTONE);
       }
       if (signals.levelUps > 0) renderer.levelUpBurst(currentWorld);
@@ -488,6 +535,7 @@ function startMatch(picked: MatchSelection, daily: DailyChallenge | null = null)
         isSimBlocked(currentWorld) &&
         !upgradeOverlay.visible &&
         !orelhaoOverlay.visible &&
+        !relicOverlay.visible &&
         !scratchOverlay.visible
       ) {
         // Solta o ponteiro para o clique alcançar o overlay de decisão; ao
@@ -497,6 +545,7 @@ function startMatch(picked: MatchSelection, daily: DailyChallenge | null = null)
       // A proposta vence o Panfleto (a sim só abre um por vez); sincronizar
       // os dois é barato e cobre a troca de um pelo outro no mesmo frame.
       orelhaoOverlay.sync(currentWorld);
+      relicOverlay.sync(currentWorld);
       scratchOverlay.sync(currentWorld);
       upgradeOverlay.sync(currentWorld);
       // Morte, desistência OU vitória: o fechamento é o mesmo.
@@ -508,10 +557,33 @@ function startMatch(picked: MatchSelection, daily: DailyChallenge | null = null)
         // (visible trava até o restart/menu trocarem o world).
         // O cofre é fotografado ANTES: a cerimônia mostra o antes → depois.
         const before = { bananas: meta.bananas, albumCopies: meta.albumCopiesArray() };
-        const outcome = meta.recordRun(buildRunRecord(currentWorld));
+        const record = buildRunRecord(currentWorld);
+        const outcome = meta.recordRun(record);
+        const character = currentWorld.data.characters[currentWorld.characterIndex]!;
         overlay.show(currentWorld, {
           daily: closeDaily(currentWorld),
           newAchievements: outcome.newAchievements,
+          // Causa da morte + dica, recordes do mapa, maestria e a próxima meta.
+          death: buildDeathReport(currentWorld) ?? undefined,
+          newRecords: outcome.newRecords,
+          mastery:
+            outcome.masteryXp > 0
+              ? {
+                  characterName: character.name,
+                  xp: outcome.masteryXp,
+                  levelsGained: outcome.masteryLevelsGained,
+                  status: meta.masteryStatus(character.id),
+                }
+              : undefined,
+          goals: meta.nextGoals(
+            {
+              kills: currentWorld.kills,
+              timeSec: record.timeSec,
+              level: record.level,
+              died: record.died,
+            },
+            2,
+          ),
           ceremony: buildRunCeremony(data, currentWorld, before, outcome.rewardBananas),
           instant: reduceEffects,
         });
@@ -562,6 +634,7 @@ function matchPhase(current: World): string {
   if (current.status !== 'running') return current.status === 'victory' ? 'vitória' : 'fim da run';
   if (pauseOverlay.visible) return 'pausado';
   if (current.orelhaoOffer !== null) return 'proposta do orelhão aberta';
+  if (current.relicChoice !== null) return 'baú de relíquias aberto';
   if (current.scratchCard !== null) return 'raspadinha aberta';
   if (current.upgradeChoice !== null) return 'escolha de melhoria aberta';
   return 'rodando';
@@ -611,7 +684,19 @@ function recordDebugFrame(
   if (signals.contractsWon > 0) logEvent('contrato do orelhão cumprido');
   if (signals.contractsLost > 0) logEvent('contrato do orelhão perdido');
   if (signals.hazardWarnings > 0) logEvent('veículo vindo (buzina)');
-  if (signals.scratchCards > 0) logEvent('raspadinha recolhida');
+  if (signals.scratchCards > 0) logEvent('baú/raspadinha recolhido');
+  if (signals.miniBossArrived) logEvent('mini-chefe chegou');
+  if (signals.miniBossDefeated) logEvent('mini-chefe derrotado');
+  if (signals.explosions > 0) logEvent('botijão explodiu');
+  for (const index of signals.evolutions) {
+    logEvent(`evolução formada: ${current.data.evolutions[index]?.name ?? index}`);
+  }
+  for (const index of signals.relics) {
+    logEvent(`relíquia: ${current.data.relics[index]?.name ?? index}`);
+  }
+  for (const index of signals.curses) {
+    logEvent(`maldição aceita: ${current.data.curses[index]?.name ?? index}`);
+  }
   if (signals.runEnded) {
     logEvent(
       `run encerrada (${current.status}) aos ${current.time.toFixed(0)} s · ` +
@@ -727,6 +812,9 @@ function buildRunRecord(currentWorld: World): RunRecord {
     cardsEarned: currentWorld.cardsEarned,
     won: currentWorld.status === 'victory',
     scratchCards: currentWorld.scratchCardsClaimed,
+    eliteKills: currentWorld.elitesKilled,
+    maxCombo: runMaxCombo,
+    daily: activeDaily !== null,
   };
 }
 
@@ -768,6 +856,8 @@ function createStartingWorld(matchSelection: MatchSelection): World {
       ...matchSelection,
       talentRanks: daily !== null ? data.talents.map(() => 0) : meta.talentRanksArray(),
       albumCopies: daily !== null ? data.enemyTypes.map(() => 0) : meta.albumCopiesArray(),
+      // Árvore de habilidades do personagem (zerada no desafio, como os talentos).
+      masterySources: daily !== null ? [] : meta.masterySources(matchSelection.characterId),
       dropSeed: (simSeed ^ 0x5eed) >>> 0,
     },
   );
@@ -784,10 +874,13 @@ function createStartingWorld(matchSelection: MatchSelection): World {
     freshWorld.player.prevZ = startPosOverride.z;
   }
   applyUpgradesById(freshWorld, startingUpgrades);
+  grantRelicsById(freshWorld, startingRelics);
   // ?proposta=: abre como se o 1º orelhão tivesse sido atendido (recusa = 5).
   if (offerOverride >= 0) openOffer(freshWorld, offerOverride, 0, 5);
   // ?raspadinha=1: abre um cartão direto (como se um elite tivesse caído).
   else if (scratchOverride) openScratchCard(freshWorld);
+  // ?bau=1: abre um baú de relíquias direto (como se um elite tivesse caído).
+  else if (chestOverride) openRelicChest(freshWorld);
   return freshWorld;
 }
 

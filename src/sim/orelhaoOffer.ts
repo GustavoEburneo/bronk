@@ -9,6 +9,7 @@
 import type { World } from './world';
 import { killTargetFor } from '../data/orelhaoOffers';
 import { openPendingUpgradeChoice } from './upgrades';
+import { refreshMods } from './mods';
 
 /** Índice da proposta `id` em `data.orelhaoOffers`. Lança se não existir. */
 export function findOfferIndex(world: World, id: string): number {
@@ -59,12 +60,8 @@ export function acceptOffer(world: World): void {
     killsAtStart: world.kills,
     killTarget: offer.killTarget,
   };
-  if (def.effect.kind === 'modifier') {
-    world.mods.spawnRate = def.effect.spawnRateMult;
-    world.mods.xp = def.effect.xpMult;
-    world.mods.banana = def.effect.bananaMult;
-    world.mods.enemySpeed = def.effect.enemySpeedMult;
-  }
+  // Multiplicadores do contrato (se for `modifier`), compostos com as maldições.
+  refreshMods(world);
   world.orelhaoOffer = null;
   // O level-up que esperava atrás da proposta abre agora (a proposta vence a
   // fila, o Panfleto vem em seguida).

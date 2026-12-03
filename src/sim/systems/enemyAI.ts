@@ -137,7 +137,11 @@ export function updateEnemyAI(world: World, dt: number): void {
           orbs.prevZ[orbIndex] = orbZ;
           // Elite rende mais XP (`data.elite.xpMult`); os demais, o do tipo.
           orbs.xpValue[orbIndex] =
-            enemies.rank[i] === EnemyRank.Elite ? type.xpValue * data.elite.xpMult : type.xpValue;
+            enemies.rank[i] === EnemyRank.Elite
+              ? type.xpValue * data.elite.xpMult
+              : enemies.rank[i] === EnemyRank.MiniBoss && world.miniBossConfig !== null
+                ? type.xpValue * world.miniBossConfig.xpMult
+                : type.xpValue;
         }
         freeEnemy(enemies, i);
       }

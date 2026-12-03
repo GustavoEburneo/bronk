@@ -1,6 +1,7 @@
 import type { ObstacleField } from './obstacles';
-import { buildObstacleField } from './obstacles';
+import { buildObstacleField, pushOutOfObstacles, pushed } from './obstacles';
 import type { GameData } from '../data/tables';
+import type { StatSource } from '../data/upgrades';
 import type { AbilityDef } from '../data/characters';
 import { CARD_POOL_CAPACITY } from '../data/characters';
 import type { Rng } from './rng';
@@ -61,11 +62,65 @@ export interface OrelhaoState {
   answered: boolean;
 }
 
-/** Item no chão (2026-12-03): hoje só a raspadinha, drop de elite. */
+/**
+ * Item no chão (2026-12-03): o BAÚ de elite/mini-chefe (escolha de relíquia,
+ * ver `sim/relics.ts`) ou uma raspadinha avulsa.
+ */
 export interface PickupState {
   x: number;
   z: number;
+  kind: 'bau' | 'raspadinha';
 }
+
+/** Baú aberto: relíquias oferecidas (índices em `data.relics`). */
+export interface RelicChoiceState {
+  options: number[];
+}
+
+/** Mini-chefe do mapa compilado para índices. */
+export interface CompiledMiniBoss {
+  typeIndex: number;
+  atSec: number;
+  hp: number;
+  damageMult: number;
+  xpMult: number;
+  scale: number;
+  bananas: number;
+}
+
+/** Situação do mini-chefe na run (a HUD lê `hp`/`maxHp` daqui). */
+export interface MiniBossState {
+  state: 'pending' | 'alive' | 'defeated';
+  hp: number;
+  maxHp: number;
+}
+
+/** Botijão do mapa; ver `sim/systems/explosives.ts`. */
+export interface ExplosiveState {
+  x: number;
+  z: number;
+  state: 'ready' | 'fuse' | 'cooldown';
+  /** Pavio restante (`fuse`) ou tempo até voltar (`cooldown`). */
+  timer: number;
+  /** Tick da última explosão (-1 = nunca); só a apresentação lê. */
+  blastTick: number;
+}
+
+/** Santinho de maldição; ver `sim/systems/shrines.ts`. */
+export interface ShrineState {
+  x: number;
+  z: number;
+  /** Índice em `data.curses`. */
+  curseIndex: number;
+  taken: boolean;
+}
+
+/** Quem deu o último golpe no jogador (`PlayerState.lastHitSource`). */
+export const HitSource = {
+  None: -1,
+  /** Veículo do mapa. */
+  Hazard: -2,
+} as const;
 
 /** Raspadinha aberta; ver `sim/scratchCard.ts`. */
 export interface ScratchCardState {
@@ -146,6 +201,8 @@ export interface ContractMods {
   xp: number;
   banana: number;
   enemySpeed: number;
+  /** Só as maldições mexem aqui (dano de contato dos inimigos). */
+  enemyDamage: number;
 }
 
 export interface PlayerState {
@@ -179,6 +236,22 @@ export interface PlayerState {
    */
   lastHitTick: number;
   lastHitDamage: number;
+  /**
+   * Autor do último golpe (2026-12-03, causa da morte na tela de fim): índice
+   * em `data.enemyTypes`, ou um `HitSource` negativo; e o rank do inimigo.
+   */
+  lastHitSource: number;
+  lastHitRank: number;
+  /**
+   * ESQUIVA (2026-12-03): tempo restante da arrancada, recarga restante,
+   * direção travada no início e total de esquivas (a apresentação lê por
+   * diferença). Integrada em `updatePlayerMovement`.
+   */
+  dashTimer: number;
+  dashCooldown: number;
+  dashDirX: number;
+  dashDirZ: number;
+  dashCount: number;
 }
 
 /**
@@ -211,6 +284,11 @@ export interface MatchSelection {
    * tipo (`albumDamageMult`). Padrão/undefined: álbum vazio.
    */
   albumCopies?: readonly number[] | undefined;
+  /**
+   * Nós comprados na árvore de habilidades do personagem (o integrador lê do
+   * cofre): fontes extras de stat fixas pela partida. Padrão: nenhuma.
+   */
+  masterySources?: readonly StatSource[] | undefined;
   /**
    * Semente do RNG PRÓPRIO dos drops de figurinha (`dropRng`): separado do
    * RNG da sim para a coleção não alterar as sequências de spawn/crit.
@@ -309,17 +387,43 @@ export interface World {
   /** Veículo do mapa (dado), ou null em mapa sem ele; e o estado na run. */
   readonly hazardConfig: HazardDef | null;
   hazard: HazardState;
-  /** Raspadinhas no chão (drop de elite). */
+  /** Mini-chefe do mapa compilado, ou null; e a situação dele na run. */
+  readonly miniBossConfig: CompiledMiniBoss | null;
+  miniBoss: MiniBossState;
+  /** Baús e raspadinhas no chão. */
   pickups: PickupState[];
   pickupsCollected: number;
   /** Raspadinha aberta, ou null. Bloqueia a sim como o Panfleto. */
   scratchCard: ScratchCardState | null;
   scratchCardsClaimed: number;
+  /** Baú aberto (escolha de relíquia), ou null. Bloqueia a sim como o Panfleto. */
+  relicChoice: RelicChoiceState | null;
+  /** Relíquias da run (índices em `data.relics`, na ordem em que vieram). */
+  relics: number[];
+  /** Evoluções formadas na run (índices em `data.evolutions`). */
+  evolutions: number[];
+  /**
+   * Fontes extras de stat: árvore de habilidades (fixas) + relíquias e
+   * evoluções (entram ao longo da run). Lidas por `recomputeEffectiveStats`.
+   */
+  extraSources: StatSource[];
+  /** Botijões do mapa e total de explosões (a apresentação lê por diferença). */
+  explosives: ExplosiveState[];
+  explosions: number;
+  /** Santinhos da run, maldições aceitas (índices em `data.curses`) e a espera em cima de um. */
+  shrines: ShrineState[];
+  curses: number[];
+  shrineChannel: { index: number; progress: number };
+  /**
+   * RNG PRÓPRIO da leva de 2026-12-03 (posição dos santinhos e sorteio de
+   * relíquias): não toca nem o RNG da sim nem o `eventRng`.
+   */
+  readonly lootRng: Rng;
   /** Proposta do orelhão aberta, ou null. Bloqueia a sim como o Panfleto. */
   orelhaoOffer: OrelhaoOfferState | null;
   /** Contrato em andamento (um por vez), ou null. */
   contract: ContractState | null;
-  /** Multiplicadores do contrato ativo (todos 1 sem contrato). */
+  /** Multiplicadores do contrato ativo × maldições aceitas (todos 1 sem nenhum; `sim/mods.ts`). */
   mods: ContractMods;
   /** Contratos cumpridos/perdidos NESTA run (a apresentação lê por diferença). */
   contractsWon: number;
@@ -346,7 +450,10 @@ export interface World {
  */
 export function isSimBlocked(world: World): boolean {
   return (
-    world.upgradeChoice !== null || world.orelhaoOffer !== null || world.scratchCard !== null
+    world.upgradeChoice !== null ||
+    world.orelhaoOffer !== null ||
+    world.scratchCard !== null ||
+    world.relicChoice !== null
   );
 }
 
@@ -448,10 +555,28 @@ export function createWorld(data: GameData, rng: Rng, selection: MatchSelection)
           spawnRateMult: map.boss.spawnRateMult,
           victoryBananas: map.boss.victoryBananas,
         };
+  const miniBossConfig: CompiledMiniBoss | null =
+    map.miniBoss === undefined
+      ? null
+      : {
+          typeIndex: typeIndexOf(map.miniBoss.typeId),
+          atSec: map.miniBoss.atSec,
+          hp: map.miniBoss.hp,
+          damageMult: map.miniBoss.damageMult,
+          xpMult: map.miniBoss.xpMult,
+          scale: map.miniBoss.scale,
+          bananas: map.miniBoss.bananas,
+        };
   const baseDropSeed = (selection.dropSeed ?? DEFAULT_DROP_SEED) >>> 0;
+  const obstacles = buildObstacleField(map.props ?? [], map.arena.halfSize);
+  const lootRng = mulberry32((baseDropSeed ^ 0x10075eed) >>> 0);
+  const extraSources: StatSource[] = (selection.masterySources ?? []).map((source) => ({
+    effect: source.effect,
+    count: source.count,
+  }));
 
   const upgradeStacks = new Array<number>(data.upgrades.length).fill(0);
-  const stats = createEffectiveStats(data, character, upgradeStacks, talentRanks);
+  const stats = createEffectiveStats(data, character, upgradeStacks, talentRanks, extraSources);
   return {
     data,
     rng,
@@ -459,7 +584,7 @@ export function createWorld(data: GameData, rng: Rng, selection: MatchSelection)
     ability: character.ability,
     mapId: map.id,
     arenaHalfSize: map.arena.halfSize,
-    obstacles: buildObstacleField(map.props ?? [], map.arena.halfSize),
+    obstacles,
     spawnSchedule: compileSpawnSchedule(data, map.spawnSchedule),
     tickCount: 0,
     time: 0,
@@ -483,6 +608,13 @@ export function createWorld(data: GameData, rng: Rng, selection: MatchSelection)
       prevJumpOffset: 0,
       lastHitTick: -1,
       lastHitDamage: 0,
+      lastHitSource: HitSource.None,
+      lastHitRank: 0,
+      dashTimer: 0,
+      dashCooldown: 0,
+      dashDirX: 0,
+      dashDirZ: 1,
+      dashCount: 0,
     },
     enemies: createEnemyPool(data.enemies.maxAlive),
     orbs: createOrbPool(data.xp.maxOrbs),
@@ -521,17 +653,83 @@ export function createWorld(data: GameData, rng: Rng, selection: MatchSelection)
       warnings: 0,
       passes: 0,
     },
+    miniBossConfig,
+    miniBoss: { state: 'pending', hp: 0, maxHp: 0 },
+    relicChoice: null,
+    relics: [],
+    evolutions: [],
+    extraSources,
+    explosives: (map.explosives ?? []).map((spot) => ({
+      x: spot.x,
+      z: spot.z,
+      state: 'ready' as const,
+      timer: 0,
+      blastTick: -1,
+    })),
+    explosions: 0,
+    shrines: placeShrines(data, map.arena.halfSize, obstacles, lootRng),
+    curses: [],
+    shrineChannel: { index: -1, progress: 0 },
+    lootRng,
     pickups: [],
     pickupsCollected: 0,
     scratchCard: null,
     scratchCardsClaimed: 0,
     orelhaoOffer: null,
     contract: null,
-    mods: { spawnRate: 1, xp: 1, banana: 1, enemySpeed: 1 },
+    mods: { spawnRate: 1, xp: 1, banana: 1, enemySpeed: 1, enemyDamage: 1 },
     contractsWon: 0,
     contractsLost: 0,
     pendingLevelUps: 0,
     upgradeChoice: null,
     stats,
   };
+}
+
+/** Folga (u) entre o santinho e o cenário sólido. */
+const SHRINE_CLEARANCE = 2;
+
+/**
+ * Sorteia os santinhos da run: um por maldição (ordem embaralhada), num anel
+ * ao redor do centro, fora do cenário sólido. `count` 0 ou tabela vazia = sem
+ * santinhos (e sem nenhum consumo do `lootRng`).
+ */
+function placeShrines(
+  data: GameData,
+  halfSize: number,
+  obstacles: ObstacleField,
+  rng: Rng,
+): ShrineState[] {
+  const config = data.shrines;
+  const count = Math.min(config.count, data.curses.length);
+  if (count <= 0) return [];
+
+  const order = data.curses.map((_, index) => index);
+  for (let i = order.length - 1; i > 0; i--) {
+    const j = Math.floor(rng.next() * (i + 1));
+    const swap = order[i]!;
+    order[i] = order[j]!;
+    order[j] = swap;
+  }
+
+  const limit = halfSize - 6;
+  const maxDistance = Math.min(config.maxDistance, limit);
+  const minDistance = Math.min(config.minDistance, maxDistance);
+  const shrines: ShrineState[] = [];
+  // Um setor do círculo para cada: nunca nascem dois no mesmo canto.
+  const offset = rng.next() * Math.PI * 2;
+  for (let n = 0; n < count; n++) {
+    const angle = offset + ((n + rng.next() * 0.6) / count) * Math.PI * 2;
+    const distance = minDistance + rng.next() * (maxDistance - minDistance);
+    let x = Math.cos(angle) * distance;
+    let z = Math.sin(angle) * distance;
+    if (pushOutOfObstacles(obstacles, x, z, SHRINE_CLEARANCE)) {
+      x = pushed.x;
+      z = pushed.z;
+    }
+    x = x < -limit ? -limit : x > limit ? limit : x;
+    z = z < -limit ? -limit : z > limit ? limit : z;
+    shrines.push({ x, z, curseIndex: order[n]!, taken: false });
+  }
+  return shrines;
 }

@@ -76,7 +76,13 @@ export function createTouchControls(
   pauseButton.textContent = '❚❚';
   pauseButton.setAttribute('aria-label', 'Pausar');
 
-  hudLayer.append(stickBase, jumpButton, pauseButton);
+  const dashButton = document.createElement('button');
+  dashButton.type = 'button';
+  dashButton.className = 'tc-btn tc-dash';
+  dashButton.textContent = 'ESQUIVA';
+  dashButton.setAttribute('aria-label', 'Esquivar');
+
+  hudLayer.append(stickBase, jumpButton, dashButton, pauseButton);
 
   // --- Estado -----------------------------------------------------------------
   /** pointerId do toque do joystick (-1 = nenhum). */
@@ -90,6 +96,7 @@ export function createTouchControls(
   let lookLastX = 0;
   let lookLastY = 0;
   let jumpHeld = false;
+  let dashHeld = false;
 
   function releaseMove(): void {
     movePointer = -1;
@@ -177,6 +184,18 @@ export function createTouchControls(
   jumpButton.addEventListener('pointerup', onJumpEnd);
   jumpButton.addEventListener('pointercancel', onJumpEnd);
 
+  // Esquiva: mesma mecânica do pulo (segurar repete a cada recarga).
+  const onDashDown = (event: PointerEvent): void => {
+    event.preventDefault();
+    dashHeld = true;
+  };
+  const onDashEnd = (): void => {
+    dashHeld = false;
+  };
+  dashButton.addEventListener('pointerdown', onDashDown);
+  dashButton.addEventListener('pointerup', onDashEnd);
+  dashButton.addEventListener('pointercancel', onDashEnd);
+
   const onPause = (): void => {
     deps.togglePause();
   };
@@ -189,6 +208,7 @@ export function createTouchControls(
         frame.moveZ = moveZ;
       }
       frame.jump = frame.jump === true || jumpHeld;
+      frame.dash = frame.dash === true || dashHeld;
       return frame;
     },
     dispose(): void {
@@ -198,6 +218,7 @@ export function createTouchControls(
       canvas.removeEventListener('pointercancel', onPointerEnd);
       stickBase.remove();
       jumpButton.remove();
+      dashButton.remove();
       pauseButton.remove();
     },
   };
@@ -265,6 +286,16 @@ const TOUCH_CSS = `
   border-color: var(--ui-green);
 }
 .tc-jump:active { background: rgba(0, 155, 58, 0.5); transform: scale(0.94); }
+.tc-dash {
+  /* À esquerda e um pouco acima do pulo: o polegar alcança os dois. */
+  right: calc(max(20px, env(safe-area-inset-right, 0px)) + 88px);
+  bottom: calc(max(24px, env(safe-area-inset-bottom, 0px)) + 8px);
+  width: 64px;
+  height: 64px;
+  font-size: 11px;
+  border-color: var(--ui-yellow);
+}
+.tc-dash:active { background: rgba(255, 212, 0, 0.4); transform: scale(0.94); }
 .tc-pause {
   /* Canto superior direito, alinhado aos painéis do topo: a HUD (hud.ts)
      recua o mini-placar em (pointer: coarse) para abrir este espaço, e as

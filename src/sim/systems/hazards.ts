@@ -1,4 +1,5 @@
 import type { World } from '../world';
+import { HitSource } from '../world';
 import { beginHitBatch, applyFlatHit, emitHitBatch } from '../combat';
 import { enemyRadius } from '../enemyRank';
 import { EnemyState } from '../enemyState';
@@ -75,7 +76,7 @@ export function updateHazards(world: World, dt: number): void {
   if (playerAlong > lo && playerAlong <= hi && player.invulnTimer <= 0) {
     const across = (alongX ? player.z : player.x) - hazard.lane;
     const reach = config.laneHalfWidth + world.stats.playerRadius;
-    if (across <= reach && across >= -reach) hitPlayer(world, config.playerDamage);
+    if (across <= reach && across >= -reach) hitPlayer(world, config.playerDamage, HitSource.Hazard);
   }
 
   if (to * hazard.dir > world.arenaHalfSize + config.length) {

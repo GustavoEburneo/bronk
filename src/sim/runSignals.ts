@@ -44,6 +44,22 @@ export interface RunSignals {
   scratchCards: number;
   /** A run acabou neste frame (morte, desistência ou vitória). */
   runEnded: boolean;
+  /** Leva de 2026-12-03 ————————————————————————————————————————————— */
+  /** Esquivas disparadas no frame. */
+  dashes: number;
+  /** O mini-chefe chegou / caiu neste frame. */
+  miniBossArrived: boolean;
+  miniBossDefeated: boolean;
+  /** Evoluções formadas no frame (índices em `data.evolutions`). */
+  evolutions: number[];
+  /** Relíquias recebidas no frame (índices em `data.relics`). */
+  relics: number[];
+  /** Botijões que explodiram no frame. */
+  explosions: number;
+  /** Maldições aceitas no frame (índices em `data.curses`). */
+  curses: number[];
+  /** Santinho em que o jogador ACABOU de pisar (índice em `world.shrines`), ou -1. */
+  shrineEntered: number;
 }
 
 /** XP mínimo do tipo para o abate contar como "pesado" (os tanques dão 6–7). */
@@ -78,6 +94,14 @@ export function createRunSignalReader(): RunSignalReader {
     hazardWarnings: 0,
     scratchCards: 0,
     runEnded: false,
+    dashes: 0,
+    miniBossArrived: false,
+    miniBossDefeated: false,
+    evolutions: [],
+    relics: [],
+    explosions: 0,
+    curses: [],
+    shrineEntered: -1,
   };
 
   let lastWorld: World | null = null;
@@ -98,6 +122,13 @@ export function createRunSignalReader(): RunSignalReader {
   let pickupsCollected = 0;
   let hazardWarnings = 0;
   let running = true;
+  let dashCount = 0;
+  let miniBossState: World['miniBoss']['state'] = 'pending';
+  let evolutions = 0;
+  let relics = 0;
+  let explosions = 0;
+  let curses = 0;
+  let shrineIndex = -1;
 
   function countAnswered(world: World): number {
     let n = 0;
@@ -124,6 +155,13 @@ export function createRunSignalReader(): RunSignalReader {
     pickupsCollected = world.pickupsCollected;
     hazardWarnings = world.hazard.warnings;
     running = world.status === 'running';
+    dashCount = world.player.dashCount;
+    miniBossState = world.miniBoss.state;
+    evolutions = world.evolutions.length;
+    relics = world.relics.length;
+    explosions = world.explosions;
+    curses = world.curses.length;
+    shrineIndex = world.shrineChannel.index;
   }
 
   return {
@@ -145,6 +183,14 @@ export function createRunSignalReader(): RunSignalReader {
       signals.scratchCards = 0;
       signals.hazardWarnings = 0;
       signals.runEnded = false;
+      signals.dashes = 0;
+      signals.miniBossArrived = false;
+      signals.miniBossDefeated = false;
+      signals.evolutions.length = 0;
+      signals.relics.length = 0;
+      signals.explosions = 0;
+      signals.curses.length = 0;
+      signals.shrineEntered = -1;
 
       // Mundo novo (referência trocada ou relógio andando para trás): a
       // linha de base é o estado de agora — build de `?melhorias=`/`?tempo=`
@@ -183,6 +229,19 @@ export function createRunSignalReader(): RunSignalReader {
       signals.scratchCards = world.pickupsCollected - pickupsCollected;
       signals.hazardWarnings = world.hazard.warnings - hazardWarnings;
       signals.runEnded = running && world.status !== 'running';
+      signals.dashes = world.player.dashCount - dashCount;
+      signals.miniBossArrived = miniBossState === 'pending' && world.miniBoss.state !== 'pending';
+      signals.miniBossDefeated =
+        miniBossState !== 'defeated' && world.miniBoss.state === 'defeated';
+      for (let n = evolutions; n < world.evolutions.length; n++) {
+        signals.evolutions.push(world.evolutions[n]!);
+      }
+      for (let n = relics; n < world.relics.length; n++) signals.relics.push(world.relics[n]!);
+      signals.explosions = world.explosions - explosions;
+      for (let n = curses; n < world.curses.length; n++) signals.curses.push(world.curses[n]!);
+      if (world.shrineChannel.index !== shrineIndex && world.shrineChannel.index >= 0) {
+        signals.shrineEntered = world.shrineChannel.index;
+      }
 
       rebase(world);
       return signals;

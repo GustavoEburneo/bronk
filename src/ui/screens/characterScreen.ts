@@ -1,5 +1,7 @@
 import { gameData } from '../../data/tables';
 import { drawCharacterPortrait } from './characterPortraits';
+import type { MetaStore } from '../../meta/metaStore';
+import { createMasteryPanel } from './masteryPanel';
 import {
   el,
   injectScreenThemeOnce,
@@ -42,9 +44,15 @@ export interface CharacterScreen {
  * Conteúdo segue vindo de `data.characters` (fronteira do TECH: conteúdo como
  * dado); personagem novo na tabela ganha card, retrato placeholder e ficha de
  * graça. A tela abre SEM seleção: a ficha vazia pede a escolha.
+ *
+ * BLOQUEIO (2026-12-03): personagem trancado por conquista (`data/unlocks.ts`,
+ * consultado no cofre a cada `show`) aparece com cadeado; o clique ainda abre
+ * a ficha — o jogador lê o que ele faz e QUAL conquista o libera — mas o
+ * CONFIRMAR fica desabilitado.
  */
 export function createCharacterScreen(
   parent: HTMLElement,
+  meta: MetaStore,
   callbacks: CharacterScreenCallbacks,
 ): CharacterScreen {
   injectScreenThemeOnce();
@@ -87,22 +95,69 @@ export function createCharacterScreen(
   const panelAbility = el('p', 'char-panel-ability', '');
   const panelDesc = el('p', 'char-panel-desc', '');
 
+  // Como liberar (só aparece na ficha de personagem trancado).
+  const panelLock = el('p', 'char-panel-lock', '');
+  panelLock.hidden = true;
+
   const confirmButton = document.createElement('button');
   confirmButton.type = 'button';
   confirmButton.id = 'character-confirm-btn';
   confirmButton.className = 'screen-primary char-confirm';
-  confirmButton.append(
-    el('span', 'primary-label', 'CONFIRMAR'),
-    el('span', 'primary-sub', 'clique para escolher o mapa'),
-  );
+  const confirmLabel = el('span', 'primary-label', 'CONFIRMAR');
+  const confirmSub = el('span', 'primary-sub', 'clique para escolher o mapa');
+  confirmButton.append(confirmLabel, confirmSub);
 
-  panelBody.append(panelPortrait, panelName, panelAbility, panelDesc, confirmButton);
+  // Árvore de habilidades (2026-12-03): nível de maestria e pontos livres na
+  // própria ficha; o clique abre o painel da árvore.
+  const masteryButton = document.createElement('button');
+  masteryButton.type = 'button';
+  masteryButton.id = 'character-mastery-btn';
+  masteryButton.className = 'char-mastery';
+  const masteryLabel = el('span', 'char-mastery-label', '');
+  const masterySub = el('span', 'char-mastery-sub', '');
+  masteryButton.append(masteryLabel, masterySub);
+  const masteryPanel = createMasteryPanel(parent, meta);
+
+  function refreshMastery(): void {
+    const def = selectedIndex === null ? undefined : characters[selectedIndex];
+    if (def === undefined || meta.masteryTree(def.id) === null) {
+      masteryButton.hidden = true;
+      return;
+    }
+    const status = meta.masteryStatus(def.id);
+    masteryButton.hidden = false;
+    masteryButton.classList.toggle('has-points', status.pointsFree > 0);
+    masteryLabel.textContent = `🌳 Árvore de habilidades · nível ${status.level}`;
+    masterySub.textContent =
+      status.pointsFree > 0
+        ? `⭐ ${status.pointsFree} ponto${status.pointsFree === 1 ? '' : 's'} para gastar!`
+        : `${status.xpIntoLevel}/${status.xpToNext} XP para o próximo ponto`;
+  }
+  masteryButton.addEventListener('click', () => {
+    const def = selectedIndex === null ? undefined : characters[selectedIndex];
+    if (def === undefined) return;
+    masteryPanel.open(def.id, () => {
+      refreshMastery();
+      masteryButton.focus({ preventScroll: true });
+    });
+  });
+
+  panelBody.append(
+    panelPortrait,
+    panelName,
+    panelAbility,
+    panelDesc,
+    panelLock,
+    masteryButton,
+    confirmButton,
+  );
   panel.append(panelEmpty, panelBody);
 
   // --- Cards: só o retrato e o atalho; o texto mora na ficha.
   const cardsRow = el('div', 'screen-cards char-cards', null);
   const cards: HTMLButtonElement[] = [];
   const stamps: HTMLElement[] = [];
+  const lockStamps: HTMLElement[] = [];
 
   let visible = false;
   /** null = nada selecionado ainda (a tela abre pedindo a escolha). */
@@ -125,7 +180,11 @@ export function createCharacterScreen(
     portrait.setAttribute('aria-hidden', 'true');
     drawCharacterPortrait(portrait, def.id);
 
-    card.append(portrait, el('span', 'card-key', 'clique para ver a ficha'), stamp);
+    const lockStamp = el('span', 'card-stamp', '🔒 Bloqueado');
+    lockStamp.hidden = true;
+    lockStamps.push(lockStamp);
+
+    card.append(portrait, el('span', 'card-key', 'clique para ver a ficha'), stamp, lockStamp);
 
     card.addEventListener('click', () => {
       if (performance.now() < acceptInputAt) return;
@@ -148,13 +207,23 @@ export function createCharacterScreen(
   /** Marca o card e preenche a ficha. NÃO mexe no foco (os handlers decidem). */
   function select(index: number): void {
     selectedIndex = index;
+    const def = characters[index]!;
+    const lock = meta.characterLock(def.id);
     cards.forEach((card, i) => {
       card.classList.toggle('selected', i === index);
       card.setAttribute('aria-pressed', i === index ? 'true' : 'false');
-      stamps[i]!.hidden = i !== index;
+      // "TITULAR!" só em quem pode entrar em campo.
+      stamps[i]!.hidden = i !== index || lock !== null;
     });
+    // Trancado: a ficha diz qual conquista libera e o CONFIRMAR não segue.
+    panelLock.hidden = lock === null;
+    panelLock.textContent =
+      lock === null ? '' : `🔒 Libere com a conquista ${lock.icon} "${lock.name}": ${lock.description}`;
+    confirmButton.disabled = lock !== null;
+    confirmLabel.textContent = lock === null ? 'CONFIRMAR' : 'BLOQUEADO';
+    confirmSub.textContent =
+      lock === null ? 'clique para escolher o mapa' : 'cumpra a conquista para liberar';
 
-    const def = characters[index]!;
     drawCharacterPortrait(panelPortrait, def.id);
     panelName.textContent = def.name;
     // Sempre textContent (via el/atribuição): texto nunca entra como HTML.
@@ -168,6 +237,7 @@ export function createCharacterScreen(
     }
     panelEmpty.hidden = true;
     panelBody.hidden = false;
+    refreshMastery();
   }
 
   function confirmSelected(): void {
@@ -175,6 +245,7 @@ export function createCharacterScreen(
     if (selectedIndex === null) return; // nada escolhido: a ficha vazia já orienta
     const def = characters[selectedIndex];
     if (def === undefined) return;
+    if (meta.characterLock(def.id) !== null) return; // trancado: a ficha já explica
     callbacks.onConfirm(def.id);
   }
 
@@ -196,6 +267,13 @@ export function createCharacterScreen(
         const index = characters.findIndex((def) => def.id === preselect);
         if (index >= 0) selectedIndex = index;
       }
+      // O cofre pode ter mudado desde a última visita (conquista nova na run).
+      characters.forEach((def, i) => {
+        const locked = meta.characterLock(def.id) !== null;
+        cards[i]!.classList.toggle('locked', locked);
+        lockStamps[i]!.hidden = !locked;
+        cards[i]!.setAttribute('aria-label', `${def.name}${locked ? ' (bloqueado)' : ''} — ver ficha`);
+      });
       // Re-seleciona a escolha anterior (volta do mapa) — a ficha reabre
       // preenchida; primeira visita abre sem seleção, com a ficha vazia.
       if (selectedIndex !== null) select(selectedIndex);
@@ -204,6 +282,7 @@ export function createCharacterScreen(
     },
     hide(): void {
       visible = false;
+      masteryPanel.close();
       root.hidden = true;
       blurWithin(root);
     },
@@ -211,6 +290,40 @@ export function createCharacterScreen(
 }
 
 const CHARACTER_CSS = `
+/* Personagem trancado: retrato apagado + como liberar na ficha. */
+#screens .char-card.locked .char-portrait { filter: grayscale(1) brightness(0.55); }
+#screens .char-card.locked { cursor: pointer; }
+.char-mastery {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: 100%;
+  padding: 7px 10px;
+  font: inherit;
+  text-align: left;
+  color: var(--ui-text);
+  background: var(--ui-panel-2);
+  border: 1px solid var(--ui-edge);
+  border-left: 4px solid var(--ui-green);
+  cursor: pointer;
+}
+.char-mastery[hidden] { display: none; }
+.char-mastery:hover { background: var(--ui-panel-hover); }
+.char-mastery:focus-visible { outline: none; box-shadow: inset 0 0 0 3px var(--ui-focus); }
+.char-mastery.has-points { border-left-color: var(--ui-yellow); }
+.char-mastery-label { font-size: 15px; font-weight: 700; }
+.char-mastery-sub { font-size: 12.5px; color: var(--ui-text-dim); }
+.char-mastery.has-points .char-mastery-sub { color: var(--ui-yellow); font-weight: 700; }
+.char-panel-lock {
+  margin: 0;
+  padding: 8px 10px;
+  background: var(--ui-led-bg);
+  color: var(--ui-led);
+  border: 1px solid var(--ui-edge);
+  font-size: 15px;
+  line-height: 1.25;
+}
+.char-confirm:disabled { opacity: 0.55; cursor: not-allowed; }
 /* Retratos à esquerda, ficha à direita; em janela estreita a ficha desce. */
 .char-layout {
   display: flex;

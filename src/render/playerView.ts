@@ -32,6 +32,11 @@ const PLAYER_BODY_NAME = 'player-body';
 
 /** Janela do flash de ativação da habilidade (mordida ou arremesso). */
 const ABILITY_FLASH_SECONDS = 0.15;
+/**
+ * Janela do leque da mordida (s) — maior que a dos outros flashes para o
+ * ataque ser LIDO. Precisa ficar abaixo do piso de recarga (0,35 s).
+ */
+const BITE_FLASH_SECONDS = 0.26;
 /** Frequência do trote/marcha (rad/s). Alta e sem easing: a dureza é a piada. */
 const TROT_FREQUENCY = 11;
 
@@ -204,22 +209,39 @@ function createCapivaraView(ground: GroundHeightFn): PlayerView {
   // alvo e sua ponta expande até o alcance real: direção + alcance, sem
   // prometer área. Geometria centrada em θ=0 (+X); o rotation.z do update gira
   // o arco até o alvo.
-  const BITE_ARC = Math.PI / 2.8;
+  // Reforço de leitura (2026-12-03): leque mais largo e mais grosso, em
+  // aditivo (brilha sobre o asfalto escuro), com um fio branco na borda de
+  // fora — a "dentada" — e janela própria, mais longa que a dos outros flashes.
+  const BITE_ARC = Math.PI / 1.9;
   const biteArc = new THREE.Mesh(
-    new THREE.RingGeometry(0.55, 1, 10, 1, -BITE_ARC / 2, BITE_ARC),
+    new THREE.RingGeometry(0.3, 1, 18, 1, -BITE_ARC / 2, BITE_ARC),
     new THREE.MeshBasicMaterial({
-      color: 0xffe066,
+      color: 0xffc21a,
+      transparent: true,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    }),
+  );
+  biteArc.rotation.x = -Math.PI / 2;
+  biteArc.position.y = 0.12;
+  biteArc.visible = false;
+  const biteEdge = new THREE.Mesh(
+    new THREE.RingGeometry(0.88, 1.04, 18, 1, -BITE_ARC / 2, BITE_ARC),
+    new THREE.MeshBasicMaterial({
+      color: 0xffffff,
       transparent: true,
       side: THREE.DoubleSide,
       depthWrite: false,
     }),
   );
-  biteArc.rotation.x = -Math.PI / 2;
-  biteArc.position.y = 0.06;
-  biteArc.visible = false;
+  // Filho do arco: herda rotação e escala; um tico à frente para não brigar no z.
+  biteEdge.position.z = 0.02;
+  biteArc.add(biteEdge);
   group.add(biteArc);
 
   const biteMaterial = biteArc.material as THREE.MeshBasicMaterial;
+  const biteEdgeMaterial = biteEdge.material as THREE.MeshBasicMaterial;
 
   return {
     group,
@@ -257,9 +279,11 @@ function createCapivaraView(ground: GroundHeightFn): PlayerView {
       // O flash da mordida deriva do cooldown (estado da sim), não de eventos:
       // funciona igual com 0 ou N ticks por frame.
       const sinceBite = secondsSinceAbilityFired(world);
-      if (player.state === 'alive' && sinceBite >= 0 && sinceBite <= ABILITY_FLASH_SECONDS) {
-        const progress = sinceBite / ABILITY_FLASH_SECONDS;
-        const radius = world.stats.abilityRange * Math.max(progress, 0.2);
+      if (player.state === 'alive' && sinceBite >= 0 && sinceBite <= BITE_FLASH_SECONDS) {
+        const progress = sinceBite / BITE_FLASH_SECONDS;
+        // Abre rápido até o alcance real (ease-out) e segura lá enquanto apaga.
+        const open = 1 - (1 - progress) * (1 - progress);
+        const radius = world.stats.abilityRange * Math.max(open, 0.3);
         // Aponta o arco ao Chasing mais próximo — a MESMA regra de alvo da
         // sim, replicada aqui só como feedback (não é regra de dano): se o
         // alvo morreu entre o tick e o frame, o arco aponta o vizinho por
@@ -283,7 +307,8 @@ function createCapivaraView(ground: GroundHeightFn): PlayerView {
         biteArc.rotation.z = -Math.atan2(dirZ, dirX);
         biteArc.visible = true;
         biteArc.scale.setScalar(radius);
-        biteMaterial.opacity = 1 - progress;
+        biteMaterial.opacity = 0.9 * (1 - progress);
+        biteEdgeMaterial.opacity = 1 - progress * progress;
         // Cabeça infla num estalo e volta: mordida de desenho animado.
         headGroup.scale.setScalar(1 + 0.45 * (1 - progress));
       } else {

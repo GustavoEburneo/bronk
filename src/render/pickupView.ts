@@ -4,8 +4,8 @@ import { applyVertexSnap } from './retro';
 import type { GroundHeightFn } from './terrain';
 
 /**
- * Vista das raspadinhas no chão (2026-12-03): um bilhete dourado que gira e
- * flutua sobre um disco de luz — precisa ser lido de longe no meio da horda,
+ * Vista dos itens no chão (2026-12-03): o BAÚ de elite/mini-chefe ou o
+ * bilhete dourado da raspadinha, girando e flutuando sobre um disco de luz — precisa ser lido de longe no meio da horda,
  * porque é o prêmio do elite. Grupos pré-criados e reciclados por estado
  * (`world.pickups`); zero alocação por frame.
  */
@@ -37,7 +37,20 @@ export function createPickupView(ground: GroundHeightFn): PickupView {
   const glowGeometry = new THREE.CircleGeometry(0.9, 16);
   glowGeometry.rotateX(-Math.PI / 2);
 
-  const slots: Array<{ root: THREE.Group; ticket: THREE.Group; glow: THREE.Mesh }> = [];
+  // Baú (elite/mini-chefe): caixa de madeira com tampa e cinta dourada.
+  const woodMaterial = applyVertexSnap(
+    new THREE.MeshLambertMaterial({ color: 0x8a4f22, emissive: 0x2a1404 }),
+  );
+  const chestBodyGeometry = new THREE.BoxGeometry(0.95, 0.5, 0.65);
+  const chestLidGeometry = new THREE.BoxGeometry(1.0, 0.24, 0.7);
+  const chestBandGeometry = new THREE.BoxGeometry(0.2, 0.8, 0.72);
+
+  const slots: Array<{
+    root: THREE.Group;
+    ticket: THREE.Group;
+    chest: THREE.Group;
+    glow: THREE.Mesh;
+  }> = [];
   for (let i = 0; i < PICKUP_CAPACITY; i++) {
     const root = new THREE.Group();
     const ticket = new THREE.Group();
@@ -46,10 +59,16 @@ export function createPickupView(ground: GroundHeightFn): PickupView {
     ticket.add(new THREE.Mesh(ticketGeometry, ticketMaterial), stripe);
     const glow = new THREE.Mesh(glowGeometry, glowMaterial);
     glow.position.y = 0.05;
-    root.add(ticket, glow);
+    const chest = new THREE.Group();
+    const lid = new THREE.Mesh(chestLidGeometry, woodMaterial);
+    lid.position.y = 0.37;
+    const band = new THREE.Mesh(chestBandGeometry, ticketMaterial);
+    band.position.y = 0.1;
+    chest.add(new THREE.Mesh(chestBodyGeometry, woodMaterial), lid, band);
+    root.add(ticket, chest, glow);
     root.visible = false;
     group.add(root);
-    slots.push({ root, ticket, glow });
+    slots.push({ root, ticket, chest, glow });
   }
 
   return {
@@ -64,8 +83,12 @@ export function createPickupView(ground: GroundHeightFn): PickupView {
         }
         slot.root.visible = true;
         slot.root.position.set(pickup.x, ground(pickup.x, pickup.z), pickup.z);
-        slot.ticket.position.y = 1.0 + Math.sin(world.time * 4 + i) * 0.18;
-        slot.ticket.rotation.y = world.time * 3 + i;
+        const isChest = pickup.kind === 'bau';
+        slot.ticket.visible = !isChest;
+        slot.chest.visible = isChest;
+        const item = isChest ? slot.chest : slot.ticket;
+        item.position.y = (isChest ? 0.7 : 1.0) + Math.sin(world.time * 4 + i) * 0.18;
+        item.rotation.y = world.time * (isChest ? 1.5 : 3) + i;
         const pulse = 1 + Math.sin(world.time * 6 + i) * 0.15;
         slot.glow.scale.set(pulse, 1, pulse);
       }

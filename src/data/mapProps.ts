@@ -554,3 +554,55 @@ function buildRio(): MapProp[] {
 export const cidadeProps: MapProp[] = buildCidade();
 export const feiraProps: MapProp[] = buildFeira();
 export const rioProps: MapProp[] = buildRio();
+
+/**
+ * Botijões (cenário como arma, 2026-12-03): pontos livres de cenário sólido,
+ * espalhados do miolo até o meio do mapa, sem dois colados. Gerados uma vez,
+ * com RNG próprio — a lista é dado do mapa, como os props.
+ */
+function buildExplosives(
+  props: readonly MapProp[],
+  half: number,
+  seed: number,
+  count: number,
+): { x: number; z: number }[] {
+  const rnd = makeRandom(seed);
+  const result: { x: number; z: number }[] = [];
+  const maxDistance = Math.min(half - 12, 110);
+  for (let attempt = 0; attempt < count * 60 && result.length < count; attempt++) {
+    const angle = rnd() * Math.PI * 2;
+    const distance = EXPLOSIVE_MIN_DISTANCE + rnd() * (maxDistance - EXPLOSIVE_MIN_DISTANCE);
+    const x = Math.cos(angle) * distance;
+    const z = Math.sin(angle) * distance;
+    let free = true;
+    for (const prop of props) {
+      if (prop.radius <= 0) continue;
+      const min = prop.radius + EXPLOSIVE_CLEARANCE;
+      const dx = x - prop.x;
+      const dz = z - prop.z;
+      if (dx * dx + dz * dz < min * min) {
+        free = false;
+        break;
+      }
+    }
+    if (!free) continue;
+    for (const other of result) {
+      if (Math.hypot(x - other.x, z - other.z) < EXPLOSIVE_SPACING) {
+        free = false;
+        break;
+      }
+    }
+    if (free) result.push({ x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10 });
+  }
+  return result;
+}
+
+/** O mais perto do centro (u): longe o bastante para não nascer em cima. */
+const EXPLOSIVE_MIN_DISTANCE = 12;
+/** Folga (u) até o cenário sólido e entre dois botijões. */
+const EXPLOSIVE_CLEARANCE = 3;
+const EXPLOSIVE_SPACING = 14;
+
+export const cidadeExplosives = buildExplosives(cidadeProps, CIDADE_HALF, 0xb07a, 22);
+export const feiraExplosives = buildExplosives(feiraProps, FEIRA_HALF, 0xb07b, 20);
+export const rioExplosives = buildExplosives(rioProps, RIO_HALF, 0xb07c, 24);

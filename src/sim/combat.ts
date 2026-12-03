@@ -48,7 +48,8 @@ export function applyKnockback(world: World, enemyIndex: number): void {
 
   const { player, enemies } = world;
   // Chefe não é empurrado (o Rodo o seguraria no lugar a run inteira).
-  if (enemies.rank[enemyIndex] === EnemyRank.Boss) return;
+  const rank = enemies.rank[enemyIndex];
+  if (rank === EnemyRank.Boss || rank === EnemyRank.MiniBoss) return;
   const dx = enemies.posX[enemyIndex]! - player.x;
   const dz = enemies.posZ[enemyIndex]! - player.z;
   const dist = Math.hypot(dx, dz);
@@ -150,12 +151,18 @@ function resolveDeath(world: World, enemyIndex: number): void {
     if (world.dropRng.next() < world.data.album.dropChance) {
       world.cardsEarned[typeIndex] = world.cardsEarned[typeIndex]! + 1;
     }
-    // Rank (2026-12-03): elite solta a raspadinha onde caiu; chefe derrotado
+    // Rank (2026-12-03): elite e mini-chefe soltam o BAÚ onde caíram; chefe derrotado
     // rende o prêmio da vitória e a própria figurinha GARANTIDA — a vitória
     // em si fecha no fim do tick (`tick.ts`).
     const rank = enemies.rank[enemyIndex]!;
-    if (rank === EnemyRank.Elite) {
-      world.elitesKilled++;
+    if (rank === EnemyRank.Elite || rank === EnemyRank.MiniBoss) {
+      if (rank === EnemyRank.Elite) {
+        world.elitesKilled++;
+      } else {
+        world.miniBoss.state = 'defeated';
+        world.miniBoss.hp = 0;
+        if (world.miniBossConfig !== null) world.bananasEarned += world.miniBossConfig.bananas;
+      }
       // Elite atravessa o cenário e pode cair DENTRO de um prédio: o prêmio
       // sai para a borda do obstáculo, onde o jogador alcança.
       let dropX = enemies.posX[enemyIndex]!;
@@ -164,7 +171,7 @@ function resolveDeath(world: World, enemyIndex: number): void {
         dropX = pushed.x;
         dropZ = pushed.z;
       }
-      world.pickups.push({ x: dropX, z: dropZ });
+      world.pickups.push({ x: dropX, z: dropZ, kind: 'bau' });
     } else if (rank === EnemyRank.Boss && world.bossConfig !== null) {
       world.boss.state = 'defeated';
       world.boss.hp = 0;

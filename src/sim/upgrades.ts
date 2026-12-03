@@ -45,10 +45,36 @@ export function applyUpgrade(world: World, upgradeIndex: number): void {
   }
 
   world.upgradeStacks[upgradeIndex]!++;
+  formEvolutions(world);
   recomputeEffectiveStats(world);
 
   if (def.healOnPick !== undefined) {
     world.player.hp = Math.min(world.player.hp + def.healOnPick, world.stats.maxHp);
+  }
+}
+
+/**
+ * EVOLUÇÕES (2026-12-03): se as duas melhorias de uma evolução ainda não
+ * formada estão no teto, ela entra agora — os efeitos viram fontes extras de
+ * stat (o chamador recalcula os stats em seguida). Sem RNG; no-op enquanto
+ * nenhum par fecha.
+ */
+function formEvolutions(world: World): void {
+  const { data, upgradeStacks } = world;
+  for (let e = 0; e < data.evolutions.length; e++) {
+    if (world.evolutions.includes(e)) continue;
+    const def = data.evolutions[e]!;
+    let complete = true;
+    for (const id of def.requires) {
+      const index = data.upgrades.findIndex((upgrade) => upgrade.id === id);
+      if (index < 0 || upgradeStacks[index]! < data.upgrades[index]!.maxStacks) {
+        complete = false;
+        break;
+      }
+    }
+    if (!complete) continue;
+    world.evolutions.push(e);
+    for (const effect of def.effects) world.extraSources.push({ effect, count: 1 });
   }
 }
 
@@ -108,6 +134,8 @@ export function openPendingUpgradeChoice(world: World): void {
   if (world.orelhaoOffer !== null) return;
   // Raspadinha aberta: idem (os prêmios dela mudam o que ainda é elegível).
   if (world.scratchCard !== null) return;
+  // Baú de relíquia aberto: idem.
+  if (world.relicChoice !== null) return;
   if (world.pendingLevelUps === 0) return;
   world.upgradeChoice = { options: rollOptions(world), rerollAvailable: true };
 }

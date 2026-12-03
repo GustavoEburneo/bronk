@@ -1,4 +1,5 @@
 import type { World } from '../world';
+import { HitSource } from '../world';
 import { EnemyState } from '../enemyState';
 import { CONTACT_DAMAGE_MIN } from '../../data/upgrades';
 import { JUMP_CLEAR_HEIGHT } from './playerMovement';
@@ -42,11 +43,20 @@ export function updateContactDamage(world: World, dt: number): void {
 
     // Elite bate mais forte (`data.elite.damageMult`); normal e chefe usam o
     // dano do tipo sem multiplicar.
-    const baseDamage =
-      enemies.rank[i] === EnemyRank.Elite
-        ? type.contactDamage * data.elite.damageMult
-        : type.contactDamage;
-    hitPlayer(world, baseDamage);
+    const rank = enemies.rank[i]!;
+    const rankMult =
+      rank === EnemyRank.Elite
+        ? data.elite.damageMult
+        : rank === EnemyRank.MiniBoss && world.miniBossConfig !== null
+          ? world.miniBossConfig.damageMult
+          : 1;
+    // `mods.enemyDamage` é 1 fora de maldição (x * 1 é exato).
+    hitPlayer(
+      world,
+      type.contactDamage * rankMult * world.mods.enemyDamage,
+      enemies.typeIndex[i]!,
+      rank,
+    );
     return;
   }
 }
@@ -56,7 +66,12 @@ export function updateContactDamage(world: World, dt: number): void {
  * plana com piso, i-frames, registro para a apresentação e morte. O chamador
  * já checou a invulnerabilidade.
  */
-export function hitPlayer(world: World, baseDamage: number): void {
+export function hitPlayer(
+  world: World,
+  baseDamage: number,
+  source: number = HitSource.None,
+  sourceRank = 0,
+): void {
   const { player, stats } = world;
   const damage = Math.max(CONTACT_DAMAGE_MIN, baseDamage - stats.contactArmor);
   player.hp -= damage;
@@ -64,6 +79,8 @@ export function hitPlayer(world: World, baseDamage: number): void {
   // Registro para a apresentação (vinheta + número de dano); a sim não lê.
   player.lastHitTick = world.tickCount;
   player.lastHitDamage = damage;
+  player.lastHitSource = source;
+  player.lastHitRank = sourceRank;
 
   if (player.hp <= 0) {
     player.hp = 0;

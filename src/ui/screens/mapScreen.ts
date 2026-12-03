@@ -1,7 +1,9 @@
 import { gameData } from '../../data/tables';
+import type { MetaStore } from '../../meta/metaStore';
 import {
   el,
   injectScreenThemeOnce,
+  injectStyleOnce,
   blurWithin,
   hasModifier,
   swallowEnterRepeat,
@@ -25,9 +27,27 @@ export interface MapScreenCallbacks {
  * selecionam (e focam) e Enter confirma a seleção. A última escolha fica
  * destacada na próxima visita. Clicar num bloqueado dá feedback curto de
  * negado (balanço + aviso) e não navega (GDD).
+ *
+ * BLOQUEIO (2026-12-03): mapa jogável ainda trancado (`data/unlocks.ts` —
+ * abre ao VENCER o mapa anterior; consultado no cofre a cada `show`) aparece
+ * com a placa "BLOQUEADO" e a linha dizendo qual mapa vencer; o clique dá o
+ * mesmo negado dos slots fechados, com o porquê.
  */
-export function createMapScreen(parent: HTMLElement, callbacks: MapScreenCallbacks): Screen {
+export function createMapScreen(
+  parent: HTMLElement,
+  meta: MetaStore,
+  callbacks: MapScreenCallbacks,
+): Screen {
   injectScreenThemeOnce();
+  // A placa do canto ("BLOQUEADO"/"PRÓXIMA RODADA") não pode cobrir o nome.
+  injectStyleOnce(
+    'map-screen-style',
+    '.map-screen .screen-card.locked .card-name { margin-top: 30px; }' +
+      '.map-screen .card-best { display: block; margin-top: 8px; padding: 4px 8px; font-size: 13.5px;' +
+      ' font-weight: 700; font-variant-numeric: tabular-nums; background: rgba(0, 0, 0, 0.28);' +
+      ' border-left: 3px solid var(--ui-yellow); }' +
+      '.map-screen .card-best[hidden] { display: none; }',
+  );
 
   const maps = gameData.maps;
   const firstPlayableIndex = maps.findIndex((def) => def.playable);
@@ -62,8 +82,8 @@ export function createMapScreen(parent: HTMLElement, callbacks: MapScreenCallbac
   let selectedIndex = firstPlayableIndex;
   let acceptInputAt = 0;
 
-  function deny(card: HTMLElement, name: string): void {
-    status.textContent = `"${name}" ainda não abriu — escolha um dos mapas liberados.`;
+  function deny(card: HTMLElement, message: string): void {
+    status.textContent = message;
     // Reinicia a animação de balanço mesmo em cliques seguidos.
     card.classList.remove('denied');
     void card.offsetWidth;
@@ -73,6 +93,29 @@ export function createMapScreen(parent: HTMLElement, callbacks: MapScreenCallbac
   // Um card por mapa, na ordem da tabela; `playable` decide o desenho.
   const cards: HTMLButtonElement[] = [];
   const stamps: (HTMLElement | null)[] = [];
+  /** Só nos jogáveis: placa de bloqueio e a linha de ação (texto muda com o cofre). */
+  const lockStamps: (HTMLElement | null)[] = [];
+  const keyLines: (HTMLElement | null)[] = [];
+  const bestLines: (HTMLElement | null)[] = [];
+
+  /** "🏅 4:32 · 812 abates · nível 18 · combo ×45 · 🏆 2" — ou '' sem run no mapa. */
+  function bestText(mapId: string): string {
+    const best = meta.mapBest(mapId);
+    if (best === null) return '';
+    const minutes = Math.floor(best.timeSec / 60);
+    const seconds = String(best.timeSec % 60).padStart(2, '0');
+    const parts = [`🏅 ${minutes}:${seconds}`, `${best.kills} abates`, `nível ${best.level}`];
+    if (best.combo > 0) parts.push(`combo ×${best.combo}`);
+    if (best.wins > 0) parts.push(`🏆 ${best.wins}`);
+    return parts.join(' · ');
+  }
+
+  /** Por que o mapa `index` não abre, ou null se dá para jogar nele. */
+  function lockReason(index: number): string | null {
+    const required = meta.mapLock(maps[index]!.id);
+    return required === null ? null : `vença "${required.name}" para abrir`;
+  }
+
   maps.forEach((def, index) => {
     const card = document.createElement('button');
     card.type = 'button';
@@ -85,13 +128,28 @@ export function createMapScreen(parent: HTMLElement, callbacks: MapScreenCallbac
       stamp.hidden = true;
       card.append(el('span', 'card-name', def.name));
       if (def.tagline !== undefined) card.append(el('span', 'card-line', def.tagline));
-      card.append(el('span', 'card-key', 'clique para jogar aqui'), stamp);
+      // Placar pessoal do mapa (2026-12-03): preenchido a cada `show`.
+      const bestLine = el('span', 'card-best', '');
+      bestLine.hidden = true;
+      card.append(bestLine);
+      bestLines.push(bestLine);
+      const keyLine = el('span', 'card-key', 'clique para jogar aqui');
+      const lockStamp = el('span', 'card-stamp', '🔒 Bloqueado');
+      lockStamp.hidden = true;
+      card.append(keyLine, stamp, lockStamp);
       card.addEventListener('click', () => {
         if (performance.now() < acceptInputAt) return;
+        const reason = lockReason(index);
+        if (reason !== null) {
+          deny(card, `"${def.name}" está bloqueado — ${reason}.`);
+          return;
+        }
         select(index);
         callbacks.onConfirm(def.id);
       });
       stamps.push(stamp);
+      lockStamps.push(lockStamp);
+      keyLines.push(keyLine);
     } else {
       // Slot bloqueado: só o nome + placa LED "PRÓXIMA RODADA"; não navega.
       card.className = 'screen-card locked';
@@ -102,8 +160,13 @@ export function createMapScreen(parent: HTMLElement, callbacks: MapScreenCallbac
         el('span', 'card-name', def.name),
         el('span', 'card-key', 'ainda fechado'),
       );
-      card.addEventListener('click', () => deny(card, def.name));
+      card.addEventListener('click', () =>
+        deny(card, `"${def.name}" ainda não abriu — escolha um dos mapas liberados.`),
+      );
       stamps.push(null);
+      lockStamps.push(null);
+      keyLines.push(null);
+      bestLines.push(null);
     }
 
     cards.push(card);
@@ -136,6 +199,23 @@ export function createMapScreen(parent: HTMLElement, callbacks: MapScreenCallbac
       visible = true;
       acceptInputAt = performance.now() + INPUT_GUARD_MS;
       status.textContent = '';
+      // O cofre pode ter mudado desde a última visita (vitória na run).
+      maps.forEach((def, i) => {
+        if (!def.playable) return;
+        const reason = lockReason(i);
+        cards[i]!.classList.toggle('locked', reason !== null);
+        if (reason === null) cards[i]!.removeAttribute('aria-disabled');
+        else cards[i]!.setAttribute('aria-disabled', 'true');
+        lockStamps[i]!.hidden = reason === null;
+        keyLines[i]!.textContent = reason ?? 'clique para jogar aqui';
+        const text = bestText(def.id);
+        bestLines[i]!.textContent = text === '' ? 'sem recorde ainda — estreie o mapa' : text;
+        bestLines[i]!.hidden = reason !== null;
+      });
+      // A seleção lembrada nunca fica num mapa trancado.
+      if (lockReason(selectedIndex) !== null) {
+        selectedIndex = maps.findIndex((def, i) => def.playable && lockReason(i) === null);
+      }
       select(selectedIndex);
       root.hidden = false;
       cards[selectedIndex]?.focus({ preventScroll: true });

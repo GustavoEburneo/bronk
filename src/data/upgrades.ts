@@ -39,7 +39,9 @@ export type UpgradeStatId =
   | 'player.contactArmor'
   | 'player.hpRegen'
   | 'xp.magnetRadius'
-  | 'xp.gainMultiplier';
+  | 'xp.gainMultiplier'
+  /** Recarga da esquiva (s; base em `data.dash.cooldownSec`) — 2026-12-03. */
+  | 'dash.cooldown';
 
 export const ALL_UPGRADE_STATS: readonly UpgradeStatId[] = [
   'ability.damage',
@@ -54,6 +56,7 @@ export const ALL_UPGRADE_STATS: readonly UpgradeStatId[] = [
   'player.hpRegen',
   'xp.magnetRadius',
   'xp.gainMultiplier',
+  'dash.cooldown',
 ];
 
 export interface UpgradeEffect {
@@ -66,6 +69,16 @@ export interface UpgradeEffect {
   min?: number;
   /** Teto do valor efetivo final do stat (ex.: i-frames nunca acima disto). */
   max?: number;
+}
+
+/**
+ * Fonte EXTRA de stat (2026-12-03): relíquia, evolução ou nó da árvore de
+ * habilidades. Entra na mesma soma linear das melhorias e talentos —
+ * `count` faz o papel dos stacks.
+ */
+export interface StatSource {
+  effect: UpgradeEffect;
+  count: number;
 }
 
 export interface UpgradeDef {
@@ -269,6 +282,8 @@ export function baseStatValue(
       return data.xp.magnetRadius;
     case 'xp.gainMultiplier':
       return XP_GAIN_BASE_MULTIPLIER;
+    case 'dash.cooldown':
+      return data.dash.cooldownSec;
   }
 }
 
@@ -289,6 +304,7 @@ export function effectiveStatValue(
   stat: UpgradeStatId,
   stacks: readonly number[],
   talentRanks: readonly number[] = [],
+  extras: readonly StatSource[] = [],
 ): number {
   let percent = 0;
   let flat = 0;
@@ -311,6 +327,17 @@ export function effectiveStatValue(
     const ranks = talentRanks[i] ?? 0;
     percent += effect.percentPerStack * ranks;
     flat += effect.flatPerStack * ranks;
+    if (effect.min !== undefined && effect.min > min) min = effect.min;
+    if (effect.max !== undefined && effect.max < max) max = effect.max;
+  }
+
+  // Relíquias, evoluções e árvore de habilidades: mais fontes da mesma soma.
+  for (let i = 0; i < extras.length; i++) {
+    const source = extras[i]!;
+    const effect = source.effect;
+    if (effect.stat !== stat) continue;
+    percent += effect.percentPerStack * source.count;
+    flat += effect.flatPerStack * source.count;
     if (effect.min !== undefined && effect.min > min) min = effect.min;
     if (effect.max !== undefined && effect.max < max) max = effect.max;
   }

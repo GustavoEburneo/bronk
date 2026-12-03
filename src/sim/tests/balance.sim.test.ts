@@ -237,7 +237,19 @@ function simulateRun(characterId: string, spawnRatePerSec?: number): RunReport {
     // idêntico nas métricas de ofensa, que não dependem do HP do player.)
     world.player.hp = world.stats.maxHp;
 
-    while (world.upgradeChoice !== null) chooseUpgrade(world, 0);
+    // O bot pega a 1ª opção — menos o empurrão (Rodo): com o player PARADO e
+    // invulnerável, empurrar o alvo de uma habilidade de alvo único faz a
+    // mordida seguinte cair em outro inimigo e o dano se espalha pela pilha
+    // sem matar. Isso mede a sorte do sorteio, não o kit (visto em 2026-12-03:
+    // mudar o alcance da mordida trocou o sorteio e derrubou o piso de 97%
+    // para 14% só por o bot ter pego o Rodo).
+    while (world.upgradeChoice !== null) {
+      const options = world.upgradeChoice.options;
+      const pick = options.findIndex(
+        (index) => world.data.upgrades[index]!.effect?.stat !== 'ability.knockback',
+      );
+      chooseUpgrade(world, pick < 0 ? 0 : pick);
+    }
   }
 
   const throws = cardTracker?.throws ?? null;

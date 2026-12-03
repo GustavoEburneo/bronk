@@ -32,6 +32,8 @@ export function updateScheduledSpawns(world: World, dt: number): void {
     world.elitesSpawned++;
   }
 
+  updateMiniBoss(world);
+
   const config = world.bossConfig;
   if (config === null) return;
   const boss = world.boss;
@@ -104,6 +106,35 @@ function spawnRanked(world: World, typeIndex: number, rank: number): number {
   return index;
 }
 
+/**
+ * Mini-chefe (2026-12-03): nasce no horário do mapa com a vida FIXA da
+ * config; enquanto vive, a HUD lê a vida de `world.miniBoss`. No-op exato em
+ * mapa sem mini-chefe e antes do horário.
+ */
+function updateMiniBoss(world: World): void {
+  const config = world.miniBossConfig;
+  if (config === null) return;
+  const mini = world.miniBoss;
+  const enemies = world.enemies;
+
+  if (mini.state === 'pending') {
+    if (world.time < config.atSec) return;
+    const index = spawnRanked(world, config.typeIndex, EnemyRank.MiniBoss);
+    enemies.hp[index] = config.hp;
+    mini.state = 'alive';
+    mini.maxHp = config.hp;
+    mini.hp = config.hp;
+    return;
+  }
+  if (mini.state !== 'alive') return;
+  for (let i = 0; i < enemies.count; i++) {
+    if (enemies.rank[i] === EnemyRank.MiniBoss) {
+      mini.hp = Math.max(0, enemies.hp[i]!);
+      return;
+    }
+  }
+}
+
 function placeEnemy(
   world: World,
   index: number,
@@ -114,7 +145,12 @@ function placeEnemy(
 ): void {
   const { enemies, data, player } = world;
   const type = data.enemyTypes[typeIndex]!;
-  const scale = enemies.rank[index] === EnemyRank.Elite ? data.elite.scale : 1;
+  const scale =
+    enemies.rank[index] === EnemyRank.Elite
+      ? data.elite.scale
+      : enemies.rank[index] === EnemyRank.MiniBoss && world.miniBossConfig !== null
+        ? world.miniBossConfig.scale
+        : 1;
   const limit = world.arenaHalfSize - type.radius * scale;
   const x = rawX < -limit ? -limit : rawX > limit ? limit : rawX;
   const z = rawZ < -limit ? -limit : rawZ > limit ? limit : rawZ;

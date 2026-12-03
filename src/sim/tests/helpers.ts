@@ -58,7 +58,7 @@ export function disableSpawn(data: GameData): GameData {
 }
 
 /**
- * Remove elites, chefe e veículo de todos os mapas: cenários de balanceamento e de
+ * Remove elites, mini-chefe, chefe, veículo, botijões e santinhos de todos os mapas: cenários de balanceamento e de
  * regra isolada medem a horda comum, sem os eventos do relógio.
  */
 export function disableScheduledEvents(data: GameData): GameData {
@@ -66,7 +66,11 @@ export function disableScheduledEvents(data: GameData): GameData {
     delete map.elite;
     delete map.boss;
     delete map.hazard;
+    delete map.miniBoss;
+    delete map.explosives;
   }
+  // Santinhos de maldição também saem: nada de evento opcional no caminho.
+  data.shrines.count = 0;
   return data;
 }
 

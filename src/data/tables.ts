@@ -15,6 +15,14 @@ import type { AchievementDef } from './achievements';
 import { achievementTable } from './achievements';
 import type { OrelhaoOfferDef } from './orelhaoOffers';
 import { orelhaoOfferTable } from './orelhaoOffers';
+import type { RelicDef } from './relics';
+import { relicTable } from './relics';
+import type { EvolutionDef } from './evolutions';
+import { evolutionTable } from './evolutions';
+import type { CurseDef, ShrineConfig } from './curses';
+import { curseTable, shrineConfig } from './curses';
+import type { MasteryTreeDef } from './mastery';
+import { masteryTable } from './mastery';
 
 /**
  * Timestep fixo da simulação (s). Mora em `data` porque a validação de boot
@@ -98,6 +106,43 @@ export interface GameData {
   };
   /** Propostas que o orelhão faz ao ser atendido (2026-12-03); `orelhaoOffers.ts`. */
   orelhaoOffers: OrelhaoOfferDef[];
+  /**
+   * ESQUIVA (2026-12-03): arrancada curta na direção do movimento, com
+   * invulnerabilidade durante ela e recarga (stat `dash.cooldown`).
+   */
+  dash: {
+    /** Velocidade da arrancada (u/s). */
+    speed: number;
+    /** Duração da arrancada (s). */
+    durationSec: number;
+    /** Recarga base (s), contada a partir do início da arrancada. */
+    cooldownSec: number;
+    /** Invulnerabilidade a partir do início (s); cobre a arrancada e um respiro. */
+    iFramesSec: number;
+  };
+  /** Relíquias do baú de elite; `relics.ts`. */
+  relics: RelicDef[];
+  /** Evoluções (duas melhorias no teto se fundem); `evolutions.ts`. */
+  evolutions: EvolutionDef[];
+  /** Maldições opcionais e os santinhos que as oferecem; `curses.ts`. */
+  curses: CurseDef[];
+  shrines: ShrineConfig;
+  /**
+   * CENÁRIO COMO ARMA (2026-12-03): botijões espalhados pelo mapa
+   * (`maps[].explosives`). Encostar acende o pavio; a explosão fere só os
+   * inimigos, e o botijão volta depois de um tempo.
+   */
+  explosives: {
+    /** Distância (u, além do raio do jogador) que acende o pavio. */
+    triggerRadius: number;
+    fuseSec: number;
+    blastRadius: number;
+    /** Dano fixo em cada inimigo no raio (abate vale normal). */
+    damage: number;
+    respawnSec: number;
+  };
+  /** Árvores de habilidades por personagem; `mastery.ts`. */
+  mastery: MasteryTreeDef[];
 }
 
 export const gameData: GameData = {
@@ -140,6 +185,13 @@ export const gameData: GameData = {
   },
   orelhaoOffers: orelhaoOfferTable,
   elite: eliteConfig,
+  dash: { speed: 24, durationSec: 0.2, cooldownSec: 3, iFramesSec: 0.35 },
+  relics: relicTable,
+  evolutions: evolutionTable,
+  curses: curseTable,
+  shrines: shrineConfig,
+  explosives: { triggerRadius: 0.9, fuseSec: 1.1, blastRadius: 6.5, damage: 70, respawnSec: 40 },
+  mastery: masteryTable,
   raspadinha: {
     collectRadius: 1.4,
     // 60% uma, 30% três, 10% cinco melhorias.

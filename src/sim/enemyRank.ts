@@ -8,6 +8,8 @@ export const EnemyRank = {
   Normal: 0,
   Elite: 1,
   Boss: 2,
+  /** Mini-chefe (2026-12-03): tipo comum agigantado; números em `world.miniBossConfig`. */
+  MiniBoss: 3,
 } as const;
 
 /**
@@ -17,7 +19,12 @@ export const EnemyRank = {
  */
 export function enemyRadius(world: World, i: number): number {
   const radius = world.data.enemyTypes[world.enemies.typeIndex[i]!]!.radius;
-  return world.enemies.rank[i] === EnemyRank.Elite ? radius * world.data.elite.scale : radius;
+  const rank = world.enemies.rank[i];
+  if (rank === EnemyRank.Elite) return radius * world.data.elite.scale;
+  if (rank === EnemyRank.MiniBoss && world.miniBossConfig !== null) {
+    return radius * world.miniBossConfig.scale;
+  }
+  return radius;
 }
 
 /**

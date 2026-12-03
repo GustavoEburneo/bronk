@@ -49,6 +49,11 @@ export interface CharacterDef {
   tagline: string;
   stats: CharacterStats;
   ability: AbilityDef;
+  /**
+   * Conquista que LIBERA o personagem (2026-12-03; ver `data/unlocks.ts`).
+   * Ausente = liberado desde o início — precisa haver pelo menos um assim.
+   */
+  unlockAchievementId?: string;
 }
 
 /**
@@ -73,7 +78,9 @@ export const characterTable: CharacterDef[] = [
     name: 'Capivara',
     tagline: 'Mordida automática — briga colada: curto alcance, ritmo rápido',
     stats: { moveSpeed: 8, maxHp: 100, radius: 0.5, contactIFrames: 0.6 },
-    ability: { kind: 'mordida', damage: 10, cooldown: 0.8, range: 2.2 },
+    // Alcance 3,2 desde 2026-12-03 (era 2,2): a mordida ficava colada demais
+    // no corpo — o jogador apanhava antes de ver o próprio ataque.
+    ability: { kind: 'mordida', damage: 10, cooldown: 0.8, range: 3.2 },
   },
   {
     // Demais stats iguais aos da capivara por decisão do GDD (diferenciar
@@ -83,6 +90,7 @@ export const characterTable: CharacterDef[] = [
     tagline:
       'Cartas que voltam — briga à distância: a carta atravessa a horda na ida e na volta',
     stats: { moveSpeed: 8, maxHp: 100, radius: 0.5, contactIFrames: 0.6 },
+    unlockAchievementId: 'carteira-assinada',
     ability: {
       kind: 'cartas',
       damage: 7,
@@ -107,5 +115,6 @@ export const characterTable: CharacterDef[] = [
     // desalinhava as réguas internas. A ordem churrasqueiro × carteiro virou
     // hipótese para jogadas humanas (valores: hipótese).
     ability: { kind: 'fumaca', damage: 6, cooldown: 1.0, range: 2.0 },
+    unlockAchievementId: 'carvao-em-brasa',
   },
 ];

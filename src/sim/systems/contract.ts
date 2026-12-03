@@ -1,4 +1,5 @@
 import type { World } from '../world';
+import { refreshMods } from '../mods';
 
 /**
  * Contrato do orelhão em andamento (2026-12-03): conta o tempo, confere a meta
@@ -34,8 +35,6 @@ export function updateContract(world: World, dt: number): void {
 
 function endContract(world: World): void {
   world.contract = null;
-  world.mods.spawnRate = 1;
-  world.mods.xp = 1;
-  world.mods.banana = 1;
-  world.mods.enemySpeed = 1;
+  // Sobram só os multiplicadores das maldições (1 sem nenhuma).
+  refreshMods(world);
 }

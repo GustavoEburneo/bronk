@@ -157,9 +157,18 @@ export function createHud(element: HTMLElement): Hud {
   contract.append(contractText, contractBar);
   contract.hidden = true;
 
+  // --- Maldições (sob o contrato): a espera no santinho e as já aceitas. -----
+  const curseText = el('span', 'hud-contract-text', '');
+  const curseFill = el('div', 'hud-contract-fill', null);
+  const curseBar = el('div', 'hud-contract-bar', null);
+  curseBar.append(curseFill);
+  const curse = el('div', 'hud-contract hud-curse hud-paper', null);
+  curse.append(curseText, curseBar);
+  curse.hidden = true;
+
   // Coluna esquerda: o contrato empilha sob o crachá sem depender da altura dele.
   const leftColumn = el('div', 'hud-left', null);
-  leftColumn.append(badge, contract);
+  leftColumn.append(badge, contract, curse);
 
   // --- Relógio da run (topo-CENTRO, grande — destaque pedido em 2026-11-24).
   const timeText = el('div', 'hud-timer hud-paper', '0:00');
@@ -191,10 +200,15 @@ export function createHud(element: HTMLElement): Hud {
   const skill = el('div', 'hud-skill hud-paper', null);
   skill.append(skillIcon, skillVeil, skillLabel);
 
+  // Esquiva (2026-12-03): mesmo escudo da habilidade, com o véu da recarga.
+  const dashVeil = el('div', 'hud-skill-cd', null);
+  const dash = el('div', 'hud-skill hud-dash hud-paper', null);
+  dash.append(el('div', 'hud-skill-icon', '💨'), dashVeil, el('div', 'hud-skill-label', 'Esquiva'));
+
   const passives = el('div', 'hud-passives', null);
 
   const kit = el('div', 'hud-kit', null);
-  kit.append(skill, passives);
+  kit.append(skill, dash, passives);
 
   // --- Instrumentação (base-direita): FPS e tempos; só com ?debug=1 ou F3. --
   const perfLine = el('div', 'hud-perf', '');
@@ -219,7 +233,6 @@ export function createHud(element: HTMLElement): Hud {
   const boss = el('div', 'hud-boss', null);
   boss.append(bossName, bossBar);
   boss.hidden = true;
-  let bossShown = false;
 
   element.append(xp, leftColumn, timeText, boss, rightColumn, combo, shout, kit, perfLine);
 
@@ -256,6 +269,7 @@ export function createHud(element: HTMLElement): Hud {
   const setBananas = textCell(bananaText);
   const setCards = textCell(cardText);
   const setContract = textCell(contractText);
+  const setCurse = textCell(curseText);
   const setPerf = textCell(perfLine);
   const setComboCount = textCell(comboCount);
 
@@ -266,6 +280,13 @@ export function createHud(element: HTMLElement): Hud {
   const scaleCombo = scaleCell(comboFill, 'X');
   const scaleContract = scaleCell(contractFill, 'X');
   const scaleBoss = scaleCell(bossFill, 'X');
+  const scaleDash = scaleCell(dashVeil, 'Y');
+  const scaleCurse = scaleCell(curseFill, 'X');
+  /** Quem ocupa a barra de chefe: '' (ninguém), 'boss' ou 'mini'. */
+  let bossBarOwner = '';
+  /** Relíquias e evoluções já viradas escudinho neste mundo. */
+  let shownRelics = 0;
+  let shownEvolutions = 0;
 
   let shownCombo = -1;
   let comboTier = -1;
@@ -327,6 +348,8 @@ export function createHud(element: HTMLElement): Hud {
     lastWorld = world;
     passiveNodes = new Array(world.data.upgrades.length).fill(null);
     passives.textContent = '';
+    shownRelics = 0;
+    shownEvolutions = 0;
     toasts.textContent = '';
     shout.hidden = true;
     combo.hidden = true;
@@ -380,6 +403,27 @@ export function createHud(element: HTMLElement): Hud {
     }
   }
 
+  /** Escudinho de relíquia/evolução: entra uma vez e fica até o fim da run. */
+  function addBadge(icon: string, title: string, kind: 'relic' | 'evolution'): void {
+    const root = el('div', `hud-passive hud-passive-${kind}`, null);
+    root.title = title;
+    root.setAttribute('aria-label', title);
+    root.append(el('span', 'hud-passive-icon', icon));
+    passives.append(root);
+    juice(root, POP, 320, EASE_BOUNCE);
+  }
+
+  function syncExtras(world: World): void {
+    for (; shownEvolutions < world.evolutions.length; shownEvolutions++) {
+      const def = world.data.evolutions[world.evolutions[shownEvolutions]!]!;
+      addBadge(def.icon, `${def.name} — ${def.effectLine}`, 'evolution');
+    }
+    for (; shownRelics < world.relics.length; shownRelics++) {
+      const def = world.data.relics[world.relics[shownRelics]!]!;
+      addBadge(def.icon, `${def.name} — ${def.effectLine}`, 'relic');
+    }
+  }
+
   return {
     update(world: World, perf: Perf, frame: HudFrame): void {
       if (world !== lastWorld) resetForWorld(world);
@@ -415,18 +459,68 @@ export function createHud(element: HTMLElement): Hud {
       if (contract.hidden !== (active === null)) contract.hidden = active === null;
       if (active !== null) scaleContract(clamp01(active.remainingSec / active.durationSec));
       // Chefe: a barra aparece com ele vivo; a vida é transform por frame.
-      const bossAlive = world.boss.state === 'alive';
-      if (bossAlive !== bossShown) {
-        bossShown = bossAlive;
+      // O mini-chefe usa a MESMA barra (o chefe, quando chega, toma o lugar).
+      const owner =
+        world.boss.state === 'alive' ? 'boss' : world.miniBoss.state === 'alive' ? 'mini' : '';
+      const bossAlive = owner !== '';
+      if (owner !== bossBarOwner) {
+        bossBarOwner = owner;
         boss.hidden = !bossAlive;
         // O combo desce um andar enquanto a barra do chefe ocupa o lugar dele.
         element.classList.toggle('hud-boss-on', bossAlive);
-        if (bossAlive && world.bossConfig !== null) {
+        if (owner === 'boss' && world.bossConfig !== null) {
           const type = world.data.enemyTypes[world.bossConfig.typeIndex]!;
           bossName.textContent = `${type.icon} ${type.name}`;
+        } else if (owner === 'mini' && world.miniBossConfig !== null) {
+          const type = world.data.enemyTypes[world.miniBossConfig.typeIndex]!;
+          const name = world.data.maps.find((m) => m.id === world.mapId)?.miniBoss?.name;
+          bossName.textContent = `${type.icon} Mini-chefe: ${name ?? type.name}`;
         }
       }
-      if (bossAlive) scaleBoss(clamp01(world.boss.hp / world.boss.maxHp));
+      if (owner === 'boss') scaleBoss(clamp01(world.boss.hp / world.boss.maxHp));
+      else if (owner === 'mini') scaleBoss(clamp01(world.miniBoss.hp / world.miniBoss.maxHp));
+
+      // Esquiva: o véu desce com a recarga (cheio = acabou de usar).
+      scaleDash(clamp01(world.player.dashCooldown / world.stats.dashCooldown));
+
+      // Santinho: a barra enche enquanto o jogador espera em cima; fora dele,
+      // o chip lista as maldições aceitas.
+      const channel = world.shrineChannel;
+      const curseOn = channel.index >= 0 || world.curses.length > 0;
+      if (curse.hidden === curseOn) curse.hidden = !curseOn;
+      if (curseOn) {
+        scaleCurse(
+          channel.index >= 0 ? clamp01(channel.progress / world.data.shrines.channelSec) : 0,
+        );
+      }
+
+      if (frame.signals.miniBossArrived) {
+        pushToast('👹 Mini-chefe na área — derrube para ganhar um baú!');
+        if (!frame.reduceEffects) showShout('MINI-CHEFE!');
+      }
+      if (frame.signals.miniBossDefeated) pushToast('🧰 Mini-chefe caiu: baú no chão!');
+      for (const index of frame.signals.evolutions) {
+        const def = world.data.evolutions[index];
+        if (def === undefined) continue;
+        pushToast(`${def.icon} FUSÃO: ${def.name} — ${def.effectLine}`);
+        if (!frame.reduceEffects) showShout('FUSÃO!');
+      }
+      for (const index of frame.signals.relics) {
+        const def = world.data.relics[index];
+        if (def !== undefined) pushToast(`${def.icon} Relíquia: ${def.name}`);
+      }
+      if (frame.signals.shrineEntered >= 0) {
+        const shrine = world.shrines[frame.signals.shrineEntered];
+        const def = shrine === undefined ? undefined : world.data.curses[shrine.curseIndex];
+        if (def !== undefined) pushToast(`😈 ${def.name}: ${def.line}`);
+      }
+      for (const index of frame.signals.curses) {
+        const def = world.data.curses[index];
+        if (def !== undefined) pushToast(`😈 Promessa feita: ${def.name}`);
+      }
+      if (frame.signals.relics.length > 0 || frame.signals.evolutions.length > 0) {
+        syncExtras(world);
+      }
       if (frame.signals.bossArrived) {
         pushToast('🚨 O chefe chegou — derrube para bater o ponto!');
         if (!frame.reduceEffects) showShout('OLHA O CHEFE!');
@@ -435,8 +529,8 @@ export function createHud(element: HTMLElement): Hud {
         const vehicle = world.hazardConfig;
         pushToast(`${vehicle.icon} ${vehicle.name} vindo — sai da faixa!`);
       }
-      if (frame.signals.eliteSpawns > 0) pushToast('⚠️ Elite na área: derrube e leve a raspadinha');
-      if (frame.signals.eliteKills > 0) pushToast('🎟️ Caiu uma raspadinha!');
+      if (frame.signals.eliteSpawns > 0) pushToast('⚠️ Elite na área: derrube e leve o baú');
+      if (frame.signals.eliteKills > 0) pushToast('🧰 O elite largou um baú!');
       if (frame.signals.contractsWon > 0) pushToast('✅ Contrato cumprido!');
       if (frame.signals.contractsLost > 0) pushToast('❌ O bico furou');
       // Figurinha que caiu: toast com a cara do bicho.
@@ -524,7 +618,8 @@ export function createHud(element: HTMLElement): Hud {
 
       setTime(formatRunTime(world.time));
       setAlive(String(world.enemies.count));
-      const bananas = world.bananasEarned;
+      // Maldição rende banana fracionada: o placar mostra as inteiras.
+      const bananas = Math.floor(world.bananasEarned);
       if (bananas !== shownBananas) {
         setBananas(`🍌 ${bananas}`);
         if (shownBananas >= 0 && bananas > shownBananas) juice(bananaText, POP, 180, EASE_OUT);
@@ -550,6 +645,18 @@ export function createHud(element: HTMLElement): Hud {
       }
 
       syncPassives(world);
+      syncExtras(world);
+
+      if (curseOn) {
+        if (channel.index >= 0) {
+          const def = world.data.curses[world.shrines[channel.index]!.curseIndex]!;
+          setCurse(`😈 ${def.name} — fique em cima para aceitar`);
+        } else {
+          let icons = '';
+          for (const index of world.curses) icons += world.data.curses[index]!.icon;
+          setCurse(`😈 Maldições ${icons} · 🍌 ×${world.mods.banana.toFixed(2)}`);
+        }
+      }
 
       setPerf(
         `FPS ${perf.fps.toFixed(0)} · ` +
@@ -892,6 +999,11 @@ const HUD_CSS = `
   white-space: nowrap;
 }
 #hud .hud-contract[hidden] { display: none; }
+#hud .hud-curse { border-left-color: #8e44ad; white-space: normal; max-width: 300px; }
+#hud .hud-curse .hud-contract-fill { background: #b56fe0; }
+#hud .hud-dash .hud-skill-icon { font-size: 26px; }
+.hud-passive-relic { box-shadow: inset 0 -3px 0 var(--ui-yellow); }
+.hud-passive-evolution { box-shadow: inset 0 -3px 0 var(--ui-crit); }
 .hud-contract-bar { margin-top: 4px; height: 4px; background: rgba(0, 0, 0, 0.45); }
 .hud-contract-fill {
   width: 100%;

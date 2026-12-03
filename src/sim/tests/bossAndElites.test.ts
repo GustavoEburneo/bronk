@@ -23,7 +23,11 @@ import {
 } from './helpers';
 
 function quietWorld(mapId = 'cidade'): World {
-  return makeTestWorld({ seed: 5, data: disableSpawn(cloneGameData()), mapId });
+  const data = disableSpawn(cloneGameData());
+  // O mini-chefe tem teste próprio (runExtras.test.ts); aqui ele só somaria
+  // um inimigo do mesmo tipo dos reforços do chefe.
+  for (const map of data.maps) delete map.miniBoss;
+  return makeTestWorld({ seed: 5, data, mapId });
 }
 
 function indexOfRank(world: World, rank: number): number {
@@ -129,12 +133,12 @@ describe('raspadinha', () => {
     world.enemies.rank[elite] = EnemyRank.Elite;
     killWithHit(world, elite);
     expect(world.elitesKilled).toBe(1);
-    expect(world.pickups).toEqual([{ x: 30, z: 4 }]);
+    expect(world.pickups).toEqual([{ x: 30, z: 4, kind: 'bau' }]);
   });
 
   it('encostar no item abre o cartão e bloqueia a sim; longe, ele espera', () => {
     const world = quietWorld();
-    world.pickups.push({ x: 10, z: 0 });
+    world.pickups.push({ x: 10, z: 0, kind: 'raspadinha' });
     tick(world, IDLE_INPUT, SIM_DT);
     expect(world.scratchCard).toBeNull();
 

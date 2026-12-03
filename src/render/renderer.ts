@@ -22,6 +22,8 @@ import type { PickupView } from './pickupView';
 import { createPickupView } from './pickupView';
 import type { HazardView } from './hazardView';
 import { createHazardView } from './hazardView';
+import type { WorldObjectsView } from './worldObjectsView';
+import { createWorldObjectsView } from './worldObjectsView';
 import type { FollowCamera } from './followCamera';
 import { createFollowCamera } from './followCamera';
 import type { CameraLook } from '../app/mouseLook';
@@ -157,6 +159,10 @@ interface MatchScene {
   orelhoes: OrelhaoView;
   pickups: PickupView;
   hazard: HazardView;
+  /** Botijões e santinhos: nascem no 1º frame de cada mundo (posições são do world). */
+  objects: WorldObjectsView | null;
+  objectsWorld: World | null;
+  objectsRoot: THREE.Group;
   followCamera: FollowCamera;
 }
 
@@ -321,6 +327,9 @@ export function createRenderer(canvas: HTMLCanvasElement, options: RendererOptio
       orelhoes,
       pickups,
       hazard,
+      objects: null,
+      objectsWorld: null,
+      objectsRoot: root,
       followCamera,
     };
   }
@@ -445,6 +454,18 @@ export function createRenderer(canvas: HTMLCanvasElement, options: RendererOptio
       if (match.clouds !== null) match.clouds.rotation.y += CLOUD_DRIFT * frameDt;
       match.damage.update(world, camera, options.showDamageNumbers());
       match.orelhoes.update(world, camera);
+      // Botijões e santinhos dependem do WORLD (posições sorteadas na
+      // criação): recriados quando o mundo troca (restart), não por partida.
+      if (match.objectsWorld !== world) {
+        if (match.objects !== null) {
+          match.objectsRoot.remove(match.objects.group);
+          disposeHierarchy(match.objects.group);
+        }
+        match.objects = createWorldObjectsView(world, match.ground);
+        match.objectsWorld = world;
+        match.objectsRoot.add(match.objects.group);
+      }
+      match.objects?.update(world);
       match.pickups.update(world);
       match.hazard.update(world, alpha);
       endStage();

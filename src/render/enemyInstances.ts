@@ -47,6 +47,10 @@ const CONE_HEIGHT_PER_RADIUS = 2.2;
 const ELITE_TINT_R = 1.7;
 const ELITE_TINT_G = 1.25;
 const ELITE_TINT_B = 0.55;
+/** Mini-chefe (2026-12-03): roxo estourado. */
+const MINI_BOSS_TINT_R = 1.6;
+const MINI_BOSS_TINT_G = 0.7;
+const MINI_BOSS_TINT_B = 1.9;
 
 /**
  * Modelo tosco de um tipo: geometria única (primitivas mescladas) + material
@@ -157,6 +161,11 @@ export function createEnemyInstances(data: GameData, ground: GroundHeightFn): En
           colors[colorOffset] = crit ? 3.2 : 2.6;
           colors[colorOffset + 1] = crit ? 2.1 : 2.6;
           colors[colorOffset + 2] = crit ? 0.9 : 2.6;
+        } else if (enemies.rank[i] === EnemyRank.MiniBoss) {
+          // Mini-chefe: tinta roxa (não confunde com o dourado do elite).
+          colors[colorOffset] = MINI_BOSS_TINT_R;
+          colors[colorOffset + 1] = MINI_BOSS_TINT_G;
+          colors[colorOffset + 2] = MINI_BOSS_TINT_B;
         } else if (enemies.rank[i] === EnemyRank.Elite) {
           // Elite: tinta dourada fixa (lê-se de longe no meio da horda).
           colors[colorOffset] = ELITE_TINT_R;
@@ -196,6 +205,9 @@ export function createEnemyInstances(data: GameData, ground: GroundHeightFn): En
         }
         // Elite: o corpo acompanha o raio efetivo da sim (`data.elite.scale`).
         if (enemies.rank[i] === EnemyRank.Elite) scale *= eliteScale;
+        else if (enemies.rank[i] === EnemyRank.MiniBoss && world.miniBossConfig !== null) {
+          scale *= world.miniBossConfig.scale;
+        }
 
         const x = enemies.prevX[i]! + (enemies.posX[i]! - enemies.prevX[i]!) * alpha;
         const z = enemies.prevZ[i]! + (enemies.posZ[i]! - enemies.prevZ[i]!) * alpha;

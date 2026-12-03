@@ -85,7 +85,7 @@ export function createScreenFlow(
   const achievementsScreen = createAchievementsScreen(container, meta, () => goTo('start'));
   const albumScreen = createAlbumScreen(container, meta, () => goTo('start'));
 
-  const characterScreen = createCharacterScreen(container, {
+  const characterScreen = createCharacterScreen(container, meta, {
     onConfirm(characterId) {
       selectedCharacter = characterId;
       goTo('map');
@@ -95,7 +95,7 @@ export function createScreenFlow(
     },
   });
 
-  const mapScreen = createMapScreen(container, {
+  const mapScreen = createMapScreen(container, meta, {
     onConfirm(mapId) {
       if (selectedCharacter === null) {
         // O mapa só abre depois do personagem: chegar aqui sem seleção é bug do fluxo.

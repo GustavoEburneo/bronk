@@ -101,7 +101,7 @@ describe('contrato do orelhão', () => {
     const duration = world.data.orelhaoOffers[rush]!.durationSec;
     runTicks(world, Math.ceil(duration / SIM_DT) + 2);
     expect(world.contract).toBeNull();
-    expect(world.mods).toEqual({ spawnRate: 1, xp: 1, banana: 1, enemySpeed: 1 });
+    expect(world.mods).toEqual({ spawnRate: 1, xp: 1, banana: 1, enemySpeed: 1, enemyDamage: 1 });
     expect(world.contractsWon).toBe(1);
   });
 
