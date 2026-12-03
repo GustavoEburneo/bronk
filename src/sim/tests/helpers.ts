@@ -57,6 +57,19 @@ export function disableSpawn(data: GameData): GameData {
   return data;
 }
 
+/**
+ * Remove elites, chefe e veículo de todos os mapas: cenários de balanceamento e de
+ * regra isolada medem a horda comum, sem os eventos do relógio.
+ */
+export function disableScheduledEvents(data: GameData): GameData {
+  for (const map of data.maps) {
+    delete map.elite;
+    delete map.boss;
+    delete map.hazard;
+  }
+  return data;
+}
+
 /** Congela os inimigos no lugar (moveSpeed 0) para asserções de posição exata. */
 export function freezeEnemies(data: GameData): GameData {
   for (const type of data.enemyTypes) type.moveSpeed = 0;

@@ -2,6 +2,7 @@ import type { World } from '../world';
 import { EnemyState } from '../enemyState';
 import { CONTACT_DAMAGE_MIN } from '../../data/upgrades';
 import { JUMP_CLEAR_HEIGHT } from './playerMovement';
+import { EnemyRank, enemyRadius } from '../enemyRank';
 
 /**
  * Dano de contato com janela de invulnerabilidade: no máximo um golpe por
@@ -12,6 +13,12 @@ import { JUMP_CLEAR_HEIGHT } from './playerMovement';
  */
 export function updateContactDamage(world: World, dt: number): void {
   const { player, enemies, data, stats } = world;
+  // Já morto neste tick (veículo da cidade): nada mais a ferir.
+  if (world.status !== 'running') return;
+
+  // Chefe derrotado neste tick: a vitória fecha no fim dele e nada mais fere
+  // (morrer no mesmo instante de vencer não é um desfecho aceitável).
+  if (world.boss.state === 'defeated') return;
 
   if (player.invulnTimer > 0) {
     player.invulnTimer -= dt;
@@ -28,27 +35,43 @@ export function updateContactDamage(world: World, dt: number): void {
   for (let i = 0; i < enemies.count; i++) {
     if (enemies.state[i] !== EnemyState.Chasing) continue;
     const type = types[enemies.typeIndex[i]!]!;
-    const touchRadius = stats.playerRadius + type.radius;
+    const touchRadius = stats.playerRadius + enemyRadius(world, i);
     const dx = enemies.posX[i]! - player.x;
     const dz = enemies.posZ[i]! - player.z;
     if (dx * dx + dz * dz > touchRadius * touchRadius) continue;
 
-    const damage = Math.max(CONTACT_DAMAGE_MIN, type.contactDamage - stats.contactArmor);
-    player.hp -= damage;
-    player.invulnTimer = stats.contactIFrames;
-    // Registro para a apresentação (vinheta + número de dano); a sim não lê.
-    player.lastHitTick = world.tickCount;
-    player.lastHitDamage = damage;
-
-    if (player.hp <= 0) {
-      player.hp = 0;
-      player.state = 'dead';
-      // Morreu aterrissando: o corpo cai no chão (sem tombo flutuante).
-      player.jumpOffset = 0;
-      player.jumpVelocity = 0;
-      world.status = 'gameOver';
-      world.events.push({ type: 'playerDied' });
-    }
+    // Elite bate mais forte (`data.elite.damageMult`); normal e chefe usam o
+    // dano do tipo sem multiplicar.
+    const baseDamage =
+      enemies.rank[i] === EnemyRank.Elite
+        ? type.contactDamage * data.elite.damageMult
+        : type.contactDamage;
+    hitPlayer(world, baseDamage);
     return;
+  }
+}
+
+/**
+ * Aplica UM golpe ao player (contato de inimigo ou veículo da cidade): armor
+ * plana com piso, i-frames, registro para a apresentação e morte. O chamador
+ * já checou a invulnerabilidade.
+ */
+export function hitPlayer(world: World, baseDamage: number): void {
+  const { player, stats } = world;
+  const damage = Math.max(CONTACT_DAMAGE_MIN, baseDamage - stats.contactArmor);
+  player.hp -= damage;
+  player.invulnTimer = stats.contactIFrames;
+  // Registro para a apresentação (vinheta + número de dano); a sim não lê.
+  player.lastHitTick = world.tickCount;
+  player.lastHitDamage = damage;
+
+  if (player.hp <= 0) {
+    player.hp = 0;
+    player.state = 'dead';
+    // Morreu aterrissando: o corpo cai no chão (sem tombo flutuante).
+    player.jumpOffset = 0;
+    player.jumpVelocity = 0;
+    world.status = 'gameOver';
+    world.events.push({ type: 'playerDied' });
   }
 }

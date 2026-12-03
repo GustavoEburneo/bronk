@@ -253,24 +253,30 @@ const TOUCH_CSS = `
   border: 2px solid var(--ui-edge);
   border-radius: 50%;
   z-index: 6;
+  transition: transform 0.08s ease-out;
 }
 .tc-jump {
-  right: 20px;
-  bottom: 24px;
+  /* Área segura: em celular deitado o notch/gesto de sistema come a borda. */
+  right: max(20px, env(safe-area-inset-right, 0px));
+  bottom: max(24px, env(safe-area-inset-bottom, 0px));
   width: 76px;
   height: 76px;
   font-size: 15px;
   border-color: var(--ui-green);
 }
-.tc-jump:active { background: rgba(0, 155, 58, 0.5); }
+.tc-jump:active { background: rgba(0, 155, 58, 0.5); transform: scale(0.94); }
 .tc-pause {
-  /* Abaixo do mini-placar do topo-direita, fora do caminho do polegar de pulo. */
-  right: 12px;
-  top: 96px;
+  /* Canto superior direito, alinhado aos painéis do topo: a HUD (hud.ts)
+     recua o mini-placar em (pointer: coarse) para abrir este espaço, e as
+     variáveis --hud-* herdam da camada #hud (fallback: fora dela). Longe do
+     polegar do pulo e fora do caminho dos toasts. */
+  right: var(--hud-r, 12px);
+  top: var(--hud-top, 34px);
   width: 48px;
   height: 48px;
   font-size: 14px;
 }
+.tc-pause:active { background: var(--ui-panel-hover); transform: scale(0.94); }
 .tc-btn:focus-visible { outline: 3px solid var(--ui-focus); outline-offset: 2px; }
 
 @media (pointer: coarse) {

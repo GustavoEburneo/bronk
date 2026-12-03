@@ -21,6 +21,8 @@ export interface OrelhaoView {
 }
 
 const STYLE_ID = 'orelhao-view-style';
+/** Distância da seta ao centro da tela, em NDC (1 = borda). */
+const ARROW_EDGE = 0.86;
 
 export function createOrelhaoView(capacity: number, ground: GroundHeightFn): OrelhaoView {
   if (document.getElementById(STYLE_ID) === null) {
@@ -55,6 +57,8 @@ export function createOrelhaoView(capacity: number, ground: GroundHeightFn): Ore
     root: THREE.Group;
     shell: THREE.Mesh;
     label: HTMLSpanElement;
+    arrow: HTMLSpanElement;
+    chevron: HTMLSpanElement;
     /** Último texto escrito (evita reescrever DOM por frame). */
     text: string;
   }
@@ -77,7 +81,18 @@ export function createOrelhaoView(capacity: number, ground: GroundHeightFn): Ore
     label.hidden = true;
     layer.append(label);
 
-    slots.push({ root, shell, label, text: '' });
+    // Seta de borda (2026-12-03): aponta o aparelho PRONTO que está fora da
+    // tela — sem ela o toque era ignorado sem o jogador saber onde atender.
+    const arrow = document.createElement('span');
+    arrow.className = 'orelhao-arrow';
+    arrow.hidden = true;
+    const chevron = document.createElement('span');
+    chevron.className = 'orelhao-arrow-chevron';
+    chevron.textContent = '➤';
+    arrow.append('📞', chevron);
+    layer.append(arrow);
+
+    slots.push({ root, shell, label, arrow, chevron, text: '' });
   }
 
   const projected = new THREE.Vector3();
@@ -91,6 +106,7 @@ export function createOrelhaoView(capacity: number, ground: GroundHeightFn): Ore
         if (state === undefined) {
           slot.root.visible = false;
           slot.label.hidden = true;
+          slot.arrow.hidden = true;
           continue;
         }
 
@@ -107,8 +123,29 @@ export function createOrelhaoView(capacity: number, ground: GroundHeightFn): Ore
         projected.set(state.x, baseY + 2.3, state.z).project(camera);
         const onScreen =
           projected.z < 1 && Math.abs(projected.x) <= 1.02 && Math.abs(projected.y) <= 1.02;
+        // Run encerrada: rótulo e seta somem (ficavam acesos por cima do véu
+        // da tela de fim de jogo, que não tem z-index próprio).
+        if (world.status !== 'running') {
+          slot.label.hidden = true;
+          slot.arrow.hidden = true;
+          continue;
+        }
         slot.label.hidden = !onScreen;
-        if (!onScreen) continue;
+        slot.arrow.hidden = onScreen || !ready;
+        if (!onScreen) {
+          if (ready) {
+            // Atrás da câmera a projeção espelha: desfaz antes de mirar.
+            let nx = projected.z > 1 ? -projected.x : projected.x;
+            let ny = projected.z > 1 ? -projected.y : projected.y;
+            const reach = Math.max(Math.abs(nx), Math.abs(ny), 1e-4);
+            nx = (nx / reach) * ARROW_EDGE;
+            ny = (ny / reach) * ARROW_EDGE;
+            slot.arrow.style.left = `${((nx + 1) / 2) * 100}%`;
+            slot.arrow.style.top = `${((1 - ny) / 2) * 100}%`;
+            slot.chevron.style.transform = `rotate(${Math.atan2(-ny, nx)}rad)`;
+          }
+          continue;
+        }
         slot.label.style.left = `${((projected.x + 1) / 2) * 100}%`;
         slot.label.style.top = `${((1 - projected.y) / 2) * 100}%`;
 
@@ -161,11 +198,28 @@ const ORELHAO_CSS = `
 }
 .orelhao-label.answered { color: #cfc8b4; }
 .orelhao-label[hidden] { display: none; }
+.orelhao-arrow {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 22px;
+  color: #8aff7a;
+  -webkit-text-stroke: 3px rgba(12, 17, 24, 0.9);
+  paint-order: stroke fill;
+  animation: orelhao-arrow-pulse 0.5s steps(2) infinite;
+}
+.orelhao-arrow[hidden] { display: none; }
+.orelhao-arrow-chevron { display: inline-block; font-size: 18px; }
+@keyframes orelhao-arrow-pulse {
+  50% { transform: translate(-50%, -50%) scale(1.2); }
+}
 /* Pulso só de escala (o torto do tema antigo morreu — sem rotate decorativo). */
 @keyframes orelhao-ring {
   50% { transform: translate(-50%, -100%) scale(1.15); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .orelhao-label.ready { animation: none; }
+  .orelhao-label.ready, .orelhao-arrow { animation: none; }
 }
 `;

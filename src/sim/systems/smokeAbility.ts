@@ -1,3 +1,4 @@
+import { reachDistanceSq } from '../enemyRank';
 import type { World } from '../world';
 import { EnemyState } from '../enemyState';
 import { applyAbilityHit, beginHitBatch, emitHitBatch } from '../combat';
@@ -43,7 +44,8 @@ function pulseSmoke(world: World): number {
     if (enemies.state[i] !== EnemyState.Chasing) continue;
     const dx = enemies.posX[i]! - player.x;
     const dz = enemies.posZ[i]! - player.z;
-    if (dx * dx + dz * dz > rangeSq) continue;
+    // Elite/chefe: medido até a borda (rank normal devolve o valor intocado).
+    if (reachDistanceSq(world, i, dx * dx + dz * dz) > rangeSq) continue;
 
     if (hits === 0) world.events.push({ type: 'smokeFired' });
     hits++;

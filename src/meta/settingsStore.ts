@@ -28,6 +28,8 @@ export type SettingsStorage = Pick<Storage, 'getItem' | 'setItem'>;
 export const LANGUAGE = 'pt-BR';
 
 export const VOLUME_DEFAULT = 1;
+/** Volume da batida (2026-12-03): abaixo do geral para não cobrir os efeitos. */
+export const MUSIC_VOLUME_DEFAULT = 0.7;
 /** Multiplicador sobre a sensibilidade base do mouseLook (1 = padrão). */
 export const SENSITIVITY_DEFAULT = 1;
 export const SENSITIVITY_MIN = 0.1;
@@ -40,6 +42,13 @@ export interface GameSettings {
   readonly mouseSensitivity: number;
   /** Números de dano flutuantes na run (2026-11-24). Padrão: ligado. */
   readonly showDamageNumbers: boolean;
+  /** Volume da batida, 0..1 (multiplica o barramento de música). */
+  readonly musicVolume: number;
+  /**
+   * "Reduzir efeitos" (2026-12-03): desliga tremor de câmera extra, flash e
+   * hit-stop. Padrão: desligado (efeitos completos).
+   */
+  readonly reduceEffects: boolean;
   /** Idioma da interface — fixo em pt-BR na v1 (sem setter). */
   readonly language: typeof LANGUAGE;
   /** Clampa para 0..1, persiste e notifica. Não finito é no-op. */
@@ -48,6 +57,10 @@ export interface GameSettings {
   setMouseSensitivity(multiplier: number): void;
   /** Liga/desliga os números de dano, persiste e notifica. */
   setShowDamageNumbers(show: boolean): void;
+  /** Clampa para 0..1, persiste e notifica. Não finito é no-op. */
+  setMusicVolume(volume: number): void;
+  /** Liga/desliga "reduzir efeitos", persiste e notifica. */
+  setReduceEffects(reduce: boolean): void;
   /** Registra ouvinte chamado após CADA mudança persistida. */
   subscribe(listener: () => void): void;
 }
@@ -59,6 +72,8 @@ export function createSettingsStore(storage?: SettingsStorage): GameSettings {
   let volume = VOLUME_DEFAULT;
   let mouseSensitivity = SENSITIVITY_DEFAULT;
   let showDamageNumbers = true;
+  let musicVolume = MUSIC_VOLUME_DEFAULT;
+  let reduceEffects = false;
 
   load();
 
@@ -104,6 +119,11 @@ export function createSettingsStore(storage?: SettingsStorage): GameSettings {
     if (typeof record['showDamageNumbers'] === 'boolean') {
       showDamageNumbers = record['showDamageNumbers'];
     }
+
+    // Campos de 2026-12-03 (aditivos: cofre antigo carrega com os padrões).
+    const rawMusic = sanitizeRange(record['musicVolume'], 0, 1);
+    if (rawMusic !== null) musicVolume = rawMusic;
+    if (typeof record['reduceEffects'] === 'boolean') reduceEffects = record['reduceEffects'];
   }
 
   function save(): void {
@@ -111,7 +131,13 @@ export function createSettingsStore(storage?: SettingsStorage): GameSettings {
     try {
       store.setItem(
         SETTINGS_STORAGE_KEY,
-        JSON.stringify({ volume, mouseSensitivity, showDamageNumbers }),
+        JSON.stringify({
+          volume,
+          mouseSensitivity,
+          showDamageNumbers,
+          musicVolume,
+          reduceEffects,
+        }),
       );
     } catch {
       // Cota cheia/modo privado: segue em memória — configuração nunca quebra o jogo.
@@ -134,6 +160,12 @@ export function createSettingsStore(storage?: SettingsStorage): GameSettings {
     get showDamageNumbers(): boolean {
       return showDamageNumbers;
     },
+    get musicVolume(): number {
+      return musicVolume;
+    },
+    get reduceEffects(): boolean {
+      return reduceEffects;
+    },
     get language(): typeof LANGUAGE {
       return LANGUAGE;
     },
@@ -149,6 +181,15 @@ export function createSettingsStore(storage?: SettingsStorage): GameSettings {
     },
     setShowDamageNumbers(show: boolean): void {
       showDamageNumbers = show === true;
+      commit();
+    },
+    setMusicVolume(value: number): void {
+      if (!Number.isFinite(value)) return;
+      musicVolume = clamp(value, 0, 1);
+      commit();
+    },
+    setReduceEffects(reduce: boolean): void {
+      reduceEffects = reduce === true;
       commit();
     },
     subscribe(listener: () => void): void {

@@ -22,6 +22,8 @@
  */
 import type { GameData } from '../data/tables';
 import type { AchievementDef, AchievementProgress, RunFacts } from '../data/achievements';
+import type { DailyResult } from '../data/daily';
+import { isBetterDaily, isDateKey } from '../data/daily';
 import { evaluateAchievements } from '../data/achievements';
 
 /** Chave versionada: mudança de formato incompatível = nova chave. Os campos
@@ -45,6 +47,10 @@ export interface RunRecord {
   killsByType: readonly number[];
   /** Figurinhas dropadas por tipo, alinhado com `data.enemyTypes`. */
   cardsEarned: readonly number[];
+  /** Chefe derrotado (2026-12-03). Ausente = não venceu. */
+  won?: boolean;
+  /** Raspadinhas resgatadas na run. Ausente = 0. */
+  scratchCards?: number;
 }
 
 /** Resultado de `recordRun`: o que a tela de fim de run anuncia. */
@@ -86,7 +92,18 @@ export interface MetaStore {
    * prêmios e persiste UMA vez. Retorna o que desbloqueou.
    */
   recordRun(run: RunRecord): RunOutcome;
+  /** Melhor resultado do desafio do dia `dateKey`, ou null. */
+  dailyBest(dateKey: string): DailyResult | null;
+  /**
+   * Registra uma tentativa do desafio do dia; guarda só se for a melhor.
+   * Devolve se virou o melhor resultado. Mantém os `DAILY_HISTORY_DAYS` dias
+   * mais recentes.
+   */
+  recordDaily(dateKey: string, result: DailyResult): boolean;
 }
+
+/** Quantos dias de desafio o cofre guarda. */
+export const DAILY_HISTORY_DAYS = 30;
 
 export function createMetaStore(data: GameData, storage?: MetaStorage): MetaStore {
   const store = storage ?? resolveLocalStorage();
@@ -109,7 +126,14 @@ export function createMetaStore(data: GameData, storage?: MetaStorage): MetaStor
     bestTimeSec: 0,
     characters: new Set<string>(),
     maps: new Set<string>(),
+    /** Aditivos de 2026-12-03 (cofre antigo sem eles nasce zerado). */
+    victories: 0,
+    mapsWon: new Set<string>(),
+    scratchCards: 0,
   };
+
+  /** Melhor resultado por dia do desafio (aditivo de 2026-12-03). */
+  const daily = new Map<string, DailyResult>();
 
   load();
 
@@ -184,6 +208,20 @@ export function createMetaStore(data: GameData, storage?: MetaStorage): MetaStor
       }
     }
 
+    const rawDaily = record['daily'];
+    if (typeof rawDaily === 'object' && rawDaily !== null) {
+      for (const [key, value] of Object.entries(rawDaily as Record<string, unknown>)) {
+        if (!isDateKey(key) || typeof value !== 'object' || value === null) continue;
+        const entry = value as Record<string, unknown>;
+        const timeSec = sanitizeCount(entry['timeSec']);
+        const kills = sanitizeCount(entry['kills']);
+        const level = sanitizeCount(entry['level']);
+        if (timeSec === null || kills === null || level === null) continue;
+        daily.set(key, { timeSec, kills, level, won: entry['won'] === true });
+      }
+      trimDaily();
+    }
+
     const rawLifetime = record['lifetime'];
     if (typeof rawLifetime === 'object' && rawLifetime !== null) {
       const lt = rawLifetime as Record<string, unknown>;
@@ -191,6 +229,16 @@ export function createMetaStore(data: GameData, storage?: MetaStorage): MetaStor
       lifetime.kills = sanitizeCount(lt['kills']) ?? 0;
       lifetime.bananas = sanitizeCount(lt['bananas']) ?? 0;
       lifetime.bestTimeSec = sanitizeCount(lt['bestTimeSec']) ?? 0;
+      lifetime.victories = sanitizeCount(lt['victories']) ?? 0;
+      lifetime.scratchCards = sanitizeCount(lt['scratchCards']) ?? 0;
+      const mapsWon = lt['mapsWon'];
+      if (Array.isArray(mapsWon)) {
+        for (const id of mapsWon) {
+          if (typeof id === 'string' && data.maps.some((def) => def.id === id)) {
+            lifetime.mapsWon.add(id);
+          }
+        }
+      }
       const killsByType = lt['killsByType'];
       if (typeof killsByType === 'object' && killsByType !== null) {
         for (const [id, value] of Object.entries(killsByType as Record<string, unknown>)) {
@@ -220,6 +268,13 @@ export function createMetaStore(data: GameData, storage?: MetaStorage): MetaStor
     }
   }
 
+  /** Mantém só os dias mais recentes (a chave ISO ordena como data). */
+  function trimDaily(): void {
+    if (daily.size <= DAILY_HISTORY_DAYS) return;
+    const keys = [...daily.keys()].sort();
+    for (const key of keys.slice(0, keys.length - DAILY_HISTORY_DAYS)) daily.delete(key);
+  }
+
   function save(): void {
     if (store === null) return;
     const talentRanks: Record<string, number> = {};
@@ -241,6 +296,7 @@ export function createMetaStore(data: GameData, storage?: MetaStorage): MetaStor
           talentRanks,
           album: albumRecord,
           achievements: [...unlocked],
+          daily: Object.fromEntries(daily),
           lifetime: {
             runs: lifetime.runs,
             kills: lifetime.kills,
@@ -249,6 +305,9 @@ export function createMetaStore(data: GameData, storage?: MetaStorage): MetaStor
             bestTimeSec: lifetime.bestTimeSec,
             characters: [...lifetime.characters],
             maps: [...lifetime.maps],
+            victories: lifetime.victories,
+            mapsWon: [...lifetime.mapsWon],
+            scratchCards: lifetime.scratchCards,
           },
         }),
       );
@@ -293,6 +352,9 @@ export function createMetaStore(data: GameData, storage?: MetaStorage): MetaStor
       albumCards,
       albumTypesCollected,
       albumSetsMaxed,
+      victories: lifetime.victories,
+      mapsWon: [...lifetime.mapsWon],
+      scratchCards: lifetime.scratchCards,
       lastRun,
     };
   }
@@ -371,6 +433,23 @@ export function createMetaStore(data: GameData, storage?: MetaStorage): MetaStor
     lifetimeKillsOf(id: string): number {
       return lifetime.killsByType[enemyTypeIndex(id)]!;
     },
+    dailyBest(dateKey: string): DailyResult | null {
+      return daily.get(dateKey) ?? null;
+    },
+    recordDaily(dateKey: string, result: DailyResult): boolean {
+      if (!isDateKey(dateKey)) throw new Error(`data de desafio inválida: ${dateKey}`);
+      const clean: DailyResult = {
+        timeSec: Math.max(0, Math.floor(result.timeSec)),
+        kills: Math.max(0, Math.floor(result.kills)),
+        level: Math.max(0, Math.floor(result.level)),
+        won: result.won,
+      };
+      if (!isBetterDaily(clean, daily.get(dateKey) ?? null)) return false;
+      daily.set(dateKey, clean);
+      trimDaily();
+      save();
+      return true;
+    },
     recordRun(run: RunRecord): RunOutcome {
       if (run.killsByType.length !== data.enemyTypes.length) {
         throw new Error(
@@ -390,6 +469,11 @@ export function createMetaStore(data: GameData, storage?: MetaStorage): MetaStor
       lifetime.bestTimeSec = Math.max(lifetime.bestTimeSec, Math.floor(run.timeSec));
       lifetime.characters.add(run.characterId);
       lifetime.maps.add(run.mapId);
+      if (run.won === true) {
+        lifetime.victories += 1;
+        lifetime.mapsWon.add(run.mapId);
+      }
+      lifetime.scratchCards += Math.max(0, Math.floor(run.scratchCards ?? 0));
 
       let runKills = 0;
       for (let i = 0; i < data.enemyTypes.length; i++) {

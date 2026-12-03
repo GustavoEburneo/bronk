@@ -126,8 +126,8 @@ export const CONTACT_DAMAGE_MIN = 1;
 export const upgradeTable: UpgradeDef[] = [
   {
     id: 'pimenta',
-    icon: '🌶️',
-    name: 'Pimenta no Dente',
+    icon: '💪',
+    name: 'Creatina',
     effectLine: '+25% de dano',
     maxStacks: 5,
     effect: { stat: 'ability.damage', percentPerStack: 0.25, flatPerStack: 0 },
@@ -158,8 +158,8 @@ export const upgradeTable: UpgradeDef[] = [
   },
   {
     id: 'marmita',
-    icon: '🍱',
-    name: 'Marmita Reforçada',
+    icon: '🍠',
+    name: 'Marmita de Frango com Batata-Doce',
     effectLine: '+20 de HP máximo e cura 20 na hora',
     maxStacks: 5,
     effect: { stat: 'player.maxHp', percentPerStack: 0, flatPerStack: 20 },
@@ -200,7 +200,7 @@ export const upgradeTable: UpgradeDef[] = [
   {
     id: 'soro',
     icon: '🥤',
-    name: 'Soro Caseiro',
+    name: 'Whey de Procedência Duvidosa',
     effectLine: '+0,5 de HP por segundo',
     maxStacks: 3,
     effect: { stat: 'player.hpRegen', percentPerStack: 0, flatPerStack: 0.5 },

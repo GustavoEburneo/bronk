@@ -83,6 +83,25 @@ export function createSettingsSheet(settings: GameSettings, idPrefix: string): S
     volume.value.textContent = `${pct}%`;
   }
 
+  // --- Volume da batida (2026-12-03; 0–100% → 0..1 no cofre) ----------------
+  const music = sliderRow({
+    id: `${idPrefix}-music-volume`,
+    label: 'Volume da música',
+    minPct: 0,
+    maxPct: 100,
+    stepPct: VOLUME_STEP_PCT,
+    onInput(pct) {
+      settings.setMusicVolume(pct / 100);
+      syncMusic();
+    },
+  });
+
+  function syncMusic(): void {
+    const pct = Math.round(settings.musicVolume * 100);
+    if (music.input.valueAsNumber !== pct) music.input.value = String(pct);
+    music.value.textContent = `${pct}%`;
+  }
+
   // --- Sensibilidade do mouse (% sobre a base; 100% = padrão) ---------------
   const sensitivity = sliderRow({
     id: `${idPrefix}-sensitivity`,
@@ -130,6 +149,34 @@ export function createSettingsSheet(settings: GameSettings, idPrefix: string): S
     damageValue.textContent = settings.showDamageNumbers ? 'ligado' : 'desligado';
   }
 
+  // --- Reduzir efeitos (2026-12-03; padrão desligado) -----------------------
+  const effectsRow = el('div', 'settings-row', null);
+  const effectsLabel = document.createElement('label');
+  effectsLabel.className = 'settings-label';
+  effectsLabel.htmlFor = `${idPrefix}-reduce-effects`;
+  effectsLabel.textContent = 'Reduzir efeitos';
+  const effectsToggle = document.createElement('input');
+  effectsToggle.type = 'checkbox';
+  effectsToggle.id = `${idPrefix}-reduce-effects`;
+  effectsToggle.className = 'settings-checkbox';
+  effectsToggle.addEventListener('change', () => {
+    settings.setReduceEffects(effectsToggle.checked);
+    syncReduceEffects();
+  });
+  const effectsValue = el('span', 'settings-value', '');
+  effectsValue.setAttribute('aria-hidden', 'true');
+  effectsRow.append(
+    effectsLabel,
+    effectsToggle,
+    effectsValue,
+    el('span', 'settings-note', 'Desliga tremor de câmera extra, pausa de impacto e bordões.'),
+  );
+
+  function syncReduceEffects(): void {
+    effectsToggle.checked = settings.reduceEffects;
+    effectsValue.textContent = settings.reduceEffects ? 'ligado' : 'desligado';
+  }
+
   // --- Idioma (fixo em pt-BR na v1) -----------------------------------------
   const languageRow = el('div', 'settings-row', null);
   const languageLabel = document.createElement('label');
@@ -153,7 +200,7 @@ export function createSettingsSheet(settings: GameSettings, idPrefix: string): S
   );
 
   const root = el('div', 'settings-sheet', null);
-  root.append(volume.row, sensitivity.row, damageRow, languageRow);
+  root.append(volume.row, music.row, sensitivity.row, damageRow, effectsRow, languageRow);
 
   return {
     root,
@@ -163,6 +210,8 @@ export function createSettingsSheet(settings: GameSettings, idPrefix: string): S
       syncVolume();
       syncSensitivity();
       syncDamageNumbers();
+      syncMusic();
+      syncReduceEffects();
     },
   };
 }

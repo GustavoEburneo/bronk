@@ -27,6 +27,20 @@ export interface SkyDef {
   sunRadius: number;
   /** Cor das nuvens (entardecer = nuvem rosada; noite = nuvem escura). */
   cloud: number;
+  /**
+   * Luz da cena (passe gráfico de 2026-12-03): cada mapa tem a SUA hora do
+   * dia também nos bonecos — antes o céu mudava e a luz era a mesma em todos.
+   * A direcional vem de `sunDirection` (com piso de altura no renderer, para o
+   * sol baixo do entardecer não deixar tudo em contraluz).
+   */
+  light: {
+    sun: number;
+    sunIntensity: number;
+    /** Hemisfério: cor que vem do céu e cor rebatida do chão. */
+    skyTint: number;
+    groundTint: number;
+    hemisphereIntensity: number;
+  };
 }
 
 /**
@@ -44,6 +58,14 @@ export function skyForMap(mapId: string): SkyDef {
         sunDirection: [0.5, 0.75, 0.3],
         sunRadius: 14,
         cloud: 0xf5f2e8,
+        light: {
+          // Sol a pino de praia: luz branca forte, sombra azulada do céu.
+          sun: 0xfff6e0,
+          sunIntensity: 2.1,
+          skyTint: 0xbfdcff,
+          groundTint: 0x8a7a5c,
+          hemisphereIntensity: 1.15,
+        },
       };
     case 'feira':
       // Manhã de domingo: azul mais lavado.
@@ -54,6 +76,14 @@ export function skyForMap(mapId: string): SkyDef {
         sunDirection: [-0.45, 0.6, 0.45],
         sunRadius: 12,
         cloud: 0xf2eee2,
+        light: {
+          // Manhã: luz amarelada macia, rebatida quente da terra batida.
+          sun: 0xffeccb,
+          sunIntensity: 1.8,
+          skyTint: 0xcfe2f2,
+          groundTint: 0x7a5a3c,
+          hemisphereIntensity: 1.1,
+        },
       };
     case 'cidade':
       // Entardecer de obra: roxo no alto caindo para laranja no horizonte.
@@ -64,6 +94,14 @@ export function skyForMap(mapId: string): SkyDef {
         sunDirection: [-0.7, 0.22, -0.4],
         sunRadius: 16,
         cloud: 0xa06a78,
+        light: {
+          // Entardecer: sol laranja rasante, sombra arroxeada do alto do céu.
+          sun: 0xffb478,
+          sunIntensity: 2.1,
+          skyTint: 0xb9aee6,
+          groundTint: 0x6a4a48,
+          hemisphereIntensity: 1.45,
+        },
       };
     default:
       // Anoitecer genérico: perto do fundo escuro que o jogo sempre teve.
@@ -74,8 +112,39 @@ export function skyForMap(mapId: string): SkyDef {
         sunDirection: [0.4, 0.6, -0.5],
         sunRadius: 8,
         cloud: 0x4a4458,
+        light: {
+          sun: 0xfff2d8,
+          sunIntensity: 1.6,
+          skyTint: 0xcfd8ff,
+          groundTint: 0x403429,
+          hemisphereIntensity: 1.1,
+        },
       };
   }
+}
+
+/** Nome do grupo das nuvens dentro do céu (o renderer o gira a cada frame). */
+export const SKY_CLOUDS_NAME = 'sky-clouds';
+
+/** Clarão radial do halo do sol (branco → transparente; a cor vem do material). */
+function createHaloTexture(): THREE.CanvasTexture {
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const context = canvas.getContext('2d');
+  if (!context) throw new Error('não foi possível criar o contexto 2d do halo do sol');
+  const half = size / 2;
+  const gradient = context.createRadialGradient(half, half, 0, half, half, half);
+  gradient.addColorStop(0, 'rgba(255,255,255,0.9)');
+  gradient.addColorStop(0.18, 'rgba(255,255,255,0.45)');
+  gradient.addColorStop(0.5, 'rgba(255,255,255,0.1)');
+  gradient.addColorStop(1, 'rgba(255,255,255,0)');
+  context.fillStyle = gradient;
+  context.fillRect(0, 0, size, size);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
 }
 
 /** Raio do domo: > névoa (70), < far da câmera (200) com folga para o snap. */
@@ -131,6 +200,25 @@ export function createSky(def: SkyDef): THREE.Group {
   sun.renderOrder = -2;
   group.add(sun);
 
+  // Halo do sol (2026-12-03): disco aditivo esfumado bem maior que o sol —
+  // o "ofuscado" barato que vende hora do dia sem pós-processamento.
+  const halo = new THREE.Mesh(
+    new THREE.PlaneGeometry(def.sunRadius * 9, def.sunRadius * 9),
+    new THREE.MeshBasicMaterial({
+      map: createHaloTexture(),
+      color: def.sun,
+      blending: THREE.AdditiveBlending,
+      transparent: true,
+      opacity: 0.55,
+      fog: false,
+      depthWrite: false,
+    }),
+  );
+  halo.position.copy(sunDirection).multiplyScalar(SKY_RADIUS * 0.93);
+  halo.lookAt(0, 0, 0);
+  halo.renderOrder = -2;
+  group.add(halo);
+
   // Nuvens: pranchas de caixa tortas (o tosco da casa), coladas no domo.
   const cloudMaterial = new THREE.MeshBasicMaterial({
     color: def.cloud,
@@ -138,7 +226,11 @@ export function createSky(def: SkyDef): THREE.Group {
     depthWrite: false,
   });
   const rnd = makeRng(1808);
-  for (let i = 0; i < 7; i++) {
+  // Grupo próprio (nome = contrato com o renderer, que o gira devagar: nuvem
+  // parada no céu denuncia cenário de papelão — e não é esse o tosco).
+  const clouds = new THREE.Group();
+  clouds.name = SKY_CLOUDS_NAME;
+  for (let i = 0; i < 9; i++) {
     const cloud = new THREE.Group();
     const parts = 2 + Math.floor(rnd() * 2);
     for (let p = 0; p < parts; p++) {
@@ -160,8 +252,9 @@ export function createSky(def: SkyDef): THREE.Group {
     );
     cloud.rotation.y = rnd() * Math.PI;
     cloud.rotation.z = (rnd() - 0.5) * 0.12;
-    group.add(cloud);
+    clouds.add(cloud);
   }
+  group.add(clouds);
 
   return group;
 }

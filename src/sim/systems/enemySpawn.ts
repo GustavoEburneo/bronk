@@ -17,7 +17,9 @@ export function updateEnemySpawn(world: World, dt: number): void {
   const { data, enemies, player, rng } = world;
   const ratePerSec =
     data.spawn.baseRatePerSec + data.spawn.rateGrowthPerMinute * (world.time / 60);
-  world.spawnAccumulator += ratePerSec * dt;
+  // `mods.spawnRate` é 1 fora de contrato (Hora do Rush dobra): x * 1 é exato.
+  // `spawnRateScale` idem: 1, ou < 1 com o chefe vivo.
+  world.spawnAccumulator += ratePerSec * world.mods.spawnRate * world.spawnRateScale * dt;
 
   // A fase é função de world.time, fixo durante o tick: resolve uma vez.
   const phase = currentSpawnPhase(world);

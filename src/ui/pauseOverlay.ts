@@ -75,7 +75,12 @@ export function createPauseOverlay(
   let build = el('div', 'pause-build', null);
 
   const column = el('div', 'menu-column pause-actions', null);
-  const resumeButton = actionButton('Voltar pro jogo', 'Esc também volta', () => {
+  // Em tela de toque não há Esc: a sublinha fala do botão de pausa.
+  const escHint =
+    window.matchMedia?.('(pointer: coarse)').matches === true
+      ? 'o botão ❚❚ também volta'
+      : 'Esc também volta';
+  const resumeButton = actionButton('Voltar pro jogo', escHint, () => {
     if (performance.now() < acceptInputAt) return;
     actions.resume();
   });
@@ -103,7 +108,7 @@ export function createPauseOverlay(
   // Sub-painel de configurações: o formulário compartilhado + Voltar. Vive
   // escondido; abrir troca o mural/ações por ele (a pausa continua uma só).
   const settingsSheet = createSettingsSheet(settings, 'pause-settings');
-  const settingsBackButton = actionButton('Voltar', 'Esc também volta', () => {
+  const settingsBackButton = actionButton('Voltar', escHint, () => {
     closeSettingsView();
   });
   settingsBackButton.id = 'pause-settings-back';
@@ -439,5 +444,13 @@ ${PAUSE_COMPACT_RULES}
    alto — prancheta + 4 botões estouram a janela antes do corte global. */
 @media (max-height: 640px) {
 ${PAUSE_COMPACT_RULES}
+}
+/* Celular deitado: o mural empurrava os botões para fora da tela (só rolando
+   se achava o "Voltar pro jogo"). As ações sobem para antes do mural — a
+   saída da pausa fica sempre à vista; o build segue logo abaixo, rolável. */
+@media (max-height: 480px) {
+  #pause-overlay .pause-actions { order: 1; }
+  #pause-overlay .pause-build { order: 2; }
+  #pause-overlay .pause-meta { font-size: 13px; }
 }
 `;

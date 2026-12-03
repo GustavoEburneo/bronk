@@ -1,6 +1,38 @@
 import type { World } from '../sim/world';
+import type { RunSignals } from '../sim/runSignals';
 import type { HitPlayback } from './hitGate';
 import { MAX_SFX_VOICES, createHitGate } from './hitGate';
+import type { Music } from './music';
+import { createMusic } from './music';
+import type { SfxContext, Voice } from './sfx';
+import {
+  playCardDrop,
+  playComboMilestone,
+  playContractLost,
+  playContractWon,
+  playDefeat,
+  playEnemyDeath,
+  playHorn,
+  playLevelUp,
+  playOrb,
+  playPhoneAnswer,
+  playPhoneRing,
+  playPlayerHurt,
+  playUiClick,
+  playVictory,
+} from './sfx';
+
+/**
+ * O que a apresentação sabe do frame além do world (2026-12-03): os sinais
+ * por diferença de estado e o combo — calculados UMA vez pelo integrador.
+ */
+export interface AudioFrame {
+  signals: RunSignals;
+  /** Abates em sequência (combo de apresentação). */
+  combo: number;
+  /** Índice do marco de combo alcançado neste frame, ou -1. */
+  comboMilestone: number;
+}
 
 /**
  * Áudio 100% sintetizado por WebAudio (TECH, "Áudio sintetizado") — zero
@@ -16,10 +48,17 @@ export interface GameAudio {
   beginMatch(): void;
   /** Para e desconecta TODA voz viva; nada vaza entre partidas. */
   endMatch(): void;
-  /** Lê world.events; chamado 1×/frame no afterFrame do gameLoop. */
-  update(world: World): void;
+  /**
+   * Lê world.events (toc de hit) e os sinais do frame (demais sons e batida);
+   * chamado 1×/frame no afterFrame do gameLoop.
+   */
+  update(world: World, frame: AudioFrame): void;
   /** 0..1 — ligado ao slider de volume da tela CONFIGURAÇÕES (via main.ts). */
   setMasterVolume(v: number): void;
+  /** 0..1 — volume só da batida (slider próprio nas CONFIGURAÇÕES). */
+  setMusicVolume(v: number): void;
+  /** Clique de UI (botões de telas e overlays). Mudo se o áudio não destravou. */
+  uiClick(): void;
   /** Fecha o AudioContext (vida do app). */
   dispose(): void;
 }
@@ -75,10 +114,19 @@ const CRIT_GAIN_MULT = 1.3;
 /** Buffer de ruído compartilhado (pré-gerado no unlock; zero alocação por disparo). */
 const NOISE_BUFFER_SECONDS = 0.1;
 
-interface Voice {
-  sources: AudioScheduledSourceNode[];
-  nodes: AudioNode[];
-}
+/** Ganho do barramento da batida sob o master (a música fica ATRÁS dos efeitos). */
+const MUSIC_GAIN = 0.5;
+
+/** Intervalos mínimos (s, relógio real) entre sons repetitivos. */
+const ORB_MIN_INTERVAL = 0.045;
+const DEATH_MIN_INTERVAL = 0.07;
+/** Sem coleta por este tempo, a sequência de tons do orbe recomeça do grave. */
+const ORB_CHAIN_RESET_SECONDS = 0.6;
+
+/** Inimigos vivos que saturam a parcela de "horda" da intensidade da batida. */
+const MUSIC_FULL_HORDE = 220;
+/** Combo que satura a parcela de "combo" da intensidade da batida. */
+const MUSIC_FULL_COMBO = 60;
 
 export function createAudio(): GameAudio {
   const gate = createHitGate();
@@ -86,8 +134,15 @@ export function createAudio(): GameAudio {
 
   let ctx: AudioContext | null = null;
   let master: GainNode | null = null;
+  let sfxBus: GainNode | null = null;
+  let musicBus: GainNode | null = null;
+  let music: Music | null = null;
   let noiseBuffer: AudioBuffer | null = null;
   let masterVolume = 1;
+  let musicVolume = 1;
+  let orbStep = 0;
+  let lastOrbAt = Number.NEGATIVE_INFINITY;
+  let lastDeathAt = Number.NEGATIVE_INFINITY;
   let disposed = false;
   let lastBaseFreq = 0;
 
@@ -103,7 +158,14 @@ export function createAudio(): GameAudio {
         master = ctx.createGain();
         master.gain.value = MASTER_GAIN_DEFAULT * masterVolume;
         master.connect(ctx.destination);
+        // Dois barramentos sob o master: efeitos e batida (volume próprio).
+        sfxBus = ctx.createGain();
+        sfxBus.connect(master);
+        musicBus = ctx.createGain();
+        musicBus.gain.value = MUSIC_GAIN * musicVolume;
+        musicBus.connect(master);
         noiseBuffer = createNoiseBuffer(ctx);
+        music = createMusic(ctx, musicBus, noiseBuffer);
       }
       if (ctx.state === 'suspended') {
         // resume() sem gesto rejeita a promise: engolir é a degradação certa.
@@ -114,8 +176,34 @@ export function createAudio(): GameAudio {
       // nunca loga (console limpo é contrato do verify:headless).
       ctx = null;
       master = null;
+      sfxBus = null;
+      musicBus = null;
+      music = null;
       noiseBuffer = null;
     }
+  }
+
+  /** Contexto pronto para tocar efeitos, ou null (mudo/suspenso). */
+  function readySfx(): SfxContext | null {
+    if (ctx === null || sfxBus === null || noiseBuffer === null) return null;
+    if (ctx.state !== 'running') return null; // suspenso: agendar soaria atrasado
+    return { ctx, out: sfxBus, noise: noiseBuffer, voices };
+  }
+
+  /** Toca protegendo o frame: falha de síntese degrada para silêncio. */
+  function safely(play: () => void): void {
+    try {
+      play();
+    } catch {
+      // nunca lança, nunca loga (console limpo é contrato do verify:headless)
+    }
+  }
+
+  function resetMatchState(): void {
+    gate.reset();
+    orbStep = 0;
+    lastOrbAt = Number.NEGATIVE_INFINITY;
+    lastDeathAt = Number.NEGATIVE_INFINITY;
   }
 
   function stopVoice(voice: Voice): void {
@@ -195,30 +283,82 @@ export function createAudio(): GameAudio {
     unlock,
 
     beginMatch(): void {
-      gate.reset();
+      resetMatchState();
     },
 
     endMatch(): void {
       // Espelho do dispose do render: nenhum nó sobrevive à partida.
       for (const voice of voices) stopVoice(voice);
       voices.clear();
-      gate.reset();
+      music?.stop();
+      resetMatchState();
     },
 
-    update(world: World): void {
+    update(world: World, frame: AudioFrame): void {
       // O gate roda SEMPRE (mesmo mudo): dedup por tickCount e throttle ficam
       // coerentes, e destravar o áudio no meio da partida não re-toca nada.
-      const hits = gate.collect(world, performance.now() / 1000);
-      if (hits.length === 0) return;
-      if (ctx === null || master === null || noiseBuffer === null) return;
-      if (ctx.state !== 'running') return; // suspenso: agendar soaria atrasado
+      const now = performance.now() / 1000;
+      const hits = gate.collect(world, now);
+      const sfx = readySfx();
+      if (sfx === null) return;
+
       for (const hit of hits) {
         if (voices.size >= MAX_SFX_VOICES) break; // teto: descarta, nunca enfileira
-        try {
-          playToc(ctx, master, noiseBuffer, hit);
-        } catch {
-          // Falha de síntese degrada para silêncio; o frame segue intacto.
-        }
+        safely(() => playToc(sfx.ctx, sfx.out as GainNode, sfx.noise, hit));
+      }
+
+      const { signals } = frame;
+      if (signals.newWorld) {
+        orbStep = 0;
+        if (world.status === 'running') music?.start();
+      }
+
+      // Repetitivos (orbe, morte): throttle por relógio real + teto de vozes.
+      if (signals.orbs > 0 && now - lastOrbAt >= ORB_MIN_INTERVAL && voices.size < MAX_SFX_VOICES) {
+        if (now - lastOrbAt > ORB_CHAIN_RESET_SECONDS) orbStep = 0;
+        lastOrbAt = now;
+        const step = orbStep++;
+        safely(() => playOrb(sfx, step));
+      }
+      if (signals.heavyKills > 0) {
+        lastDeathAt = now;
+        safely(() => playEnemyDeath(sfx, true));
+      } else if (
+        signals.kills > 0 &&
+        now - lastDeathAt >= DEATH_MIN_INTERVAL &&
+        voices.size < MAX_SFX_VOICES
+      ) {
+        lastDeathAt = now;
+        safely(() => playEnemyDeath(sfx, false));
+      }
+
+      // Raros e importantes: tocam sempre (não disputam o teto de vozes).
+      if (signals.levelUps > 0) safely(() => playLevelUp(sfx));
+      if (signals.hurt) safely(() => playPlayerHurt(sfx));
+      if (signals.cardDrops.length > 0) safely(() => playCardDrop(sfx));
+      if (signals.orelhoesRinging > 0) safely(() => playPhoneRing(sfx));
+      if (signals.orelhoesAnswered > 0) safely(() => playPhoneAnswer(sfx));
+      if (signals.hazardWarnings > 0) safely(() => playHorn(sfx));
+      if (signals.scratchCards > 0) safely(() => playCardDrop(sfx));
+      if (signals.contractsWon > 0) safely(() => playContractWon(sfx));
+      if (signals.contractsLost > 0) safely(() => playContractLost(sfx));
+      if (frame.comboMilestone >= 0) {
+        const tier = frame.comboMilestone;
+        safely(() => playComboMilestone(sfx, tier));
+      }
+      if (signals.runEnded) {
+        music?.stop();
+        const won = world.status === 'victory';
+        safely(() => (won ? playVictory(sfx) : playDefeat(sfx)));
+      }
+
+      // Batida: cresce com a horda e com o combo.
+      if (music !== null) {
+        const horde = Math.min(1, world.enemies.count / MUSIC_FULL_HORDE);
+        const combo = Math.min(1, frame.combo / MUSIC_FULL_COMBO);
+        music.setIntensity(horde * 0.75 + combo * 0.25);
+        const activeMusic = music;
+        safely(() => activeMusic.update());
       }
     },
 
@@ -227,11 +367,28 @@ export function createAudio(): GameAudio {
       if (master !== null) master.gain.value = MASTER_GAIN_DEFAULT * masterVolume;
     },
 
+    setMusicVolume(v: number): void {
+      musicVolume = Math.min(1, Math.max(0, v));
+      if (musicBus !== null) musicBus.gain.value = MUSIC_GAIN * musicVolume;
+    },
+
+    uiClick(): void {
+      const sfx = readySfx();
+      if (sfx === null) return;
+      safely(() => playUiClick(sfx));
+    },
+
     dispose(): void {
       if (disposed) return;
       disposed = true;
       for (const voice of voices) stopVoice(voice);
       voices.clear();
+      music?.stop();
+      music = null;
+      sfxBus?.disconnect();
+      musicBus?.disconnect();
+      sfxBus = null;
+      musicBus = null;
       master?.disconnect();
       master = null;
       noiseBuffer = null;

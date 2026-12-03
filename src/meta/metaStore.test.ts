@@ -235,3 +235,89 @@ describe('recordRun (fechamento de run: bananas, álbum, conquistas)', () => {
     expect(meta.lifetimeKillsOf('cone')).toBe(12);
   });
 });
+
+describe('vitória e raspadinha no cofre (2026-12-03, campos aditivos)', () => {
+  it('run vencida conta vitória, marca o mapa e desbloqueia a conquista dele', () => {
+    const storage = fakeStorage();
+    const meta = createMetaStore(gameData, storage);
+    const outcome = meta.recordRun(runRecord({ mapId: 'feira', died: false, won: true }));
+    expect(outcome.newAchievements.map((def) => def.id)).toContain('ponto-batido-feira');
+    expect(meta.isUnlocked('ponto-batido-cidade')).toBe(false);
+
+    // Persistiu: outro cofre sobre o mesmo storage não desbloqueia de novo.
+    const again = createMetaStore(gameData, storage);
+    expect(again.isUnlocked('ponto-batido-feira')).toBe(true);
+    const second = again.recordRun(runRecord({ mapId: 'feira', died: false, won: true }));
+    expect(second.newAchievements.map((def) => def.id)).not.toContain('ponto-batido-feira');
+  });
+
+  it('vencer nos 3 mapas dá a Tríplice Coroa; derrota não conta', () => {
+    const meta = createMetaStore(gameData, fakeStorage());
+    meta.recordRun(runRecord({ mapId: 'cidade', won: true }));
+    meta.recordRun(runRecord({ mapId: 'feira', won: true }));
+    meta.recordRun(runRecord({ mapId: 'rio' }));
+    expect(meta.isUnlocked('triplice-coroa')).toBe(false);
+    meta.recordRun(runRecord({ mapId: 'rio', won: true }));
+    expect(meta.isUnlocked('triplice-coroa')).toBe(true);
+  });
+
+  it('raspadinhas acumulam entre runs e sobrevivem ao reload', () => {
+    const storage = fakeStorage();
+    const meta = createMetaStore(gameData, storage);
+    expect(meta.isUnlocked('fezinha')).toBe(false);
+    meta.recordRun(runRecord({ scratchCards: 2 }));
+    expect(meta.isUnlocked('fezinha')).toBe(true);
+    const reloaded = createMetaStore(gameData, storage);
+    for (let i = 0; i < 11; i++) reloaded.recordRun(runRecord({ scratchCards: 2 }));
+    expect(reloaded.isUnlocked('viciado-em-loterica')).toBe(false); // 24
+    reloaded.recordRun(runRecord({ scratchCards: 1 }));
+    expect(reloaded.isUnlocked('viciado-em-loterica')).toBe(true);
+  });
+
+  it('cofre antigo, sem os campos novos, carrega zerado', () => {
+    const old = JSON.stringify({ bananas: 7, lifetime: { runs: 3 } });
+    const meta = createMetaStore(gameData, fakeStorage(old));
+    expect(meta.bananas).toBe(7);
+    expect(meta.isUnlocked('fezinha')).toBe(false);
+    expect(meta.isUnlocked('triplice-coroa')).toBe(false);
+  });
+});
+
+describe('desafio do dia no cofre (2026-12-03, campo aditivo)', () => {
+  const lost = { timeSec: 200, kills: 150, level: 8, won: false };
+  const won = { timeSec: 640, kills: 900, level: 24, won: true };
+
+  it('guarda só o melhor resultado do dia e persiste', () => {
+    const storage = fakeStorage();
+    const meta = createMetaStore(gameData, storage);
+    expect(meta.dailyBest('2026-12-03')).toBeNull();
+    expect(meta.recordDaily('2026-12-03', lost)).toBe(true);
+    expect(meta.recordDaily('2026-12-03', { ...lost, timeSec: 90 })).toBe(false);
+    expect(meta.recordDaily('2026-12-03', won)).toBe(true);
+    expect(meta.recordDaily('2026-12-03', lost)).toBe(false);
+    expect(createMetaStore(gameData, storage).dailyBest('2026-12-03')).toEqual(won);
+  });
+
+  it('mantém só os 30 dias mais recentes', () => {
+    const meta = createMetaStore(gameData, fakeStorage());
+    for (let day = 1; day <= 31; day++) {
+      meta.recordDaily(`2026-10-${String(day).padStart(2, '0')}`, lost);
+    }
+    meta.recordDaily('2026-11-01', lost);
+    expect(meta.dailyBest('2026-10-01')).toBeNull();
+    expect(meta.dailyBest('2026-10-02')).toBeNull();
+    expect(meta.dailyBest('2026-10-03')).toEqual(lost);
+    expect(meta.dailyBest('2026-11-01')).toEqual(lost);
+  });
+
+  it('data inválida lança; lixo no storage é ignorado', () => {
+    const meta = createMetaStore(gameData, fakeStorage());
+    expect(() => meta.recordDaily('hoje', lost)).toThrow(/inválida/);
+    const dirty = JSON.stringify({
+      daily: { '2026-12-01': { timeSec: 'x' }, lixo: won, '2026-12-02': won },
+    });
+    const loaded = createMetaStore(gameData, fakeStorage(dirty));
+    expect(loaded.dailyBest('2026-12-01')).toBeNull();
+    expect(loaded.dailyBest('2026-12-02')).toEqual(won);
+  });
+});

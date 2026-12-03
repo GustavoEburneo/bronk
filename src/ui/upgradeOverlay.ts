@@ -99,8 +99,11 @@ export function createUpgradeOverlay(actions: UpgradeOverlayActions): UpgradeOve
     acceptInputAt = performance.now() + INPUT_GUARD_MS;
 
     const count = choice.options.length;
+    // A instrução aparece UMA vez (era repetida no rodapé de cada carta) e
+    // fala a língua da entrada: dedo toca, mouse clica.
+    const verb = window.matchMedia?.('(pointer: coarse)').matches === true ? 'Toque' : 'Clique';
     hint.textContent =
-      count === 1 ? 'Clique na carta para contratar.' : 'Clique numa carta para contratar.';
+      count === 1 ? `${verb} na carta para contratar.` : `${verb} numa carta para contratar.`;
 
     const queued = world.pendingLevelUps - 1;
     if (queued > 0) {
@@ -138,6 +141,8 @@ export function createUpgradeOverlay(actions: UpgradeOverlayActions): UpgradeOve
     button.type = 'button';
     // `.flyer` é contrato do harness (verify:headless clica nela) — não renomear.
     button.className = `flyer flyer-paper-${slot % 3}`;
+    // Entrada em leque: cada carta chega um pouco depois da anterior.
+    button.style.setProperty('--flyer-slot', String(slot));
     button.addEventListener('click', () => guardedChoose(slot));
 
     // Sempre textContent: texto vindo de dados nunca entra como HTML.
@@ -154,7 +159,6 @@ export function createUpgradeOverlay(actions: UpgradeOverlayActions): UpgradeOve
           ? `no elenco ${stacks}/${def.maxStacks}`
           : 'contrata quantas vezes aparecer',
       ),
-      el('span', 'flyer-key', 'clique para contratar'),
     );
 
     // Penúltimo stack: bandeirinha de escanteio (forma e posição, não só cor).
@@ -284,10 +288,12 @@ const OVERLAY_CSS = `
   justify-content: center;
   gap: var(--ui-gap);
   max-width: 920px;
-  animation: upgrade-flyers-in 0.35s cubic-bezier(0.22, 1.2, 0.36, 1) both;
 }
-@keyframes upgrade-flyers-in {
-  from { transform: translateY(60px); opacity: 0; }
+/* Entrada das cartas em leque (uma por vez, da esquerda para a direita).
+   fill "backwards", nunca "both": o quadro final preso mataria o transform
+   do hover/press. */
+@keyframes flyer-in {
+  from { transform: translateY(70px) rotate(-4deg) scale(0.9); opacity: 0; }
   to { transform: none; opacity: 1; }
 }
 
@@ -311,6 +317,8 @@ const OVERLAY_CSS = `
   cursor: pointer;
   transition: transform 0.12s ease-out, background-color 0.12s ease-out;
   will-change: transform;
+  animation: flyer-in 0.36s cubic-bezier(0.22, 1.2, 0.36, 1) backwards;
+  animation-delay: calc(var(--flyer-slot, 0) * 80ms);
 }
 /* Barra de acento por slot (ex-cores de papel): amarelo / verde / azul. */
 .flyer-paper-0 { border-left: 6px solid var(--ui-yellow); }
@@ -320,6 +328,8 @@ const OVERLAY_CSS = `
   background: var(--ui-panel-hover);
   transform: translateY(-5px);
 }
+/* Press: a carta afunda — resposta imediata ao dedo/clique. */
+.upgrade-flyers .flyer:active { transform: translateY(1px) scale(0.97); }
 /* Foco: anel interno (outline morre no clip-path — regra da casa). */
 .flyer:focus-visible {
   outline: none;
@@ -339,7 +349,8 @@ const OVERLAY_CSS = `
   text-transform: uppercase;
   letter-spacing: 0.08em;
 }
-.flyer-icon { font-size: 30px; line-height: 1.1; }
+/* O ícone é o que o jogador reconhece primeiro (é o mesmo do escudinho da HUD). */
+.flyer-icon { font-size: 46px; line-height: 1.1; }
 .flyer-name {
   font-size: 19px;
   font-weight: 700;
@@ -348,8 +359,9 @@ const OVERLAY_CSS = `
   line-height: 1.15;
 }
 .flyer-effect { font-size: 15px; line-height: 1.25; }
-.flyer-stacks { font-size: 13px; color: var(--ui-text-dim); }
-.flyer-key {
+/* Rodapé da carta: a situação no elenco (o "clique para contratar" repetido
+   3× saiu — a instrução fica uma vez, no subtítulo). */
+.flyer-stacks {
   margin-top: auto;
   align-self: stretch;
   padding-top: 6px;
@@ -395,6 +407,7 @@ const OVERLAY_CSS = `
   background: var(--ui-panel-hover);
   border-left-width: 8px;
 }
+#upgrade-reroll:active { transform: translateY(2px); }
 #upgrade-reroll:focus-visible {
   outline: none;
   box-shadow: inset 0 0 0 3px var(--ui-focus);
@@ -416,7 +429,13 @@ const OVERLAY_CSS = `
 @media ${MEDIA_COMPACT} {
   #upgrade-overlay { justify-content: flex-start; padding-top: 24px; }
   .upgrade-title { font-size: 26px; padding: 8px 18px 9px; }
-  .flyer { width: clamp(150px, 44vw, 210px); min-height: 200px; }
+  .flyer { width: clamp(150px, 44vw, 210px); min-height: 0; gap: 5px; padding: 9px; }
+  .flyer-icon { font-size: 32px; }
+  .flyer-name { font-size: 17px; }
+  .flyer-effect { font-size: 14px; }
+  .upgrade-hint { font-size: 15px; }
+  #upgrade-overlay { gap: 10px; }
+  #upgrade-reroll { padding: 8px 22px; font-size: 15px; }
   .upgrade-stripe { display: none; }
 }
 `;

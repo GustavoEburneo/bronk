@@ -6,6 +6,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { World } from '../sim/world';
 import { openPendingUpgradeChoice, chooseUpgrade } from '../sim/upgrades';
+import { declineOffer, openOffer } from '../sim/orelhaoOffer';
 import { cloneGameData, disableSpawn, makeTestWorld } from '../sim/tests/helpers';
 import type { Perf } from './perf';
 import { createPerf } from './perf';
@@ -22,6 +23,8 @@ interface LoopHarness {
   handle: GameLoopHandle;
   /** Pausa externa lida pelo isPaused do loop (menu de pausa). */
   paused: { value: boolean };
+  /** Escala de tempo lida pelo getTimeScale do loop (hit-stop/câmera lenta). */
+  timeScale: { value: number };
   /** Avança o relógio em `ms` e roda o frame agendado no rAF. */
   advanceFrame(ms: number): void;
   hasScheduledFrame(): boolean;
@@ -46,6 +49,7 @@ function startHarness(): LoopHarness {
   const perf = createPerf();
   const draws: { alpha: number }[] = [];
   const paused = { value: false };
+  const timeScale = { value: 1 };
 
   const handle = startGameLoop({
     getWorld: () => world,
@@ -56,6 +60,7 @@ function startHarness(): LoopHarness {
     perf,
     afterFrame: () => {},
     isPaused: () => paused.value,
+    getTimeScale: () => timeScale.value,
   });
 
   return {
@@ -64,6 +69,7 @@ function startHarness(): LoopHarness {
     draws,
     handle,
     paused,
+    timeScale,
     advanceFrame(ms: number): void {
       const frame = scheduled;
       if (frame === null) throw new Error('nenhum frame agendado no rAF');
@@ -153,6 +159,52 @@ describe('pausa externa (menu de pausa, via isPaused)', () => {
     h.advanceFrame(FRAME_MS);
     expect(h.world.tickCount).toBe(2);
     expect(h.draws.at(-1)!.alpha).toBeCloseTo(0.2, 5);
+  });
+});
+
+describe('pausa da sim com proposta do orelhão aberta', () => {
+  it('não roda tick com a proposta aberta e retoma depois da decisão', () => {
+    const h = startHarness();
+    h.advanceFrame(FRAME_MS);
+    expect(h.world.tickCount).toBe(1);
+
+    openOffer(h.world, 0, 0, 5);
+    for (let i = 0; i < 10; i++) {
+      h.advanceFrame(100);
+      expect(h.draws.at(-1)!.alpha).toBe(1);
+    }
+    expect(h.world.tickCount).toBe(1);
+
+    declineOffer(h.world);
+    h.advanceFrame(FRAME_MS);
+    expect(h.world.tickCount).toBe(2);
+  });
+});
+
+describe('escala de tempo (hit-stop e câmera lenta, via getTimeScale)', () => {
+  it('escala 0 congela a sim sem perder o tempo já acumulado', () => {
+    const h = startHarness();
+    h.advanceFrame(FRAME_MS);
+    expect(h.world.tickCount).toBe(1);
+
+    h.timeScale.value = 0;
+    for (let i = 0; i < 5; i++) h.advanceFrame(FRAME_MS);
+    expect(h.world.tickCount).toBe(1);
+    // O resto do acumulador segue lá: a interpolação não dá salto.
+    expect(h.draws.at(-1)!.alpha).toBeCloseTo(0.2, 5);
+
+    h.timeScale.value = 1;
+    h.advanceFrame(FRAME_MS);
+    expect(h.world.tickCount).toBe(2);
+  });
+
+  it('escala 0,5 roda metade dos ticks no mesmo tempo de parede', () => {
+    const h = startHarness();
+    h.timeScale.value = 0.5;
+    for (let i = 0; i < 10; i++) h.advanceFrame(FRAME_MS); // 200 ms → 100 ms de sim
+    expect(h.world.tickCount).toBe(6);
+    // Cada tick continua valendo SIM_DT: o relógio da sim é ticks × SIM_DT.
+    expect(h.world.time).toBeCloseTo(6 / 60, 6);
   });
 });
 

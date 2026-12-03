@@ -11,7 +11,17 @@ import type { GameData } from './data/tables';
 import { gameData } from './data/tables';
 import { validateGameData } from './data/validate';
 import type { MatchSelection, World } from './sim/world';
-import { abandonRun, createWorld } from './sim/world';
+import { abandonRun, createWorld, isSimBlocked } from './sim/world';
+import { acceptOffer, declineOffer, openOffer } from './sim/orelhaoOffer';
+import { claimScratchCard, openScratchCard } from './sim/scratchCard';
+import type { DailyChallenge, DailyResult } from './data/daily';
+import {
+  brasiliaDateKey,
+  dailyChallengeFor,
+  dailyResultLine,
+  dailyShareText,
+  isDateKey,
+} from './data/daily';
 import { applyUpgradesById, chooseUpgrade, findUpgradeIndex, rerollChoice } from './sim/upgrades';
 import { mulberry32 } from './sim/rng';
 import { createKeyboardInput, rotateFrameToCamera } from './app/input';
@@ -23,15 +33,28 @@ import { createRenderer } from './render/renderer';
 import { createAudio } from './audio/audio';
 import { setSnapEnabled } from './render/retro';
 import { createHud } from './ui/hud';
+import type { DailyCloseout } from './ui/deathOverlay';
 import { createDeathOverlay } from './ui/deathOverlay';
 import { createUpgradeOverlay } from './ui/upgradeOverlay';
 import { createPauseOverlay } from './ui/pauseOverlay';
+import { createOrelhaoOverlay } from './ui/orelhaoOverlay';
+import { createScratchOverlay } from './ui/scratchOverlay';
 import { createTouchControls } from './ui/touchControls';
 import type { ScreenFlowEntry } from './ui/screens/screenFlow';
 import { createScreenFlow } from './ui/screens/screenFlow';
 import type { RunRecord } from './meta/metaStore';
 import { createMetaStore } from './meta/metaStore';
 import { createSettingsStore } from './meta/settingsStore';
+import { buildRunCeremony } from './meta/runCeremony';
+import { createRunSignalReader } from './sim/runSignals';
+import { createComboTracker } from './app/combo';
+import {
+  BOSS_KILL_FREEZE_MS,
+  BOSS_KILL_SLOW_MS,
+  BOSS_KILL_SLOW_SCALE,
+  HEAVY_KILL_FREEZE_MS,
+  createTimeFx,
+} from './app/timeFx';
 
 // Overrides por URL para o passe de estresse, sem tocar em código:
 //   ?inimigos=1000  → enemies.maxAlive
@@ -40,10 +63,16 @@ import { createSettingsStore } from './meta/settingsStore';
 //                     1080 — passe gráfico de 2026-11-24)
 //   ?snap=1         → religa o vertex snapping PS1 (desligado por padrão desde
 //                     o passe gráfico; era o contrário)
+//   ?debug=1        → mostra a linha FPS/sim/render da HUD (F3 alterna na run;
+//                     lido em src/ui/hud.ts)
 // Overrides para verificação (o estado desejado entra direto, sem jogar até o
 // sorteio dar o build; valem também após o restart):
 //   ?melhorias=cafe,cafe,bocao → aplica melhorias por id na criação do mundo
 //   ?seed=42        → semente fixa da sim (inteiro > 0): runs reproduzíveis
+//   ?proposta=bico  → abre a proposta do orelhão direto na criação do mundo
+//                     (ids de src/data/orelhaoOffers.ts); id inválido → Error
+//   ?raspadinha=1   → abre uma raspadinha direto na criação do mundo
+//   ?desafio=2026-12-03 → força a data do desafio do dia (menu e partida)
 //   ?tempo=400      → inicia world.time em N segundos: fases tardias do
 //                     cronograma de spawn (e a taxa crescente) sem jogar até
 //                     lá; vale na criação E no restart
@@ -69,6 +98,23 @@ const startingUpgrades = readStartingUpgrades(params);
 // Fail fast: id inválido em ?melhorias= estoura AQUI, no boot — sem ?personagem=
 // o mundo só nasce depois das telas, e o erro tardio deixaria a tela preta.
 for (const id of startingUpgrades) findUpgradeIndex(data, id);
+// ?desafio=AAAA-MM-DD: força a data do desafio do dia (o menu mostra e joga
+// o desafio daquele dia). Data inválida → Error no boot, como os demais.
+const dailyDateOverride = params.get('desafio');
+if (dailyDateOverride !== null && !isDateKey(dailyDateOverride)) {
+  throw new Error(`data de desafio inválida em ?desafio=: ${dailyDateOverride}`);
+}
+
+// ?raspadinha=1: abre uma raspadinha na criação do mundo (teste do overlay).
+const scratchOverride = params.get('raspadinha') === '1';
+
+// ?proposta=: mesmo fail fast — o índice é resolvido AQUI, no boot.
+const offerOverrideId = params.get('proposta');
+const offerOverride =
+  offerOverrideId === null ? -1 : data.orelhaoOffers.findIndex((def) => def.id === offerOverrideId);
+if (offerOverrideId !== null && offerOverride < 0) {
+  throw new Error(`proposta de orelhão desconhecida: ${offerOverrideId}`);
+}
 const seedOverride = readNumber(params, 'seed');
 const startTimeOverride = readNumber(params, 'tempo');
 
@@ -109,10 +155,29 @@ const audio = createAudio();
 const settings = createSettingsStore();
 const applySettings = (): void => {
   audio.setMasterVolume(settings.volume);
+  audio.setMusicVolume(settings.musicVolume);
   mouseLook.setSensitivity(settings.mouseSensitivity);
 };
 settings.subscribe(applySettings);
 applySettings();
+
+// Apresentação por frame (2026-12-03): sinais por diferença de estado, combo
+// e efeitos de tempo. Vida do APP; todos se re-ancoram sozinhos no mundo novo.
+const runSignals = createRunSignalReader();
+const comboTracker = createComboTracker();
+const timeFx = createTimeFx();
+/** Tremor de câmera por evento (somado ao "trauma" do renderer; 0..1). */
+const TRAUMA_HEAVY_KILL = 0.3;
+const TRAUMA_ELITE_KILL = 0.6;
+const TRAUMA_LEVEL_UP = 0.22;
+const TRAUMA_COMBO_MILESTONE = 0.18;
+
+// Clique de UI: um ouvinte só para TODO botão de tela/overlay (o som é mudo
+// até o áudio destravar; o próprio clique de JOGAR é o gesto que destrava).
+document.addEventListener('click', (event) => {
+  const target = event.target as HTMLElement | null;
+  if (target?.closest('button') !== null && target !== null) audio.uiClick();
+});
 
 // ---------------------------------------------------------------------------
 // Máquina de estados da aplicação: 'menu' ⇄ 'match' (TECH, decidido 2026-11-17)
@@ -124,13 +189,36 @@ let appState: AppState = 'menu';
 let world: World | null = null;
 let selection: MatchSelection | null = null;
 let loop: GameLoopHandle | null = null;
+/** Desafio do dia em jogo, ou null em partida normal. */
+let activeDaily: DailyChallenge | null = null;
+
+/** O desafio de HOJE (fuso de Brasília), ou o da data forçada por URL. */
+function todaysChallenge(): DailyChallenge {
+  return dailyChallengeFor(dailyDateOverride ?? brasiliaDateKey(Date.now()), data);
+}
 
 const flow = createScreenFlow((picked) => {
   // O clique de JOGAR é o gesto que destrava o autoplay (TECH, "Autoplay"):
   // o caminho normal sempre passa por aqui antes da partida.
   audio.unlock();
   startMatch(picked);
-}, meta, settings);
+}, meta, settings, {
+  describe() {
+    const challenge = todaysChallenge();
+    const character = data.characters.find((def) => def.id === challenge.characterId)!;
+    const map = data.maps.find((def) => def.id === challenge.mapId)!;
+    const best = meta.dailyBest(challenge.dateKey);
+    return {
+      combo: `${character.name} · ${map.name} · sem talentos`,
+      best: best === null ? 'ainda sem tentativa hoje' : `melhor: ${dailyResultLine(best)}`,
+    };
+  },
+  start() {
+    audio.unlock();
+    const challenge = todaysChallenge();
+    startMatch({ characterId: challenge.characterId, mapId: challenge.mapId }, challenge);
+  },
+});
 
 const overlay = createDeathOverlay(
   () => {
@@ -142,8 +230,11 @@ const overlay = createDeathOverlay(
   () => {
     // "Menu": encerra a partida e volta à SELEÇÃO DE PERSONAGEM (DECISIONS
     // 2026-11-17: re-jogar trocando de personagem é o caso comum pós-morte).
-    returnToMenu();
+    // No desafio do dia não há personagem a trocar: volta ao início.
+    returnToMenu(activeDaily !== null ? 'start' : 'character');
   },
+  // Sons da cerimônia de fim de run: o overlay avisa, o áudio toca.
+  { onCardReveal: () => audio.uiClick(), onAchievementReveal: () => audio.uiClick() },
 );
 
 // "Panfleto na Esquina": os callbacks releem o world atual (o restart troca o
@@ -160,7 +251,7 @@ const upgradeOverlay = createUpgradeOverlay({
     // Escolha fechou de vez (fila vazia): re-trava o ponteiro NESTE clique —
     // sem isso o jogador tinha que clicar na tela para a câmera voltar
     // (correção de 2026-11-24). Fila reaberta: a pausa segue e o lock espera.
-    if (world.upgradeChoice === null) mouseLook.lock();
+    if (!isSimBlocked(world)) mouseLook.lock();
   },
   reroll() {
     if (world === null || world.upgradeChoice === null) return;
@@ -169,6 +260,40 @@ const upgradeOverlay = createUpgradeOverlay({
     upgradeOverlay.sync(world);
   },
 });
+
+// Proposta do orelhão: mesmo desenho do Panfleto (callbacks releem o world e
+// checam o estado; a sim lança em chamada inválida).
+const orelhaoOverlay = createOrelhaoOverlay({
+  accept() {
+    if (world === null || world.orelhaoOffer === null) return;
+    acceptOffer(world);
+    resyncDecisionOverlays(world);
+  },
+  decline() {
+    if (world === null || world.orelhaoOffer === null) return;
+    declineOffer(world);
+    resyncDecisionOverlays(world);
+  },
+});
+
+// Raspadinha: mesmo desenho — o resgate relê o world e checa o estado.
+const scratchOverlay = createScratchOverlay(() => {
+  if (world === null || world.scratchCard === null) return;
+  claimScratchCard(world);
+  resyncDecisionOverlays(world);
+});
+
+/**
+ * Depois de uma decisão: reconcilia os dois overlays já (a proposta resolvida
+ * pode abrir o Panfleto que esperava atrás dela) e re-trava o ponteiro se a
+ * sim voltou a andar.
+ */
+function resyncDecisionOverlays(current: World): void {
+  orelhaoOverlay.sync(current);
+  scratchOverlay.sync(current);
+  upgradeOverlay.sync(current);
+  if (!isSimBlocked(current)) mouseLook.lock();
+}
 
 // Menu de pausa (Esc/P na run): congela a sim via isPaused no gameLoop e
 // mostra o build. As ações releem o world atual, como os outros overlays.
@@ -205,7 +330,7 @@ const pauseOverlay = createPauseOverlay({
  */
 function togglePause(): boolean {
   if (appState !== 'match' || world === null) return false;
-  if (world.status !== 'running' || world.upgradeChoice !== null || overlay.visible) return false;
+  if (world.status !== 'running' || isSimBlocked(world) || overlay.visible) return false;
   if (pauseOverlay.visible) {
     // Esc/P dentro das CONFIGURAÇÕES da pausa volta ao menu de pausa; só o
     // próximo Esc/P (já no menu) retoma o jogo.
@@ -255,8 +380,9 @@ if (characterOverride !== null) {
   flow.show();
 }
 
-function startMatch(picked: MatchSelection): void {
+function startMatch(picked: MatchSelection, daily: DailyChallenge | null = null): void {
   if (appState !== 'menu') throw new Error(`startMatch em estado ${appState}`);
+  activeDaily = daily;
 
   flow.hide();
   // Cena antes do world: id inválido falha aqui ou no createWorld — nos dois
@@ -276,25 +402,77 @@ function startMatch(picked: MatchSelection): void {
     perf,
     // Menu de pausa aberto: a sim congela como na escolha de melhoria.
     isPaused: () => pauseOverlay.visible,
+    // Hit-stop/câmera lenta: só a escala do tempo que entra no acumulador.
+    getTimeScale: () => timeFx.scale(performance.now()),
     afterFrame: (currentWorld) => {
-      hud.update(currentWorld, perf);
-      // O áudio lê world.events como o render lê o estado (nunca consome
-      // destrutivamente); o dedup por tickCount vive dentro do módulo.
-      audio.update(currentWorld);
-      if (currentWorld.upgradeChoice !== null && !upgradeOverlay.visible) {
-        // Solta o ponteiro para o clique alcançar os panfletos; ao fechar, o
-        // clique no canvas re-trava, como o jogo já faz.
+      // Retrato de apresentação do frame, calculado UMA vez e repartido entre
+      // HUD, áudio, câmera e efeitos de tempo.
+      const signals = runSignals.collect(currentWorld);
+      if (signals.newWorld) {
+        comboTracker.reset();
+        timeFx.reset();
+      }
+      const combo = comboTracker.update(signals.kills, currentWorld.time);
+      const reduceEffects = settings.reduceEffects;
+      if (!reduceEffects) {
+        const now = performance.now();
+        if (signals.heavyKills > 0 && timeFx.freeze(HEAVY_KILL_FREEZE_MS, now)) {
+          renderer.addTrauma(TRAUMA_HEAVY_KILL);
+        }
+        // Elite/chefe no chão: parada mais longa e um respiro em câmera lenta.
+        if (signals.eliteKills > 0 || signals.bossDefeated) {
+          timeFx.freeze(BOSS_KILL_FREEZE_MS, now);
+          timeFx.slow(BOSS_KILL_SLOW_SCALE, BOSS_KILL_SLOW_MS, now);
+          renderer.addTrauma(TRAUMA_ELITE_KILL);
+        }
+        if (signals.levelUps > 0) renderer.addTrauma(TRAUMA_LEVEL_UP);
+        if (combo.milestone >= 0) renderer.addTrauma(TRAUMA_COMBO_MILESTONE);
+      }
+      if (signals.levelUps > 0) renderer.levelUpBurst(currentWorld);
+      // Marco de combo: confete no jogador (cresce com o marco; efeito leve,
+      // fica de fora só o tremor quando "reduzir efeitos" está ligado).
+      if (combo.milestone >= 0) renderer.comboBurst(currentWorld, (combo.milestone + 1) / 4);
+      if (signals.runEnded) timeFx.reset();
+
+      hud.update(currentWorld, perf, { signals, combo, reduceEffects });
+      // O áudio lê world.events (toc de hit, com dedup por tickCount) e os
+      // sinais do frame (demais sons e a batida) — nunca consome o world.
+      audio.update(currentWorld, {
+        signals,
+        combo: combo.count,
+        comboMilestone: combo.milestone,
+      });
+      if (
+        isSimBlocked(currentWorld) &&
+        !upgradeOverlay.visible &&
+        !orelhaoOverlay.visible &&
+        !scratchOverlay.visible
+      ) {
+        // Solta o ponteiro para o clique alcançar o overlay de decisão; ao
+        // fechar, o clique que decide re-trava (resyncDecisionOverlays).
         mouseLook.unlock();
       }
+      // A proposta vence o Panfleto (a sim só abre um por vez); sincronizar
+      // os dois é barato e cobre a troca de um pelo outro no mesmo frame.
+      orelhaoOverlay.sync(currentWorld);
+      scratchOverlay.sync(currentWorld);
       upgradeOverlay.sync(currentWorld);
-      if (currentWorld.status === 'gameOver' && !overlay.visible) {
+      // Morte, desistência OU vitória: o fechamento é o mesmo.
+      if (currentWorld.status !== 'running' && !overlay.visible) {
         // Solta o ponteiro para o clique alcançar os botões de fim de run.
         mouseLook.unlock();
         // Fechamento ÚNICO por run (bananas, figurinhas, estatísticas e
         // conquistas): este bloco só roda na transição para o overlay
         // (visible trava até o restart/menu trocarem o world).
+        // O cofre é fotografado ANTES: a cerimônia mostra o antes → depois.
+        const before = { bananas: meta.bananas, albumCopies: meta.albumCopiesArray() };
         const outcome = meta.recordRun(buildRunRecord(currentWorld));
-        overlay.show(currentWorld, { newAchievements: outcome.newAchievements });
+        overlay.show(currentWorld, {
+          daily: closeDaily(currentWorld),
+          newAchievements: outcome.newAchievements,
+          ceremony: buildRunCeremony(data, currentWorld, before, outcome.rewardBananas),
+          instant: reduceEffects,
+        });
       }
     },
   });
@@ -319,6 +497,7 @@ function returnToMenu(entry: ScreenFlowEntry = 'character'): void {
   // Pools da sim são arrays simples: soltar a referência basta.
   world = null;
   selection = null;
+  activeDaily = null;
   hudElement.hidden = true;
 
   appState = 'menu';
@@ -347,11 +526,38 @@ function buildRunRecord(currentWorld: World): RunRecord {
     bananasEarned: currentWorld.bananasEarned,
     killsByType: currentWorld.killsByType,
     cardsEarned: currentWorld.cardsEarned,
+    won: currentWorld.status === 'victory',
+    scratchCards: currentWorld.scratchCardsClaimed,
+  };
+}
+
+/**
+ * Desafio do dia: registra a tentativa no cofre (só o melhor fica) e monta a
+ * faixa da tela de fim. Fora do desafio, undefined.
+ */
+function closeDaily(currentWorld: World): DailyCloseout | undefined {
+  const challenge = activeDaily;
+  if (challenge === null) return undefined;
+  const result: DailyResult = {
+    timeSec: Math.floor(currentWorld.time),
+    kills: currentWorld.kills,
+    level: currentWorld.player.level,
+    won: currentWorld.status === 'victory',
+  };
+  const improved = meta.recordDaily(challenge.dateKey, result);
+  const best = meta.dailyBest(challenge.dateKey) ?? result;
+  return {
+    headline: `📅 Desafio do dia ${challenge.dateKey}${improved ? ' — novo recorde!' : ''}`,
+    bestLine: `melhor: ${dailyResultLine(best)}`,
+    shareText: dailyShareText(challenge, result, data),
   };
 }
 
 function createStartingWorld(matchSelection: MatchSelection): World {
-  const simSeed = Math.floor(seedOverride ?? newSeed());
+  // Desafio do dia: a semente é a do dia (igual para todos) e talentos/álbum
+  // entram ZERADOS — a run tem de ser a mesma em qualquer cofre.
+  const daily = activeDaily;
+  const simSeed = daily !== null ? daily.seed : Math.floor(seedOverride ?? newSeed());
   const freshWorld = createWorld(
     data,
     mulberry32(simSeed),
@@ -361,8 +567,8 @@ function createStartingWorld(matchSelection: MatchSelection): World {
     // incluídos) é reproduzível, sem compartilhar o MESMO stream do RNG.
     {
       ...matchSelection,
-      talentRanks: meta.talentRanksArray(),
-      albumCopies: meta.albumCopiesArray(),
+      talentRanks: daily !== null ? data.talents.map(() => 0) : meta.talentRanksArray(),
+      albumCopies: daily !== null ? data.enemyTypes.map(() => 0) : meta.albumCopiesArray(),
       dropSeed: (simSeed ^ 0x5eed) >>> 0,
     },
   );
@@ -371,6 +577,10 @@ function createStartingWorld(matchSelection: MatchSelection): World {
   // spawnAccumulator parte de 0 como num mundo novo. Setar o relógio basta.
   if (startTimeOverride !== undefined) freshWorld.time = startTimeOverride;
   applyUpgradesById(freshWorld, startingUpgrades);
+  // ?proposta=: abre como se o 1º orelhão tivesse sido atendido (recusa = 5).
+  if (offerOverride >= 0) openOffer(freshWorld, offerOverride, 0, 5);
+  // ?raspadinha=1: abre um cartão direto (como se um elite tivesse caído).
+  else if (scratchOverride) openScratchCard(freshWorld);
   return freshWorld;
 }
 

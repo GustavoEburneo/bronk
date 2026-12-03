@@ -16,6 +16,7 @@ import {
   createRubbleFurTexture,
 } from './jankTextures';
 import { applyVertexSnap } from './retro';
+import { EnemyRank } from '../sim/enemyRank';
 import type { GroundHeightFn } from './terrain';
 
 export interface EnemyInstances {
@@ -41,6 +42,11 @@ const HIT_FLASH_TICKS = 8;
  * 0.45 da tabela morre aqui: tudo deriva de `type.radius`).
  */
 const CONE_HEIGHT_PER_RADIUS = 2.2;
+
+/** Tinta de instância do elite (multiplica o material; > 1 clareia). */
+const ELITE_TINT_R = 1.7;
+const ELITE_TINT_G = 1.25;
+const ELITE_TINT_B = 0.55;
 
 /**
  * Modelo tosco de um tipo: geometria única (primitivas mescladas) + material
@@ -71,6 +77,7 @@ interface EnemyTypeModel {
  */
 export function createEnemyInstances(data: GameData, ground: GroundHeightFn): EnemyInstances {
   const capacity = data.enemies.maxAlive;
+  const eliteScale = data.elite.scale;
 
   // Materiais dos olhos compartilhados entre os tipos. O dispose da cena é
   // idempotente (ver disposeHierarchy no renderer): compartilhar é seguro.
@@ -150,6 +157,11 @@ export function createEnemyInstances(data: GameData, ground: GroundHeightFn): En
           colors[colorOffset] = crit ? 3.2 : 2.6;
           colors[colorOffset + 1] = crit ? 2.1 : 2.6;
           colors[colorOffset + 2] = crit ? 0.9 : 2.6;
+        } else if (enemies.rank[i] === EnemyRank.Elite) {
+          // Elite: tinta dourada fixa (lê-se de longe no meio da horda).
+          colors[colorOffset] = ELITE_TINT_R;
+          colors[colorOffset + 1] = ELITE_TINT_G;
+          colors[colorOffset + 2] = ELITE_TINT_B;
         } else {
           colors[colorOffset] = 1;
           colors[colorOffset + 1] = 1;
@@ -159,12 +171,31 @@ export function createEnemyInstances(data: GameData, ground: GroundHeightFn): En
         const state = enemies.state[i]!;
         const stateTime = enemies.stateTime[i]!;
 
+        // Animação de estado (repaginada em 2026-12-03 — só apresentação):
+        // - NASCE com estalo (passa do tamanho e volta, em vez de crescer liso);
+        // - APANHA inchando para os lados por alguns ticks (o "soco" no corpo);
+        // - MORRE achatado feito panqueca e só então some. Voador tem a altura
+        //   de voo na geometria: achatar o Y o derruba no chão — de graça.
         let scale = 1;
+        let squashY = 1;
+        let spreadXZ = 1;
         if (state === EnemyState.Spawning) {
-          scale = Math.max(MIN_SCALE, Math.min(1, stateTime / type.spawnStateDuration));
+          const t = Math.min(1, stateTime / type.spawnStateDuration);
+          const u = t - 1;
+          scale = Math.max(MIN_SCALE, 1 + 2.7 * u * u * u + 1.7 * u * u);
         } else if (state === EnemyState.Dying) {
-          scale = Math.max(MIN_SCALE, 1 - stateTime / type.dyingStateDuration);
+          const t = Math.min(1, stateTime / type.dyingStateDuration);
+          const flat = Math.min(1, t * 1.8);
+          squashY = Math.max(0.07, 1 - flat * 0.93);
+          spreadXZ = 1 + 0.55 * flat;
+          if (t > 0.6) scale = Math.max(MIN_SCALE, 1 - (t - 0.6) / 0.4);
+        } else if (enemies.hitTick[i]! >= 0 && sinceHit < HIT_FLASH_TICKS) {
+          const punch = 0.2 * (1 - sinceHit / HIT_FLASH_TICKS);
+          spreadXZ = 1 + punch;
+          squashY = 1 - punch;
         }
+        // Elite: o corpo acompanha o raio efetivo da sim (`data.elite.scale`).
+        if (enemies.rank[i] === EnemyRank.Elite) scale *= eliteScale;
 
         const x = enemies.prevX[i]! + (enemies.posX[i]! - enemies.prevX[i]!) * alpha;
         const z = enemies.prevZ[i]! + (enemies.posZ[i]! - enemies.prevZ[i]!) * alpha;
@@ -190,12 +221,12 @@ export function createEnemyInstances(data: GameData, ground: GroundHeightFn): En
         // Pulinho duro com squash/stretch, defasado pelo slot do POOL para a
         // horda não quicar em uníssono. Jank proposital: sem easing nenhum.
         const wobble = Math.sin(time * 9 + i * 1.7);
-        const sxz = scale * (1 - 0.08 * wobble);
+        const sxz = scale * spreadXZ * (1 - 0.08 * wobble);
 
         // M = T · Ry · S escrita direto no buffer (column-major do three).
         matrices[offset] = cos * sxz;
         matrices[offset + 2] = -sin * sxz;
-        matrices[offset + 5] = scale * (1 + 0.14 * wobble);
+        matrices[offset + 5] = scale * squashY * (1 + 0.14 * wobble);
         matrices[offset + 8] = sin * sxz;
         matrices[offset + 10] = cos * sxz;
         matrices[offset + 12] = x;
@@ -251,6 +282,12 @@ function createEnemyTypeModel(
       return createCocoModel(type.radius, eyeWhite, eyeBlack);
     case 'urubu':
       return createUrubuModel(type.radius, eyeBlack);
+    case 'betoneira':
+      return createBetoneiraModel(type.radius, eyeWhite, eyeBlack);
+    case 'carroovo':
+      return createCarroOvoModel(type.radius, eyeWhite, eyeBlack);
+    case 'trio':
+      return createTrioModel(type.radius, eyeWhite, eyeBlack);
     default:
       throw new Error(`tipo de inimigo sem modelo de render: ${type.id}`);
   }
@@ -889,5 +926,201 @@ function createUrubuModel(r: number, eyeBlack: THREE.Material): EnemyTypeModel {
       { material: eyeBlack, parts: [leftPupil, rightPupil] },
     ],
     1,
+  );
+}
+
+/** Material chapado dos chefes (cor sólida com o snap de vértice do estilo). */
+function flat(color: number): THREE.Material {
+  return applyVertexSnap(new THREE.MeshLambertMaterial({ color }));
+}
+
+/** Quatro rodas de um veículo de meia-largura `halfW`, eixos em ±`axleZ`. */
+function vehicleWheels(r: number, halfW: number, axleZ: number, wheelR: number): THREE.BufferGeometry[] {
+  const wheels: THREE.BufferGeometry[] = [];
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      const wheel = new THREE.CylinderGeometry(wheelR, wheelR, r * 0.16, 8);
+      wheel.rotateZ(Math.PI / 2);
+      wheel.translate(sx * halfW, wheelR, sz * axleZ);
+      wheels.push(wheel);
+    }
+  }
+  return wheels;
+}
+
+/** Par de olhos esbugalhados (desiguais, como manda a casa) na frente +Z. */
+function vehicleEyes(
+  r: number,
+  y: number,
+  z: number,
+): { whites: THREE.BufferGeometry[]; pupils: THREE.BufferGeometry[] } {
+  const leftEye = new THREE.SphereGeometry(r * 0.2, 8, 6);
+  leftEye.translate(-r * 0.3, y, z);
+  const rightEye = new THREE.SphereGeometry(r * 0.15, 8, 6);
+  rightEye.translate(r * 0.32, y + r * 0.04, z);
+  const leftPupil = new THREE.SphereGeometry(r * 0.08, 5, 4);
+  leftPupil.translate(-r * 0.31, y, z + r * 0.17);
+  const rightPupil = new THREE.SphereGeometry(r * 0.06, 5, 4);
+  rightPupil.translate(r * 0.33, y + r * 0.04, z + r * 0.13);
+  return { whites: [leftEye, rightEye], pupils: [leftPupil, rightPupil] };
+}
+
+/**
+ * CHEFE da Avenida — Betoneira Desgovernada: cabine amarela, chassi e o
+ * tambor listrado inclinado para trás. Dimensões derivadas do raio.
+ */
+function createBetoneiraModel(
+  r: number,
+  eyeWhite: THREE.Material,
+  eyeBlack: THREE.Material,
+): EnemyTypeModel {
+  const chassis = new THREE.BoxGeometry(r * 1.2, r * 0.22, r * 1.9);
+  chassis.translate(0, r * 0.42, 0);
+  const cab = new THREE.BoxGeometry(r * 1.15, r * 0.75, r * 0.6);
+  cab.translate(0, r * 0.9, r * 0.62);
+  const windshield = new THREE.BoxGeometry(r * 0.95, r * 0.3, r * 0.05);
+  windshield.translate(0, r * 1.02, r * 0.93);
+
+  // Tambor: tronco de cone deitado, boca para trás e para cima.
+  const drum = new THREE.CylinderGeometry(r * 0.38, r * 0.62, r * 1.25, 10);
+  drum.rotateX(-Math.PI / 2 + 0.28);
+  drum.translate(0, r * 1.08, -r * 0.3);
+  const stripeA = new THREE.CylinderGeometry(r * 0.6, r * 0.64, r * 0.12, 10);
+  stripeA.rotateX(-Math.PI / 2 + 0.28);
+  stripeA.translate(0, r * 0.98, r * 0.08);
+  const stripeB = new THREE.CylinderGeometry(r * 0.47, r * 0.51, r * 0.12, 10);
+  stripeB.rotateX(-Math.PI / 2 + 0.28);
+  stripeB.translate(0, r * 1.14, -r * 0.48);
+  const chute = new THREE.BoxGeometry(r * 0.3, r * 0.08, r * 0.5);
+  chute.rotateX(0.5);
+  chute.translate(0, r * 1.05, -r * 1.05);
+
+  const eyes = vehicleEyes(r, r * 1.05, r * 0.95);
+  return buildGroupedModel(
+    [
+      { material: flat(0xe2b21c), parts: [cab] },
+      { material: flat(0x3a3d44), parts: [chassis, chute, ...vehicleWheels(r, r * 0.62, r * 0.62, r * 0.3)] },
+      { material: flat(0xc9c5bb), parts: [drum] },
+      { material: flat(0xd8552c), parts: [stripeA, stripeB] },
+      { material: flat(0x8fc6d8), parts: [windshield] },
+      { material: eyeWhite, parts: eyes.whites },
+      { material: eyeBlack, parts: eyes.pupils },
+    ],
+    0.25,
+  );
+}
+
+/**
+ * CHEFE da Feira — Carro do Ovo: carrinho branco surrado com megafone no
+ * teto e a carga de ovos empilhada atrás.
+ */
+function createCarroOvoModel(
+  r: number,
+  eyeWhite: THREE.Material,
+  eyeBlack: THREE.Material,
+): EnemyTypeModel {
+  const body = new THREE.BoxGeometry(r * 1.15, r * 0.45, r * 1.9);
+  body.translate(0, r * 0.55, 0);
+  const cabin = new THREE.BoxGeometry(r * 1.0, r * 0.42, r * 0.8);
+  cabin.translate(0, r * 0.98, r * 0.2);
+  const glass = new THREE.BoxGeometry(r * 0.86, r * 0.28, r * 0.05);
+  glass.translate(0, r * 0.99, r * 0.62);
+  const band = new THREE.BoxGeometry(r * 1.17, r * 0.1, r * 1.92);
+  band.translate(0, r * 0.52, 0);
+
+  // Megafone torto no teto (a voz que acorda o bairro).
+  const horn = new THREE.CylinderGeometry(r * 0.32, r * 0.08, r * 0.55, 8);
+  horn.rotateX(Math.PI / 2 - 0.2);
+  horn.translate(r * 0.08, r * 1.42, r * 0.3);
+
+  // Bandejas de ovos na traseira: caixa + fileira de ovos por cima.
+  const crate = new THREE.BoxGeometry(r * 0.95, r * 0.3, r * 0.6);
+  crate.translate(0, r * 0.93, -r * 0.6);
+  const eggs: THREE.BufferGeometry[] = [];
+  for (let ix = -1; ix <= 1; ix++) {
+    for (let iz = 0; iz < 2; iz++) {
+      const egg = new THREE.SphereGeometry(r * 0.13, 6, 5);
+      egg.scale(1, 1.3, 1);
+      egg.translate(ix * r * 0.3, r * 1.16, -r * 0.45 - iz * r * 0.3);
+      eggs.push(egg);
+    }
+  }
+
+  const eyes = vehicleEyes(r, r * 0.62, r * 0.96);
+  return buildGroupedModel(
+    [
+      { material: flat(0xece6d6), parts: [body, cabin] },
+      { material: flat(0xd03c2c), parts: [band, horn] },
+      { material: flat(0x9a6a3c), parts: [crate] },
+      { material: flat(0xfff6dc), parts: eggs },
+      { material: flat(0x8fc6d8), parts: [glass] },
+      { material: flat(0x24262b), parts: vehicleWheels(r, r * 0.6, r * 0.6, r * 0.26) },
+      { material: eyeWhite, parts: eyes.whites },
+      { material: eyeBlack, parts: eyes.pupils },
+    ],
+    0.35,
+  );
+}
+
+/**
+ * CHEFE do Rio — Trio Elétrico Sem Freio: caminhão comprido com paredões de
+ * som nas laterais, faixas coloridas e o palco com grade em cima.
+ */
+function createTrioModel(
+  r: number,
+  eyeWhite: THREE.Material,
+  eyeBlack: THREE.Material,
+): EnemyTypeModel {
+  const body = new THREE.BoxGeometry(r * 1.1, r * 0.95, r * 1.9);
+  body.translate(0, r * 0.8, 0);
+  const cab = new THREE.BoxGeometry(r * 1.0, r * 0.55, r * 0.3);
+  cab.translate(0, r * 0.62, r * 1.0);
+
+  // Paredões: caixas pretas saltadas nas laterais, com os cones dos falantes.
+  const speakers: THREE.BufferGeometry[] = [];
+  const cones: THREE.BufferGeometry[] = [];
+  for (const side of [-1, 1]) {
+    const wall = new THREE.BoxGeometry(r * 0.1, r * 0.7, r * 1.5);
+    wall.translate(side * r * 0.6, r * 0.82, -r * 0.1);
+    speakers.push(wall);
+    for (let n = 0; n < 3; n++) {
+      const cone = new THREE.CylinderGeometry(r * 0.2, r * 0.2, r * 0.04, 8);
+      cone.rotateZ(Math.PI / 2);
+      cone.translate(side * r * 0.66, r * 0.84, -r * 0.6 + n * r * 0.5);
+      cones.push(cone);
+    }
+  }
+
+  // Faixas de carnaval ao longo da saia.
+  const stripeYellow = new THREE.BoxGeometry(r * 1.12, r * 0.1, r * 1.92);
+  stripeYellow.translate(0, r * 0.4, 0);
+  const stripePink = new THREE.BoxGeometry(r * 1.12, r * 0.1, r * 1.92);
+  stripePink.translate(0, r * 1.24, 0);
+
+  // Palco: grade no topo e o mastro com a corneta.
+  const rails: THREE.BufferGeometry[] = [];
+  for (const side of [-1, 1]) {
+    const rail = new THREE.BoxGeometry(r * 0.05, r * 0.22, r * 1.8);
+    rail.translate(side * r * 0.52, r * 1.4, 0);
+    rails.push(rail);
+  }
+  const mast = new THREE.CylinderGeometry(r * 0.04, r * 0.04, r * 0.6, 5);
+  mast.translate(0, r * 1.58, -r * 0.5);
+  const horn = new THREE.CylinderGeometry(r * 0.24, r * 0.06, r * 0.4, 8);
+  horn.rotateX(Math.PI / 2);
+  horn.translate(0, r * 1.85, -r * 0.35);
+
+  const eyes = vehicleEyes(r, r * 0.72, r * 1.16);
+  return buildGroupedModel(
+    [
+      { material: flat(0x2c8fcf), parts: [body, cab] },
+      { material: flat(0x17181c), parts: [...speakers, ...vehicleWheels(r, r * 0.56, r * 0.62, r * 0.26)] },
+      { material: flat(0x6b6f78), parts: [...cones, ...rails, mast] },
+      { material: flat(0xf2c81e), parts: [stripeYellow, horn] },
+      { material: flat(0xe0428c), parts: [stripePink] },
+      { material: eyeWhite, parts: eyes.whites },
+      { material: eyeBlack, parts: eyes.pupils },
+    ],
+    0.2,
   );
 }

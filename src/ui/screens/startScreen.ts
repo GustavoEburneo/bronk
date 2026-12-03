@@ -9,6 +9,7 @@ import {
   MEDIA_COMPACT,
   type Screen,
 } from './screenTheme';
+import { copyText, showManualCopyField } from '../copyText';
 
 /**
  * Contatos do canto inferior esquerdo (pedido do autor, 2026-11-24). Pontos
@@ -72,25 +73,13 @@ async function copyPixPayload(
   feedback: HTMLElement,
   devBox: HTMLElement,
 ): Promise<void> {
-  try {
-    await navigator.clipboard.writeText(payload);
+  if (await copyText(payload)) {
     feedback.textContent = DEV_COPIED;
     return;
-  } catch {
-    // Sem clipboard: cai para o campo manual abaixo.
   }
+  // Sem clipboard: cai para o campo manual.
   feedback.textContent = DEV_COPY_MANUAL;
-  let field = devBox.querySelector<HTMLInputElement>('.dev-payload');
-  if (field === null) {
-    field = document.createElement('input');
-    field.className = 'dev-payload';
-    field.readOnly = true;
-    field.value = payload;
-    field.setAttribute('aria-label', 'Código Pix copia e cola');
-    devBox.append(field);
-  }
-  field.focus({ preventScroll: true });
-  field.select();
+  showManualCopyField(devBox, 'dev-payload', payload, 'Código Pix copia e cola');
 }
 
 export interface StartScreenCallbacks {
@@ -104,6 +93,21 @@ export interface StartScreenCallbacks {
   onAchievements(): void;
   /** ÁLBUM confirmado (abre o álbum de figurinhas). */
   onAlbum(): void;
+  /**
+   * Desafio do dia (2026-12-03): `describeDaily` é relido a cada `show()`
+   * (o dia vira e o melhor resultado muda); `onDaily` inicia a partida.
+   * Ausentes = menu sem o botão.
+   */
+  describeDaily?(): DailyCard;
+  onDaily?(): void;
+}
+
+/** Textos do botão do desafio do dia (quem monta é o integrador). */
+export interface DailyCard {
+  /** Ex.: "Capivara · Avenida em Obras". */
+  combo: string;
+  /** Ex.: "melhor: 🏆 venceu em 9:41 · …" ou "ainda sem tentativa hoje". */
+  best: string;
 }
 
 /**
@@ -161,19 +165,42 @@ export function createStartScreen(parent: HTMLElement, callbacks: StartScreenCal
       // JOGAR: a ação principal — maior e primeira no caminho visual.
       button.id = 'start-btn';
       button.className = 'screen-card menu-btn menu-play';
-      button.append(el('span', 'card-name', label), el('span', 'card-key', 'clique para jogar'));
+      // Só o rótulo: o botão já diz o que faz ("clique para jogar" era ruído).
+      button.append(el('span', 'card-name', label));
       button.addEventListener('click', guardedStart);
     } else {
       // Botões funcionais secundários (loja, configurações, conquistas, álbum).
       const { id, open } = SECONDARY[action];
       button.id = id;
       button.className = 'screen-card menu-btn';
-      button.append(el('span', 'card-name', label), el('span', 'card-key', 'clique para abrir'));
+      button.append(el('span', 'card-name', label));
       button.addEventListener('click', guarded(open));
     }
 
     buttons.push(button);
     column.append(button);
+  }
+
+  // Desafio do dia: logo abaixo do JOGAR — mesma run para todo mundo hoje,
+  // sem talentos nem álbum. O botão já diz o combo e o melhor resultado.
+  let refreshDaily: (() => void) | null = null;
+  if (callbacks.describeDaily !== undefined && callbacks.onDaily !== undefined) {
+    const describeDaily = callbacks.describeDaily;
+    const dailyButton = document.createElement('button');
+    dailyButton.type = 'button';
+    dailyButton.id = 'daily-btn';
+    dailyButton.className = 'screen-card menu-btn menu-daily';
+    const dailyCombo = el('span', 'card-key', '');
+    const dailyBest = el('span', 'card-key daily-best', '');
+    dailyButton.append(el('span', 'card-name', '📅 DESAFIO DO DIA'), dailyCombo, dailyBest);
+    dailyButton.addEventListener('click', guarded(callbacks.onDaily));
+    buttons[0]!.after(dailyButton);
+    buttons.splice(1, 0, dailyButton);
+    refreshDaily = () => {
+      const card = describeDaily();
+      dailyCombo.textContent = card.combo;
+      dailyBest.textContent = card.best;
+    };
   }
 
   // Caixinha do dev (desde 2026-11-23, com o payload real): interativa — o
@@ -241,6 +268,7 @@ export function createStartScreen(parent: HTMLElement, callbacks: StartScreenCal
     show(): void {
       visible = true;
       acceptInputAt = performance.now() + INPUT_GUARD_MS;
+      refreshDaily?.();
       root.hidden = false;
       buttons[0]!.focus({ preventScroll: true });
     },

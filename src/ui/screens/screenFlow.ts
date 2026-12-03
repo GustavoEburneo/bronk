@@ -1,4 +1,4 @@
-import { createStartScreen } from './startScreen';
+import { createStartScreen, type DailyCard } from './startScreen';
 import { createCharacterScreen } from './characterScreen';
 import { createMapScreen } from './mapScreen';
 import { createShopScreen } from './shopScreen';
@@ -58,6 +58,7 @@ export function createScreenFlow(
   onPlay: (selection: PlaySelection) => void,
   meta: MetaStore,
   settings: GameSettings,
+  daily?: { describe(): DailyCard; start(): void },
 ): ScreenFlow {
   injectScreenThemeOnce();
 
@@ -76,6 +77,7 @@ export function createScreenFlow(
     onSettings: () => goTo('settings'),
     onAchievements: () => goTo('achievements'),
     onAlbum: () => goTo('album'),
+    ...(daily === undefined ? {} : { describeDaily: daily.describe, onDaily: daily.start }),
   });
 
   const shopScreen = createShopScreen(container, meta, () => goTo('start'));

@@ -7,6 +7,7 @@
 import { describe, expect, it } from 'vitest';
 import { cloneGameData, makeTestWorld, runTicks } from './helpers';
 import { SIM_DT } from '../tick';
+import { declineOffer } from '../orelhaoOffer';
 
 describe('orelhões', () => {
   it('aparecem pelo relógio, um por entrada da rampa, dentro da arena', () => {
@@ -58,11 +59,16 @@ describe('orelhões', () => {
     runTicks(world, 1);
     expect(orelhao.answered).toBe(false);
 
-    // Perto E com os abates: atende, credita bananas e emite o evento.
+    // Perto E com os abates: atende e abre a PROPOSTA (2026-12-03); as
+    // bananas do requisito saem na recusa.
     world.player.x = orelhao.x;
     const bananasBefore = world.bananasEarned;
     runTicks(world, 1);
     expect(orelhao.answered).toBe(true);
+    expect(world.orelhaoOffer).not.toBeNull();
+    expect(world.bananasEarned).toBe(bananasBefore);
+    declineOffer(world);
+    expect(world.orelhaoOffer).toBeNull();
     expect(world.bananasEarned).toBe(bananasBefore + 5);
     expect(world.events.some((e) => e.type === 'orelhaoAnswered' && e.reward === 5)).toBe(true);
 

@@ -16,18 +16,18 @@ Megabonk e PokéBonk, como referência de gênero e de ritmo. Elenco, nomes e ar
 
 1. Entende-se em três segundos: tema e objetivo claros só de olhar. *(decidido)*
 2. Cada personagem muda o jeito de jogar, não só os números. *(decidido)*
-3. A cidade participa: o cenário é perigo e ferramenta. *(hipótese)*
+3. A cidade participa: o cenário é perigo e ferramenta. *(decidido em 2026-12-03: veículos que cruzam a arena e orelhão com propostas — seção "Leva Dopamina e Identidade")*
 
 ## Plataforma e público
 
-- Navegador, desktop primeiro. Celular: *em aberto*.
+- Navegador, desktop primeiro. Celular: **jogável por toque** desde 2026-11-26 (joystick virtual, arrasto de câmera, botões de pulo e pausa — DECISIONS 2026-11-26).
 - 3D, tosco de propósito (referência: Megabonk): primitivas low-poly com proporções exageradas, texturas de canvas desenhadas "mal", render interno em baixa resolução com upscale pixelado, vertex snapping estilo PS1 e animação dura sem easing. O humor vem do tema brasileiro, não de memes de terceiros. *(decidido)*
 - Público inicial (Brasil ou global) e idioma: *em aberto*.
 
 ## Loop principal
 
 Mover, atacar automaticamente com a habilidade base, coletar experiência, subir de nível e escolher
-melhorias, enfrentar chefe ao fim da run. *(decidido em linhas gerais; números em aberto)*
+melhorias, enfrentar o chefe do mapa aos 10 min e **vencer a run** ao derrotá-lo. *(decidido em 2026-12-03; números: hipótese — seção "Leva Dopamina e Identidade")*
 
 Formato da escolha de melhorias ao subir de nível: **"Panfleto na Esquina"**, detalhado na seção
 abaixo. *(decidido em 2026-11-16; substitui o level-up provisório da POC, que dava +dano fixo — o
@@ -39,7 +39,7 @@ abaixo. *(decidido em 2026-11-16; substitui o level-up provisório da POC, que d
 Sobem **3 cartas de contratação** estilo figurinha de Copa — tarjas "CONTRATAÇÃO!/REFORÇO!/GOLAÇO!",
 moldura clara, painel de placar (visual da repaginação 2026-11-26; o nome da mecânica segue
 "Panfleto na Esquina") — cada uma com o nome da melhoria e o efeito em uma linha. Clique ou
-teclas 1/2/3 escolhem; o jogo retoma. **O que ganha:** a melhoria escolhida, empilhável até um teto.
+toque escolhe (os atalhos 1/2/3 saíram em 2026-11-23: interação só por clique); o jogo retoma. **O que ganha:** a melhoria escolhida, empilhável até um teto.
 **Por que repete:** cada tela é uma decisão de build sob as opções sorteadas, com um reroll
 ("pedir substituição") para apostar. O humor está no jargão de mercado da bola, conforme o tema.
 
@@ -78,11 +78,11 @@ partida**: o `systems-engineer` simula e devolve os números, e o GDD é ajustad
 
 | Melhoria | Efeito por nível | Teto | Stat-alvo |
 |---|---|---|---|
-| Pimenta no Dente | +25% dano da habilidade base | 5 | `ability.damage` |
+| Creatina | +25% dano da habilidade base | 5 | `ability.damage` |
 | Abriu o Bocão | +20% alcance da habilidade base | 4 | `ability.range` |
 | Café Passado na Hora | −12% cooldown da habilidade base (piso 0,35 s) | 4 | `ability.cooldown` |
 | Chinelo Ligeiro | +10% velocidade de movimento | 4 | `player.moveSpeed` |
-| Marmita Reforçada | +20 HP máx e cura 20 na hora | 5 | `player.maxHp` |
+| Marmita de Frango com Batata-Doce | +20 HP máx e cura 20 na hora | 5 | `player.maxHp` |
 | Ímã de Geladeira Gigante | +50% raio do ímã de XP | 3 | `xp.magnetRadius` |
 | Capa de Chuva de Saco de Lixo | +0,25 s de i-frames (teto 1,1 s) | 2 | `player.contactIFrames` |
 | Figurinha Premiada | +25% XP por orbe | 3 | multiplicador novo sobre `xpValue` |
@@ -105,7 +105,7 @@ por run.
 | Melhoria | id | Efeito por nível (texto do panfleto) | Teto | Stat-alvo (novo) |
 |---|---|---|---|---|
 | Capacete de Obra Emprestado | `capacete` | "−2 de dano por pancada (dói no mínimo 1)" | 2 | `player.contactArmor` |
-| Soro Caseiro | `soro` | "+0,5 de HP por segundo" | 3 | `player.hpRegen` |
+| Whey de Procedência Duvidosa | `soro` | "+0,5 de HP por segundo" | 3 | `player.hpRegen` |
 | Dado Viciado | `dado` | "15% de chance de dano em dobro" | 3 | `ability.critChance` |
 | Rodo de Enchente | `rodo` | "empurra 0,5 u quem você acerta" | 3 | `ability.knockback` |
 
@@ -653,7 +653,7 @@ principal de balanceamento fino.
 |---|---|---|
 | **Avenida em Obras** | Pista urbana, cones de trânsito por todo lado, prédios ao fundo — a obra nunca termina | **decidido** (nome do mapa atual; cenário já existe) |
 | **Feira de Domingo** | Barracas de lona, chão de terra batida e carrinho desgovernado — leve o troco e corra | **decidido em 2026-11-19** (jogável; bestiário próprio na seção "Inimigos — Feira de Domingo") |
-| Orla no Feriadão | Praia lotada: areia que atrasa, guarda-sóis como obstáculo | hipótese (slot "em breve") |
+| **Rio de Janeiro** | O maior mapa (arena 220×220): orla, mata e Corcovado escalável; fauna própria (Sagui, Bola, Coco, Urubu) | **decidido em 2026-11-23** (jogável; substituiu a hipótese "Orla no Feriadão"; relevo é só apresentação — DECISIONS 2026-11-23) |
 | Festa na Laje | Lajes vizinhas ligadas por tábuas, pouco espaço para errar | hipótese (slot "em breve") |
 
 **Cada mapa tem a própria fauna** *(decidido em 2026-11-19)*: o cronograma de spawn (quais
@@ -934,8 +934,8 @@ Referência direta: PowerUps do Vampire Survivors. Primeira progressão ENTRE ru
   base do stat, antes do clamp (o piso/teto mais apertado entre melhorias e talentos vence).
   Comprar não tem volta na v1 (sem reembolso).
 - **Tabela v1 (8 talentos; custos crescentes por nível — valores: hipótese):** Feijoada
-  Completa (+5% dano ×5), Casca Grossa (+10 HP ×3), Tênis de Camelô (+4% velocidade ×3),
-  Despertador Velho (−5% recarga ×3, piso 0,35 s compartilhado com o Café), Chá da Vizinha
+  Completa (+5% dano ×5), Bulking de Coxinha (+10 HP ×3), Tênis de Camelô (+4% velocidade ×3),
+  Pré-Treino (−5% recarga ×3, piso 0,35 s compartilhado com o Café), Chá da Vizinha
   (+0,2 HP/s ×2), Bolso Fundo (+20% ímã ×2), Crachá de Esforçado (+10% XP ×3), Pé de Coelho
   Falsificado (+2% crítico ×3).
 
@@ -996,6 +996,114 @@ morrendo mais rápido; jogadores escolhem mapa também pela figurinha que falta;
 não vira ruído (se ninguém perceber drops, subir a chance ou dar feedback mais forte — medir
 antes de mexer).
 
+## Leva "Dopamina e Identidade" *(novo em 2026-12-03; comportamento: decidido; números: hipótese)*
+
+Diagnóstico que motivou a leva: o jogo entregava pouca recompensa por minuto (um único som, sem
+feedback de level-up/coleta/morte), a run não tinha clímax (sem chefe nem vitória), o cenário era
+só decoração e o orelhão — objeto mais original do jogo — só pagava bananas. Cinco entregas, cada
+uma jogável sozinha.
+
+### 1. Juice, áudio v2 e cerimônia de fim de run
+
+**O que o jogador sente:** cada ação responde. **Por que repete:** a run fica gostosa de tocar e
+a morte vira entrega de prêmio, não só tela de derrota.
+
+- **Sons novos** (sintetizados, sem assets): level-up (arpejo ascendente), coleta de orbe (blip
+  cujo tom sobe a cada coleta em sequência e zera após 0,6 s sem coleta), morte de inimigo
+  (estouro de ruído), dano no jogador (batida grave), clique de UI, orelhão tocando/atendido,
+  vinheta de vitória.
+- **Batida**: sequenciador por código (bumbo, ganzá, baixo, tamborim). As camadas entram conforme
+  a intensidade (inimigos vivos + combo). Volume próprio nas Configurações.
+- **Hit-stop**: ~50 ms ao matar tanque (`xpValue ≥ 6`); ~120 ms + câmera lenta curta ao matar
+  elite/chefe. É escala de tempo do loop: a sim segue recebendo `SIM_DT` fixo (determinismo
+  intacto).
+- **Combo** (só apresentação, não afeta o jogo): abates em sequência com janela de 3 s. Bordões
+  nos marcos — 10 "EITA!", 25 "SEGURA!", 50 "É TETRA!", 100 "OLHA O GOL!", 200 "BRABO DEMAIS!".
+- **Level-up**: anel + flash no personagem e som, antes do Panfleto abrir.
+- **Toast de figurinha** na HUD quando uma cai (ícone + nome do bicho).
+- **Configurações**: "volume da música" e "reduzir efeitos" (desliga shake, flash e hit-stop).
+- **Cerimônia de fim de run**: os números contam (tempo, nível, abates, bananas), o **pacotinho**
+  abre e revela as figurinhas da run uma a uma (selo "NOVA!" na primeira cópia; aviso quando um
+  degrau de bônus do álbum é alcançado) e as conquistas pipocam. Um clique pula tudo; "Jogar de
+  novo" fica disponível desde o primeiro instante (a meta de < 6 s até a próxima partida segue).
+
+Como saber se funcionou: jogadores comentam o som/impacto sem serem perguntados; a taxa de
+"Jogar de novo" depois da morte não cai com a cerimônia.
+
+### 2. Orelhões: regra atual + propostas
+
+**Regra de 2026-11-24 (já no jogo):** orelhões tocam pelo relógio (1º aos 25 s, +1 a cada 45 s,
+6 no total), em posição sorteada num RNG próprio; atender = chegar a 1,8 u com os abates mínimos
+da rampa 5/15/30/60/100/150.
+
+**Novo em 2026-12-03 — a ligação faz uma proposta.** Ao atender, a sim pausa (como no Panfleto) e
+o orelhão oferece um contrato. **Recusar** paga o prêmio antigo (bananas = requisito): é a opção
+segura. **Aceitar** troca as bananas por risco e recompensa:
+
+| Proposta | Ao aceitar | Recompensa |
+|---|---|---|
+| **Bico** | mate N inimigos em 20 s (N pela rampa 8/12/18/25/35/45, na ordem dos orelhões) | cumpriu: +1 escolha de panfleto na hora; falhou: nada |
+| **Hora do Rush** | taxa de spawn ×2 por 30 s | XP ×2 durante o período |
+| **Cobrança** | inimigos +50% de velocidade por 20 s | bananas ×3 por abate durante o período |
+
+- Uma proposta por orelhão, sorteada no RNG do orelhão. Um contrato ativo por vez: orelhão
+  atendido com contrato em andamento só paga as bananas (sem proposta).
+- A HUD mostra o contrato ativo (tempo restante e, no Bico, o progresso) e uma **seta** apontando
+  o orelhão que está tocando fora da tela.
+- Casos de borda: proposta e level-up no mesmo tick → a proposta abre primeiro, o Panfleto depois;
+  morte no mesmo tick vence (nada abre); "horda dobrada" respeita o teto de 600 vivos.
+
+Como saber se funcionou: mais da metade das propostas é aceita, e o jogador desvia a rota para
+atender (hoje o orelhão é ignorado sem custo).
+
+### 3. Elites, raspadinha, chefe e vitória
+
+- **Elite**: o tanque do mapa em versão maior e tingida (HP ×6, dano ×1,5, XP ×10, escala ×1,6),
+  agendado pelo relógio aos 2:00, 4:00, 6:00 e 8:00. Não entra no sorteio de spawn.
+- **Raspadinha**: o elite morto solta uma raspadinha no chão. Coletar pausa a sim e abre o cartão:
+  o jogador **raspa** (dedo ou mouse; botão "revelar tudo") e leva **1, 3 ou 5 melhorias**
+  (chances 60/30/10%) aplicadas na hora. Pool no teto → cada prêmio vira "Trocado" (cura 20).
+- **Chefe** (um por mapa, objeto, nunca gente): **Betoneira Desgovernada** (Avenida), **Carro do
+  Ovo** (Feira, investida), **Trio Elétrico** (Rio). Surge aos **10:00**, HP 2200–2800 e contato 28–32 (por chefe, em `data/enemies.ts`),
+  imune a empurrão, e a cada 10 s convoca 8 corredores do mapa ao seu redor. Enquanto vive, a
+  taxa de spawn normal cai pela metade (a horda "abre alas"). Barra de vida no topo da HUD.
+- **Vitória — "BATEU O PONTO!"**: derrotar o chefe encerra a run com vitória, +150 bananas e a
+  figurinha do chefe garantida. Não há modo infinito depois (v1).
+- Conquistas novas: vitória em cada mapa, primeira raspadinha, e as que faltavam para o Rio.
+
+Risco declarado: hoje a morte é quase certa até 8 min. Raspadinhas e contratos devem tornar os
+10 min alcançáveis; se o playtest mostrar que não, o horário do chefe (dado de tabela) desce.
+
+### 4. A cidade participa: veículos
+
+Promove a hipótese "Perigos da cidade". **Sem colisão de cenário** (a sim segue 2D): um veículo
+cruza a arena em linha reta — **ônibus** (Avenida), **caminhão de frutas** (Feira), **caminhão
+de mudança** (Rio).
+
+- Primeiro aos 2:00; depois a cada 40–60 s. **2 s de aviso** (faixa pintada no chão + buzina).
+- Faixa de 3 u de largura, veículo a 30 u/s. Passa mirando perto do jogador.
+- **80 de dano nos inimigos** — abates contam, dão XP e bananas: atrair a horda para a faixa é
+  jogada. **25 de dano no jogador**, respeitando i-frames; **o pulo não desvia** (é um ônibus).
+
+Como saber se funcionou: jogadores passam a posicionar a horda na faixa de propósito.
+
+### 5. Desafio do dia
+
+A simulação é determinística: a mesma seed dá a mesma run. **Uma seed por dia** (fuso de
+Brasília), com personagem e mapa do dia sorteados pela data, igual para todo mundo.
+
+- Talentos e álbum entram **zerados** (run igual para todos); bananas e figurinhas ganhas contam
+  normalmente no cofre.
+- Tentativas ilimitadas; vale o melhor resultado do dia (vitória > tempo > abates), guardado por
+  30 dias.
+- O fim de run ganha **"copiar resultado"**: um texto curto (data, mapa, personagem, tempo,
+  abates, nível, vitória ou não) para colar onde quiser. Sem backend, sem ranking.
+- **No menu**: botão "📅 DESAFIO DO DIA" logo abaixo do JOGAR, já mostrando o combo do dia e o
+  melhor resultado; um clique começa a partida (sem tela intermediária). Melhor resultado:
+  vitória ganha de derrota; entre vitórias, a mais rápida; entre derrotas, a que durou mais.
+
+Como saber se funcionou: resultados colados aparecem em conversas; retorno no dia seguinte.
+
 ## Mecânicas candidatas
 
 | Mecânica | Resumo | Estado |
@@ -1003,7 +1111,6 @@ antes de mexer).
 | Gambiarra | Fundir dois itens quaisquer numa arma improvisada, no lugar de evoluções fixas | hipótese |
 | Dívida | Inimigos-boleto não dão dano: cobram juros sobre a renda até você pagar num ponto do mapa; empréstimo dá poder imediato e atrai um cobrador de elite | hipótese |
 | A run é um dia | Manhã de trânsito, chuva de verão que alaga as partes baixas, noite de festa; o chefe final é a Segunda-feira | hipótese |
-| Perigos da cidade | Ônibus que cruza a avenida e atropela tudo, buracos, ladeiras que dão embalo | hipótese |
 | Companheiro | Vira-lata resgatado que sobe de nível e busca itens distantes | hipótese |
 | Objetivo por personagem | Cada personagem tem uma tarefa própria na run, para forçar o deslocamento pelo mapa | hipótese |
 
@@ -1012,6 +1119,9 @@ figurinhas** (virou "Meta-progressão: Álbum de Figurinhas" — drop por abate 
 em vez dos pacotinhos/páginas da hipótese) e **Conquistas** (virou a seção "Conquistas" — a
 hipótese era sem bônus; a versão promovida premia em bananas). Os botões CONQUISTAS e ÁLBUM da
 tela de início saíram do "EM BREVE" junto.
+
+**Promovida em 2026-12-03**: **Perigos da cidade** (virou "A cidade participa: veículos" na
+leva Dopamina e Identidade — só o veículo que cruza; buracos e ladeiras seguem fora).
 
 Descartado: escolha de melhorias em formato de buffet por quilo.
 
@@ -1023,21 +1133,29 @@ Descartado: escolha de melhorias em formato de buffet por quilo.
 ## Em aberto
 
 - **Nome final do jogo** (a tela de início usa o título de trabalho "BRonk"). *(novo em 2026-11-17)*
-- **Escopo das Configurações** (volume? remapear teclas? resolução?): o botão existe desabilitado
-  na tela de início; o que ele abrirá é decisão futura. Com o áudio entrando (seção Áudio v1),
-  **volume é o candidato óbvio** do escopo. *(novo em 2026-11-18; anotado na leva do som)*
+- **Configurações**: implementadas (volume, sensibilidade do mouse, números de dano; em
+  2026-12-03 entram volume da música e "reduzir efeitos"). Remapear teclas segue em aberto.
 - **Payload real do Pix da caixinha do dev**: o autor fornece (DECISIONS 2026-11-18 — nunca
   CPF/telefone/e-mail, o QR fica público); até lá, placeholder "EM BREVE". *(novo em 2026-11-18)*
-- Duração da run e condição de vitória.
 - Progressão entre runs além de loja, conquistas e álbum (todas na v1 desde 2026-11-19;
   reembolso/reset de talentos e exibir o saldo de bananas fora da loja ficam em aberto).
-- **Feedback de drop de figurinha dentro da run** (toast? som próprio?): hoje é só o contador
-  🃏 na HUD e o resumo no fim de run. *(novo em 2026-11-19)*
 - **Toast de conquista dentro da run**: hoje o anúncio vive no fim de run. *(novo em 2026-11-19)*
 - Modelo de negócio e onde publicar.
 - Conta e ranking: necessários na primeira versão?
 
 ## Registro de mudanças
+
+### 2026-12-03 — leva "Dopamina e Identidade" (sistemas afetados, para o orquestrador redistribuir)
+
+- Seção nova com 5 entregas: juice/áudio v2/cerimônia de fim de run; orelhão com propostas;
+  elites, raspadinha, chefe e vitória; veículos da cidade; desafio do dia. Afeta `data`, `sim`,
+  `audio`, `render`, `ui`, `app`, `meta`.
+- Decisões revertidas: "sem vitória na v1", "cenário sem efeito no jogo" e "prêmio do orelhão só
+  em bananas" (DECISIONS 2026-12-03).
+- Passe de alinhamento (só documento): Rio na tabela de mapas, celular e Configurações como
+  implementados, fim dos atalhos 1/2/3, regra dos orelhões finalmente no GDD.
+- Renomes de 2026-12-03 (só nome/ícone): Creatina, Marmita de Frango com Batata-Doce, Whey de
+  Procedência Duvidosa, Bulking de Coxinha, Pré-Treino.
 
 ### 2026-11-19 — fechamento da V0: Feira de Domingo + conquistas + álbum (sistemas afetados, para o orquestrador redistribuir)
 

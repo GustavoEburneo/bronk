@@ -104,6 +104,10 @@ export function rerollChoice(world: World): void {
 export function openPendingUpgradeChoice(world: World): void {
   if (world.status !== 'running') return;
   if (world.upgradeChoice !== null) return;
+  // Proposta do orelhão aberta vence a fila: o Panfleto abre depois dela.
+  if (world.orelhaoOffer !== null) return;
+  // Raspadinha aberta: idem (os prêmios dela mudam o que ainda é elegível).
+  if (world.scratchCard !== null) return;
   if (world.pendingLevelUps === 0) return;
   world.upgradeChoice = { options: rollOptions(world), rerollAvailable: true };
 }

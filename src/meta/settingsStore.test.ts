@@ -12,6 +12,7 @@ import {
   SENSITIVITY_MAX,
   SENSITIVITY_DEFAULT,
   VOLUME_DEFAULT,
+  MUSIC_VOLUME_DEFAULT,
 } from './settingsStore';
 
 function fakeStorage(initial?: string): SettingsStorage & { map: Map<string, string> } {
@@ -97,5 +98,28 @@ describe('createSettingsStore', () => {
     settings.setVolume(0.2);
     settings.setMouseSensitivity(2);
     expect(calls).toBe(2);
+  });
+
+  it('volume da música e "reduzir efeitos": padrões, persistência e clamp (2026-12-03)', () => {
+    const storage = fakeStorage();
+    const settings = createSettingsStore(storage);
+    expect(settings.musicVolume).toBe(MUSIC_VOLUME_DEFAULT);
+    expect(settings.reduceEffects).toBe(false);
+
+    settings.setMusicVolume(7);
+    expect(settings.musicVolume).toBe(1);
+    settings.setMusicVolume(0.25);
+    settings.setReduceEffects(true);
+
+    const reloaded = createSettingsStore(storage);
+    expect(reloaded.musicVolume).toBe(0.25);
+    expect(reloaded.reduceEffects).toBe(true);
+  });
+
+  it('cofre antigo (sem os campos novos) carrega com os padrões', () => {
+    const settings = createSettingsStore(fakeStorage(JSON.stringify({ volume: 0.4 })));
+    expect(settings.volume).toBe(0.4);
+    expect(settings.musicVolume).toBe(MUSIC_VOLUME_DEFAULT);
+    expect(settings.reduceEffects).toBe(false);
   });
 });

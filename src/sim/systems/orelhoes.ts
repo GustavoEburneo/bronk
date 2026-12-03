@@ -1,4 +1,5 @@
 import type { World } from '../world';
+import { openOffer } from '../orelhaoOffer';
 
 /**
  * Orelhões que tocam na run (2026-11-24): um aparelho novo aparece pelo
@@ -48,13 +49,28 @@ export function updateOrelhoes(world: World): void {
 
   // Atendimento: perto o bastante E com os abates mínimos do aparelho.
   const radiusSq = config.answerRadius * config.answerRadius;
-  for (const orelhao of world.orelhoes) {
+  for (let order = 0; order < world.orelhoes.length; order++) {
+    const orelhao = world.orelhoes[order]!;
     if (orelhao.answered || world.kills < orelhao.requirement) continue;
     const dx = orelhao.x - world.player.x;
     const dz = orelhao.z - world.player.z;
     if (dx * dx + dz * dz > radiusSq) continue;
+    // Uma proposta por vez: o próximo aparelho espera a decisão desta.
+    if (world.orelhaoOffer !== null) break;
     orelhao.answered = true;
-    world.bananasEarned += orelhao.requirement;
+    // PROPOSTA (2026-12-03): com a run viva e sem contrato em andamento, a
+    // ligação oferece um contrato sorteado no RNG do orelhão; as bananas só
+    // saem na RECUSA (`declineOffer`). Contrato ativo ou morte neste tick →
+    // paga direto, como na regra de 2026-11-24.
+    if (world.status === 'running' && world.contract === null) {
+      const offerIndex = Math.min(
+        world.data.orelhaoOffers.length - 1,
+        Math.floor(world.orelhaoRng.next() * world.data.orelhaoOffers.length),
+      );
+      openOffer(world, offerIndex, order, orelhao.requirement);
+    } else {
+      world.bananasEarned += orelhao.requirement;
+    }
     world.events.push({
       type: 'orelhaoAnswered',
       x: orelhao.x,

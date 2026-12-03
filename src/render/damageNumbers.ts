@@ -42,9 +42,13 @@ export function createDamageNumbers(ground: GroundHeightFn): DamageNumbers {
 
   const root = document.createElement('div');
   root.className = 'dmg-layer';
+  // Vinheta fixa de "lente" (2026-12-03): escurece de leve os cantos e puxa
+  // o olho para o centro, onde está o boneco. CSS puro, custo zero de GPU.
+  const lens = document.createElement('div');
+  lens.className = 'dmg-lens';
   const vignette = document.createElement('div');
   vignette.className = 'dmg-vignette';
-  root.append(vignette);
+  root.append(lens, vignette);
   document.body.append(root);
 
   let liveLabels = 0;
@@ -142,6 +146,11 @@ const DAMAGE_CSS = `
   overflow: hidden;
   pointer-events: none;
   z-index: 4; /* acima do canvas, abaixo dos overlays de UI (que usam 10+) */
+}
+.dmg-lens {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at 50% 55%, rgba(0, 0, 0, 0) 52%, rgba(6, 8, 14, 0.42) 100%);
 }
 .dmg-vignette {
   position: absolute;

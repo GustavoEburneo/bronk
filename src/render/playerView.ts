@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { World } from '../sim/world';
+import { isSimBlocked } from '../sim/world';
 import type { CharacterDef } from '../data/characters';
 import {
   createApronTexture,
@@ -105,7 +106,10 @@ function applyInterpolatedPosition(
  * congelada, o seno ficaria fixo e poderia deixar o modelo invisível).
  */
 function applyInvulnBlink(world: World, model: THREE.Group): void {
+  // Sim bloqueada (escolha de level-up aberta): o seno também congela — sem
+  // esta guarda o boneco podia ficar invisível o overlay inteiro.
   model.visible =
+    isSimBlocked(world) ||
     world.player.state === 'dead' ||
     world.player.invulnTimer <= 0 ||
     Math.sin(world.time * 40) > -0.2;

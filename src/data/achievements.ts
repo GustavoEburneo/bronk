@@ -42,7 +42,15 @@ export type AchievementCondition =
   /** Tipos de inimigo com pelo menos 1 figurinha. */
   | { kind: 'albumTypesCollected'; count: number }
   /** Tipos de inimigo no ÚLTIMO degrau do álbum (set completo). */
-  | { kind: 'albumSetsMaxed'; count: number };
+  | { kind: 'albumSetsMaxed'; count: number }
+  /** Vitórias (chefe derrotado) acumuladas — 2026-12-03. */
+  | { kind: 'victories'; count: number }
+  /** Vitória no mapa `mapId`. */
+  | { kind: 'mapWon'; mapId: string }
+  /** Vitória em `count` mapas diferentes. */
+  | { kind: 'mapsWon'; count: number }
+  /** Raspadinhas resgatadas na vida. */
+  | { kind: 'scratchCards'; count: number };
 
 export interface AchievementDef {
   id: string;
@@ -86,6 +94,10 @@ export interface AchievementProgress {
   albumCards: number;
   albumTypesCollected: number;
   albumSetsMaxed: number;
+  victories: number;
+  /** Ids dos mapas já vencidos. */
+  mapsWon: readonly string[];
+  scratchCards: number;
   /** A run que acabou de terminar, ou null (avaliação fora de fim de run). */
   lastRun: RunFacts | null;
 }
@@ -300,6 +312,82 @@ export const achievementTable: AchievementDef[] = [
     reward: 100,
     condition: { kind: 'albumSetsMaxed', count: 1 },
   },
+
+  // ——— Rio (bichos do calçadão) ——————————————————————————————————————————
+  {
+    id: 'mico-leao-zangado',
+    name: 'Mico Não É Pet',
+    description: 'Derrote 100 saguis',
+    icon: '🐒',
+    reward: 40,
+    condition: { kind: 'lifetimeKills', count: 100, enemyTypeId: 'sagui' },
+  },
+  {
+    id: 'agua-de-coco',
+    name: 'Água de Coco Grátis',
+    description: 'Derrote 50 cocos',
+    icon: '🥥',
+    reward: 50,
+    condition: { kind: 'lifetimeKills', count: 50, enemyTypeId: 'coco' },
+  },
+
+  // ——— Raspadinha e vitória (2026-12-03) ———————————————————————————————
+  {
+    id: 'fezinha',
+    name: 'Fezinha',
+    description: 'Raspe a sua primeira raspadinha',
+    icon: '🎟️',
+    reward: 20,
+    condition: { kind: 'scratchCards', count: 1 },
+  },
+  {
+    id: 'viciado-em-loterica',
+    name: 'Cliente da Lotérica',
+    description: 'Raspe 25 raspadinhas',
+    icon: '🍀',
+    reward: 80,
+    condition: { kind: 'scratchCards', count: 25 },
+  },
+  {
+    id: 'ponto-batido-cidade',
+    name: 'Obra Embargada',
+    description: 'Derrote a Betoneira na Avenida',
+    icon: '🚧',
+    reward: 100,
+    condition: { kind: 'mapWon', mapId: 'cidade' },
+  },
+  {
+    id: 'ponto-batido-feira',
+    name: 'Omelete de Domingo',
+    description: 'Derrote o Carro do Ovo na Feira',
+    icon: '🍳',
+    reward: 100,
+    condition: { kind: 'mapWon', mapId: 'feira' },
+  },
+  {
+    id: 'ponto-batido-rio',
+    name: 'Desligou o Som',
+    description: 'Derrote o Trio Elétrico no Rio',
+    icon: '🔇',
+    reward: 100,
+    condition: { kind: 'mapWon', mapId: 'rio' },
+  },
+  {
+    id: 'triplice-coroa',
+    name: 'Tríplice Coroa',
+    description: 'Vença nos 3 mapas',
+    icon: '👑',
+    reward: 250,
+    condition: { kind: 'mapsWon', count: 3 },
+  },
+  {
+    id: 'funcionario-do-mes',
+    name: 'Funcionário do Mês',
+    description: 'Vença 10 runs',
+    icon: '🏅',
+    reward: 200,
+    condition: { kind: 'victories', count: 10 },
+  },
 ];
 
 /**
@@ -352,6 +440,14 @@ function conditionMet(condition: AchievementCondition, p: AchievementProgress): 
       return p.albumTypesCollected >= condition.count;
     case 'albumSetsMaxed':
       return p.albumSetsMaxed >= condition.count;
+    case 'victories':
+      return p.victories >= condition.count;
+    case 'mapWon':
+      return p.mapsWon.includes(condition.mapId);
+    case 'mapsWon':
+      return p.mapsWon.length >= condition.count;
+    case 'scratchCards':
+      return p.scratchCards >= condition.count;
     default: {
       // Exaustividade em tempo de compilação: condição nova sem caso não compila.
       const unhandled: never = condition;

@@ -18,10 +18,18 @@ import type { HitSparks } from './hitSparks';
 import { createHitSparks } from './hitSparks';
 import type { OrelhaoView } from './orelhaoView';
 import { createOrelhaoView } from './orelhaoView';
+import type { PickupView } from './pickupView';
+import { createPickupView } from './pickupView';
+import type { HazardView } from './hazardView';
+import { createHazardView } from './hazardView';
 import type { FollowCamera } from './followCamera';
 import { createFollowCamera } from './followCamera';
 import type { CameraLook } from '../app/mouseLook';
-import { createSky, skyForMap } from './sky';
+import { SKY_CLOUDS_NAME, createSky, skyForMap } from './sky';
+import type { BlobShadows } from './blobShadows';
+import { createBlobShadows } from './blobShadows';
+import type { JuiceFx } from './juiceFx';
+import { createJuiceFx } from './juiceFx';
 import { setSnapResolution } from './retro';
 import { setCrudeTextureAnisotropy } from './jankTextures';
 
@@ -29,6 +37,22 @@ import { setCrudeTextureAnisotropy } from './jankTextures';
 const SHAKE_TICKS = 14;
 /** Deslocamento máximo da câmera no tranco (u). */
 const SHAKE_AMPLITUDE = 0.16;
+/**
+ * "Trauma" de câmera (2026-12-03): tremor genérico pedido pela apresentação
+ * (abate pesado, level-up, chefe). Acumula até 1, decai linear por segundo e
+ * o deslocamento usa o QUADRADO — pancadas pequenas quase não mexem, as
+ * grandes sacodem. Relógio de FRAME (segue na pausa, como as partículas).
+ */
+const TRAUMA_DECAY_PER_SECOND = 2.2;
+const TRAUMA_AMPLITUDE = 0.32;
+/** Giro das nuvens em volta do céu (rad/s): uma volta a cada ~9 minutos. */
+const CLOUD_DRIFT = 0.012;
+/**
+ * Piso de altura da luz direcional (componente Y da direção normalizada): o
+ * sol do céu pode estar rasante (entardecer da cidade), mas a LUZ nos bonecos
+ * não desce disso — contraluz total apagaria a leitura da horda.
+ */
+const MIN_LIGHT_ELEVATION = 0.62;
 
 export interface RendererOptions {
   /**
@@ -59,6 +83,12 @@ export interface GameRenderer {
   endMatch(): void;
   /** Exige cena montada (beginMatch). */
   draw(world: World, alpha: number, frameDt: number): void;
+  /** Soma tremor de câmera (0..1). Sem cena montada é no-op. */
+  addTrauma(amount: number): void;
+  /** Anel + faíscas + confete de level-up no jogador. Sem cena é no-op. */
+  levelUpBurst(world: World): void;
+  /** Festa de marco de combo no jogador (`intensity` 0..1). Sem cena é no-op. */
+  comboBurst(world: World, intensity: number): void;
   dispose(): void;
 }
 
@@ -74,12 +104,20 @@ interface MatchScene {
   ground: GroundHeightFn;
   /** Céu do mapa (domo + sol + nuvens): segue a câmera no XZ a cada draw. */
   sky: THREE.Group;
+  /** Grupo das nuvens dentro do céu (gira devagar a cada draw). */
+  clouds: THREE.Object3D | null;
+  /** Sombras de bolinha sob jogador e inimigos. */
+  shadows: BlobShadows;
+  /** Poeira, poof, confete, brilhos e partículas de ambiente. */
+  juice: JuiceFx;
   /** Números de dano + vinheta (camada DOM; removida no endMatch). */
   damage: DamageNumbers;
   /** Faíscas de hit + explosão/anel de morte (partículas instanciadas). */
   sparks: HitSparks;
   /** Orelhões (aparelho na cena + rótulo DOM de requisito). */
   orelhoes: OrelhaoView;
+  pickups: PickupView;
+  hazard: HazardView;
   followCamera: FollowCamera;
 }
 
@@ -126,6 +164,7 @@ export function createRenderer(canvas: HTMLCanvasElement, options: RendererOptio
   const sun = new THREE.DirectionalLight(0xfff2d8, 1.6);
   sun.position.set(12, 20, 6);
   scene.add(hemisphere, sun);
+  const lightDirection = new THREE.Vector3();
 
   let match: MatchScene | null = null;
 
@@ -188,8 +227,25 @@ export function createRenderer(canvas: HTMLCanvasElement, options: RendererOptio
     const sky = createSky(skyDef);
     background.setHex(skyDef.horizon);
     fog.color.setHex(skyDef.horizon);
+    // Luz da hora do dia do mapa (sky.ts): direção do sol do céu, com piso de
+    // altura para os bonecos nunca ficarem em contraluz total.
+    sun.color.setHex(skyDef.light.sun);
+    sun.intensity = skyDef.light.sunIntensity;
+    lightDirection.set(...skyDef.sunDirection).normalize();
+    if (lightDirection.y < MIN_LIGHT_ELEVATION) {
+      lightDirection.y = MIN_LIGHT_ELEVATION;
+      lightDirection.normalize();
+    }
+    sun.position.copy(lightDirection).multiplyScalar(30);
+    hemisphere.color.setHex(skyDef.light.skyTint);
+    hemisphere.groundColor.setHex(skyDef.light.groundTint);
+    hemisphere.intensity = skyDef.light.hemisphereIntensity;
 
-    root.add(arena, sky, orbs.mesh, player.group);
+    const shadows = createBlobShadows(data, ground, -lightDirection.x, -lightDirection.z);
+    const juice = createJuiceFx(map.id, ground);
+
+    root.add(arena, sky, shadows.mesh, player.group);
+    for (const orbMesh of orbs.meshes) root.add(orbMesh);
     // Um InstancedMesh por TIPO de inimigo (TECH, "Render: um InstancedMesh POR TIPO").
     for (const enemyMesh of enemies.meshes) root.add(enemyMesh);
     if (cards !== null) root.add(cards.mesh);
@@ -197,9 +253,14 @@ export function createRenderer(canvas: HTMLCanvasElement, options: RendererOptio
 
     const orelhoes = createOrelhaoView(data.orelhoes.killRequirements.length, ground);
     root.add(orelhoes.group);
+    const pickups = createPickupView(ground);
+    root.add(pickups.group);
+    const hazard = createHazardView(ground);
+    root.add(hazard.group);
 
     const sparks = createHitSparks(ground);
     for (const sparkMesh of sparks.meshes) root.add(sparkMesh);
+    for (const juiceMesh of juice.meshes) root.add(juiceMesh);
 
     match = {
       root,
@@ -209,9 +270,14 @@ export function createRenderer(canvas: HTMLCanvasElement, options: RendererOptio
       player,
       ground,
       sky,
+      clouds: sky.getObjectByName(SKY_CLOUDS_NAME) ?? null,
+      shadows,
+      juice,
       damage: createDamageNumbers(ground),
       sparks,
       orelhoes,
+      pickups,
+      hazard,
       followCamera,
     };
   }
@@ -232,9 +298,25 @@ export function createRenderer(canvas: HTMLCanvasElement, options: RendererOptio
     );
   }
 
+  let trauma = 0;
+  let traumaClock = 0;
+
   return {
     beginMatch,
     endMatch,
+    addTrauma(amount: number): void {
+      if (match === null) return;
+      trauma = Math.min(1, trauma + Math.max(0, amount));
+    },
+    levelUpBurst(world: World): void {
+      if (match === null) return;
+      match.sparks.levelUp(world.player.x, world.player.z);
+      match.juice.levelUp(world.player.x, world.player.z);
+    },
+    comboBurst(world: World, intensity: number): void {
+      if (match === null) return;
+      match.juice.celebrate(world.player.x, world.player.z, intensity);
+    },
     draw(world: World, alpha: number, frameDt: number): void {
       if (match === null) {
         throw new Error('draw sem cena de partida — beginMatch não foi chamado');
@@ -243,6 +325,7 @@ export function createRenderer(canvas: HTMLCanvasElement, options: RendererOptio
       // soma à altura do chão; o render não tem física própria.
       match.player.update(world, alpha, frameDt);
       match.enemies.update(world, alpha);
+      match.shadows.update(world, alpha, match.player.group.position.x, match.player.group.position.z);
       match.orbs.update(world, alpha);
       match.cards?.update(world, alpha, frameDt);
       match.sparks.update(world, frameDt);
@@ -255,6 +338,8 @@ export function createRenderer(canvas: HTMLCanvasElement, options: RendererOptio
         options.cameraLook.pitch,
         frameDt,
       );
+      // Depois do followCamera: os billboards usam a orientação desta câmera.
+      match.juice.update(world, camera, frameDt);
       // Screen shake ao SOFRER dano (2026-11-26): tranco translacional curto
       // DEPOIS do followCamera (lookAt já orientou a câmera; deslocar a posição
       // agora não re-mira). Deriva do estado da sim (lastHitTick/time): congela
@@ -269,11 +354,23 @@ export function createRenderer(canvas: HTMLCanvasElement, options: RendererOptio
         camera.position.y += Math.sin(t * 1.7 + 1.3) * strength * 0.7;
         camera.position.z += Math.cos(t * 1.3 + 2.1) * strength;
       }
+      if (trauma > 0) {
+        traumaClock += frameDt;
+        const strength = TRAUMA_AMPLITUDE * trauma * trauma;
+        const t = traumaClock * 61;
+        camera.position.x += Math.sin(t * 1.3) * strength;
+        camera.position.y += Math.sin(t * 1.9 + 0.7) * strength * 0.6;
+        camera.position.z += Math.cos(t * 1.1 + 1.9) * strength;
+        trauma = Math.max(0, trauma - TRAUMA_DECAY_PER_SECOND * frameDt);
+      }
       // O céu segue a câmera no plano: o domo (raio 150 < far 400) envolve a
       // vista em qualquer canto do mapa, de qualquer tamanho de arena.
       match.sky.position.set(camera.position.x, 0, camera.position.z);
+      if (match.clouds !== null) match.clouds.rotation.y += CLOUD_DRIFT * frameDt;
       match.damage.update(world, camera, options.showDamageNumbers());
       match.orelhoes.update(world, camera);
+      match.pickups.update(world);
+      match.hazard.update(world, alpha);
       renderer.render(scene, camera);
     },
     dispose(): void {

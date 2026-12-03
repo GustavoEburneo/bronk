@@ -7,6 +7,10 @@ import { updateAbility } from './systems/ability';
 import { updateXpOrbs } from './systems/xpOrbs';
 import { updateContactDamage } from './systems/contactDamage';
 import { updateOrelhoes } from './systems/orelhoes';
+import { updateContract } from './systems/contract';
+import { updateScheduledSpawns } from './systems/scheduledSpawns';
+import { updatePickups } from './systems/pickups';
+import { updateHazards } from './systems/hazards';
 import { openPendingUpgradeChoice } from './upgrades';
 
 /**
@@ -44,13 +48,28 @@ export function tick(world: World, input: InputFrame, dt: number): void {
   updatePlayerMovement(world, input, dt);
   updatePlayerRegen(world, dt);
   updateEnemySpawn(world, dt);
+  // Elites e chefe pelo relógio (no-op antes do horário; só `eventRng`).
+  updateScheduledSpawns(world, dt);
   updateEnemyAI(world, dt);
   updateAbility(world, dt);
+  // Veículo da cidade (no-op antes do horário; só `eventRng`).
+  updateHazards(world, dt);
   updateXpOrbs(world, dt);
   updateContactDamage(world, dt);
   // Depois do dano: os abates do tick já contaram, e morrer encostado num
   // orelhão pronto ainda atende (a morte congela o mundo só no fim do tick).
   updateOrelhoes(world);
+  // Contrato do orelhão: prazo e meta (no-op sem contrato ativo).
+  updateContract(world, dt);
+  // Raspadinha no chão: encostar abre o cartão (uma decisão por vez).
+  updatePickups(world);
+  // VITÓRIA: o chefe caiu neste tick. Fecha aqui, no fim, e nada mais abre
+  // (o Panfleto checa o status). A morte não disputa: `contactDamage` não
+  // fere depois de o chefe cair.
+  if (world.boss.state === 'defeated' && world.status === 'running') {
+    world.status = 'victory';
+    world.events.push({ type: 'bossDefeated' });
+  }
   // Depois do dano de contato: morte e level-up no mesmo tick, a morte vence.
   openPendingUpgradeChoice(world);
 

@@ -6,9 +6,12 @@ import { existsSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import process from 'node:process';
+import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 
-const root = '/home/luiz_eburneo/projetos/BRonk';
+// Raiz derivada do próprio arquivo (o caminho fixo antigo quebrava fora da
+// máquina/pasta original).
+const root = fileURLToPath(new URL('../..', import.meta.url));
 const port = 5199;
 const shotDir = process.argv[2] ?? '.';
 

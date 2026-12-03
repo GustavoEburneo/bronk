@@ -1,6 +1,7 @@
 import type { World } from '../world';
 import { EnemyState } from '../enemyState';
 import { allocOrb, freeEnemy } from '../pool';
+import { EnemyRank, enemyRadius } from '../enemyRank';
 
 /**
  * Avança a FSM de cada inimigo e move os que estão em Chasing. A FSM
@@ -19,6 +20,8 @@ function clampTo(value: number, limit: number): number {
 export function updateEnemyAI(world: World, dt: number): void {
   const { enemies, orbs, player, data } = world;
   const types = data.enemyTypes;
+  // Contrato "Cobrança" acelera os inimigos; fora dele é 1 (x * 1 é exato).
+  const speedMult = world.mods.enemySpeed;
 
   for (let i = enemies.count - 1; i >= 0; i--) {
     enemies.stateTime[i] = enemies.stateTime[i]! + dt;
@@ -38,7 +41,7 @@ export function updateEnemyAI(world: World, dt: number): void {
           const dz = player.z - enemies.posZ[i]!;
           const dist = Math.hypot(dx, dz);
           if (dist > 1e-4) {
-            const step = type.moveSpeed * dt;
+            const step = type.moveSpeed * speedMult * dt;
             enemies.posX[i] = enemies.posX[i]! + (dx / dist) * step;
             enemies.posZ[i] = enemies.posZ[i]! + (dz / dist) * step;
           }
@@ -63,8 +66,8 @@ export function updateEnemyAI(world: World, dt: number): void {
           } else {
             // Clamp na arena (como spawn/knockback): a arrancada é reta e
             // passaria da borda; parar nela é o comportamento desejado.
-            const step = type.moveSpeed * dt;
-            const limit = world.arenaHalfSize - type.radius;
+            const step = type.moveSpeed * speedMult * dt;
+            const limit = world.arenaHalfSize - enemyRadius(world, i);
             enemies.posX[i] = clampTo(enemies.posX[i]! + enemies.dirX[i]! * step, limit);
             enemies.posZ[i] = clampTo(enemies.posZ[i]! + enemies.dirZ[i]! * step, limit);
           }
@@ -72,7 +75,7 @@ export function updateEnemyAI(world: World, dt: number): void {
         }
         case 'flyby': {
           // Voa reto na direção gravada no spawn; nunca vira.
-          const step = type.moveSpeed * dt;
+          const step = type.moveSpeed * speedMult * dt;
           const x = enemies.posX[i]! + enemies.dirX[i]! * step;
           const z = enemies.posZ[i]! + enemies.dirZ[i]! * step;
           enemies.posX[i] = x;
@@ -105,7 +108,9 @@ export function updateEnemyAI(world: World, dt: number): void {
           orbs.posZ[orbIndex] = enemies.posZ[i]!;
           orbs.prevX[orbIndex] = enemies.posX[i]!;
           orbs.prevZ[orbIndex] = enemies.posZ[i]!;
-          orbs.xpValue[orbIndex] = type.xpValue;
+          // Elite rende mais XP (`data.elite.xpMult`); os demais, o do tipo.
+          orbs.xpValue[orbIndex] =
+            enemies.rank[i] === EnemyRank.Elite ? type.xpValue * data.elite.xpMult : type.xpValue;
         }
         freeEnemy(enemies, i);
       }

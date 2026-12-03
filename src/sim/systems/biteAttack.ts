@@ -1,3 +1,4 @@
+import { reachDistanceSq } from '../enemyRank';
 import type { World } from '../world';
 import { EnemyState } from '../enemyState';
 import { applyAbilityHit, beginHitBatch, emitHitBatch } from '../combat';
@@ -52,7 +53,8 @@ function findNearestChasingInRange(world: World): number {
     if (enemies.state[i] !== EnemyState.Chasing) continue;
     const dx = enemies.posX[i]! - player.x;
     const dz = enemies.posZ[i]! - player.z;
-    const distSq = dx * dx + dz * dz;
+    // Elite/chefe: medido até a borda (rank normal devolve o valor intocado).
+    const distSq = reachDistanceSq(world, i, dx * dx + dz * dz);
     if (distSq > rangeSq || distSq >= bestSq) continue;
     bestSq = distSq;
     target = i;

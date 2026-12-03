@@ -1,3 +1,5 @@
+import { createLookSpikeFilter } from './lookSpikeFilter';
+
 /** Orientação da câmera lida pelo render a cada frame. */
 export interface CameraLook {
   readonly yaw: number;
@@ -63,19 +65,43 @@ export function createMouseLook(canvas: HTMLCanvasElement): MouseLook {
   let sensitivity = BASE_SENSITIVITY;
   /** Eventos ainda a descartar após o último lock (ver SUPPRESS_EVENTS_AFTER_LOCK). */
   let suppressEvents = 0;
+  /** Picos isolados de movement* (ver lookSpikeFilter). */
+  const spikeFilter = createLookSpikeFilter();
+  /**
+   * `unadjustedMovement` (entrada crua, sem a aceleração do sistema) é o que
+   * mais reduz os picos na origem. Navegador/SO sem suporte rejeita o pedido:
+   * a partir daí pedimos o lock comum.
+   */
+  let rawInputSupported = true;
 
   const onPointerLockChange = (): void => {
     // Vale para QUALQUER caminho de lock (clique no canvas, mouseLook.lock()
     // dos overlays): o primeiro movement* pós-lock é suspeito em todos.
     if (document.pointerLockElement === canvas) suppressEvents = SUPPRESS_EVENTS_AFTER_LOCK;
+    // Lock ganho ou perdido: evento retido e ritmo antigos não valem mais.
+    spikeFilter.reset();
   };
 
   const onClick = (): void => {
     if (document.pointerLockElement === canvas) return;
     try {
       // Pode rejeitar (ex.: Chrome impõe pausa após o Esc); o próximo clique resolve.
-      const result = canvas.requestPointerLock() as unknown as Promise<void> | undefined;
-      result?.catch?.(() => {});
+      const request = canvas.requestPointerLock as unknown as (options?: {
+        unadjustedMovement: boolean;
+      }) => Promise<void> | undefined;
+      if (!rawInputSupported) {
+        request.call(canvas)?.catch?.(() => {});
+        return;
+      }
+      request.call(canvas, { unadjustedMovement: true })?.catch?.((error: unknown) => {
+        // Sem suporte à entrada crua: desiste dela e trava do jeito comum
+        // (o gesto do clique ainda vale). Outras rejeições (pausa pós-Esc)
+        // seguem silenciosas: o próximo clique resolve.
+        if (error instanceof DOMException && error.name === 'NotSupportedError') {
+          rawInputSupported = false;
+          request.call(canvas)?.catch?.(() => {});
+        }
+      });
     } catch {
       /* navegador sem suporte: o jogo segue com a câmera fixa */
     }
@@ -102,7 +128,8 @@ export function createMouseLook(canvas: HTMLCanvasElement): MouseLook {
     if (Math.abs(event.movementX) > MAX_EVENT_DELTA || Math.abs(event.movementY) > MAX_EVENT_DELTA) {
       return;
     }
-    applyDelta(event.movementX, event.movementY);
+    const delta = spikeFilter.push(event.movementX, event.movementY, event.timeStamp);
+    if (delta.x !== 0 || delta.y !== 0) applyDelta(delta.x, delta.y);
   };
 
   canvas.addEventListener('click', onClick);

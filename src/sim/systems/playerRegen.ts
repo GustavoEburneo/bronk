@@ -1,7 +1,7 @@
 import type { World } from '../world';
 
 /**
- * Regeneração contínua (Soro Caseiro): item 2 da ordem fixa do tick, logo
+ * Regeneração contínua (Whey de Procedência Duvidosa): item 2 da ordem fixa do tick, logo
  * após o movimento. `hp = min(maxHp, hp + regen × dt)`, só com o player vivo.
  * Rodar ANTES do dano de contato é decisão: regen não ressuscita nem salva no
  * tick do golpe letal — a morte do tick vence. Regen é contínuo: não emite

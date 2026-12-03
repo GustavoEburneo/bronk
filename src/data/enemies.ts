@@ -253,7 +253,66 @@ export const enemyTypeTable: EnemyTypeDef[] = [
     spawnStateDuration: 0.35,
     dyingStateDuration: 0.2,
   },
+  // ——— CHEFES (2026-12-03, GDD "Leva Dopamina e Identidade") ———————————
+  // Um por mapa, referenciado em `MapDef.boss`. NUNCA entram no sorteio de
+  // spawn (a validação de boot proíbe): nascem pelo relógio, com rank de
+  // chefe (imune a empurrão, alcance medido até a borda, barra de vida).
+  {
+    id: 'betoneira',
+    name: 'Betoneira Desgovernada',
+    icon: '🏗️',
+    behavior: { kind: 'chase' },
+    moveSpeed: 2.6,
+    maxHp: 2500,
+    radius: 2.0,
+    contactDamage: 30,
+    xpValue: 50,
+    spawnStateDuration: 1.2,
+    dyingStateDuration: 1.0,
+  },
+  {
+    // Chefe da Feira: investida longa e bem telegrafada (o carro manobra).
+    id: 'carroovo',
+    name: 'Carro do Ovo',
+    icon: '🥚',
+    behavior: { kind: 'investida', windup: 1.3, chargeTime: 1.5 },
+    moveSpeed: 9.0,
+    maxHp: 2200,
+    radius: 1.8,
+    contactDamage: 28,
+    xpValue: 50,
+    spawnStateDuration: 1.2,
+    dyingStateDuration: 1.0,
+  },
+  {
+    id: 'trio',
+    name: 'Trio Elétrico Sem Freio',
+    icon: '🔊',
+    behavior: { kind: 'chase' },
+    moveSpeed: 2.2,
+    maxHp: 2800,
+    radius: 2.4,
+    contactDamage: 32,
+    xpValue: 50,
+    spawnStateDuration: 1.2,
+    dyingStateDuration: 1.0,
+  },
 ];
+
+/**
+ * Elite (2026-12-03): variante do TANQUE do mapa (`MapDef.elite.typeId`) com
+ * estes multiplicadores sobre o tipo — não é tipo novo, é `rank` no pool.
+ * Números: hipótese.
+ */
+export interface EliteConfig {
+  hpMult: number;
+  damageMult: number;
+  xpMult: number;
+  /** Escala do raio (colisão E visual). */
+  scale: number;
+}
+
+export const eliteConfig: EliteConfig = { hpMult: 6, damageMult: 1.5, xpMult: 10, scale: 1.6 };
 
 /**
  * Curva da Avenida em Obras (GDD "Inimigos — Avenida em Obras"; valores:

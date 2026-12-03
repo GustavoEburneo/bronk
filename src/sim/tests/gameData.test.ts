@@ -4,6 +4,14 @@ import { CARD_POOL_CAPACITY } from '../../data/characters';
 import { validateGameData } from '../../data/validate';
 import { characterById, cloneGameData, mapById } from './helpers';
 
+/** Maior raio entre os tipos COMUNS (chefes são medidos até a borda). */
+function maxCommonRadius(data: ReturnType<typeof cloneGameData>): number {
+  const bosses = new Set(data.maps.map((map) => map.boss?.typeId));
+  return Math.max(
+    ...data.enemyTypes.filter((type) => !bosses.has(type.id)).map((type) => type.radius),
+  );
+}
+
 describe('validação do gameData', () => {
   it('a tabela oficial passa na validação', () => {
     expect(() => validateGameData(gameData)).not.toThrow();
@@ -38,7 +46,7 @@ describe('validação da tabela de personagens', () => {
   it('mordida com alcance menor que a soma dos raios (com o MAIOR tipo) é rejeitada', () => {
     const data = cloneGameData();
     const capivara = characterById(data, 'capivara');
-    const maxRadius = Math.max(...data.enemyTypes.map((type) => type.radius));
+    const maxRadius = maxCommonRadius(data);
     capivara.ability.range = capivara.stats.radius + maxRadius;
     expect(() => validateGameData(data)).toThrow(/ability\.range/);
   });
@@ -54,7 +62,7 @@ describe('validação da tabela de personagens', () => {
   it('fumaça com raio menor que a soma dos raios (com o MAIOR tipo) é rejeitada', () => {
     const data = cloneGameData();
     const churrasqueiro = characterById(data, 'churrasqueiro');
-    const maxRadius = Math.max(...data.enemyTypes.map((type) => type.radius));
+    const maxRadius = maxCommonRadius(data);
     churrasqueiro.ability.range = churrasqueiro.stats.radius + maxRadius;
     expect(() => validateGameData(data)).toThrow(/ability\.range/);
   });

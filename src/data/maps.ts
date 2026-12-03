@@ -23,7 +23,73 @@ export interface MapDef {
    * "EM BREVE" não têm.
    */
   spawnSchedule?: SpawnPhase[];
+  /**
+   * Elites do mapa (2026-12-03): o tipo `typeId` nasce com rank de elite nos
+   * horários `atSec` (relógio da run), fora do sorteio de spawn.
+   */
+  elite?: { typeId: string; atSec: number[] };
+  /** Chefe do mapa (2026-12-03): derrotá-lo é a VITÓRIA da run. */
+  boss?: BossDef;
+  /** Veículo que atravessa a arena (2026-12-03, "a cidade participa"). */
+  hazard?: HazardDef;
 }
+
+export interface HazardDef {
+  /** Visual do veículo (ramo em `render/hazardView.ts`). */
+  vehicle: 'onibus' | 'frutas' | 'mudanca';
+  /** Nome e ícone exibíveis no aviso. */
+  name: string;
+  icon: string;
+  /** Primeira passagem (s) e intervalo sorteado entre as seguintes (s). */
+  firstAtSec: number;
+  minGapSec: number;
+  maxGapSec: number;
+  /** Aviso antes de o veículo entrar (s): faixa no chão e buzina. */
+  warnSec: number;
+  /** Meia-largura da faixa (u) e comprimento do veículo (u). */
+  laneHalfWidth: number;
+  length: number;
+  /** Velocidade (u/s). */
+  speed: number;
+  /** Dano em inimigos (abate vale normal) e no jogador (respeita i-frames). */
+  enemyDamage: number;
+  playerDamage: number;
+}
+
+/** Números comuns aos veículos (GDD 2026-12-03); calibrar por playtest. */
+const HAZARD_BASE = {
+  firstAtSec: 120,
+  minGapSec: 40,
+  maxGapSec: 60,
+  warnSec: 2,
+  laneHalfWidth: 1.5,
+  length: 7,
+  speed: 30,
+  enemyDamage: 80,
+  playerDamage: 25,
+} as const;
+
+export interface BossDef {
+  /** Tipo de chefe em `data.enemyTypes` (fora de todo `spawnSchedule`). */
+  typeId: string;
+  /** Horário de chegada (s). Dado de tabela: calibrar por playtest. */
+  atSec: number;
+  /** Convocação: `summonCount` do tipo `summonTypeId` a cada `summonEverySec`. */
+  summonTypeId: string;
+  summonCount: number;
+  summonEverySec: number;
+  /** Raio (u) do anel de convocados ao redor do chefe. */
+  summonRadius: number;
+  /** Multiplicador da taxa de spawn normal enquanto o chefe vive (< 1). */
+  spawnRateMult: number;
+  /** Bananas de prêmio pela vitória. */
+  victoryBananas: number;
+}
+
+/** Horários dos elites (2:00, 4:00, 6:00, 8:00) — iguais nos três mapas. */
+const ELITE_TIMES = [120, 240, 360, 480];
+/** Chefe aos 10:00 (hipótese: raspadinhas e contratos levam a run até lá). */
+const BOSS_AT_SEC = 600;
 
 export const mapTable: MapDef[] = [
   {
@@ -34,6 +100,18 @@ export const mapTable: MapDef[] = [
     playable: true,
     arena: { halfSize: 60 },
     spawnSchedule: cidadeSpawnSchedule,
+    elite: { typeId: 'britadeira', atSec: ELITE_TIMES },
+    hazard: { vehicle: 'onibus', name: 'Ônibus Lotado', icon: '🚌', ...HAZARD_BASE },
+    boss: {
+      typeId: 'betoneira',
+      atSec: BOSS_AT_SEC,
+      summonTypeId: 'rato',
+      summonCount: 8,
+      summonEverySec: 10,
+      summonRadius: 5,
+      spawnRateMult: 0.5,
+      victoryBananas: 150,
+    },
   },
   {
     id: 'feira',
@@ -43,6 +121,18 @@ export const mapTable: MapDef[] = [
     playable: true,
     arena: { halfSize: 60 },
     spawnSchedule: feiraSpawnSchedule,
+    elite: { typeId: 'abacaxi', atSec: ELITE_TIMES },
+    hazard: { vehicle: 'frutas', name: 'Caminhão de Frutas', icon: '🚚', ...HAZARD_BASE },
+    boss: {
+      typeId: 'carroovo',
+      atSec: BOSS_AT_SEC,
+      summonTypeId: 'galinha',
+      summonCount: 8,
+      summonEverySec: 10,
+      summonRadius: 5,
+      spawnRateMult: 0.5,
+      victoryBananas: 150,
+    },
   },
   {
     // Terceiro mapa (2026-11-23): substituiu o slot "Orla no Feriadão". É o
@@ -57,6 +147,18 @@ export const mapTable: MapDef[] = [
     // relevo (render/terrain.ts) e do cenário (arena.ts) casam com este valor.
     arena: { halfSize: 110 },
     spawnSchedule: rioSpawnSchedule,
+    elite: { typeId: 'coco', atSec: ELITE_TIMES },
+    hazard: { vehicle: 'mudanca', name: 'Caminhão de Mudança', icon: '🚛', ...HAZARD_BASE },
+    boss: {
+      typeId: 'trio',
+      atSec: BOSS_AT_SEC,
+      summonTypeId: 'sagui',
+      summonCount: 8,
+      summonEverySec: 10,
+      summonRadius: 6,
+      spawnRateMult: 0.5,
+      victoryBananas: 150,
+    },
   },
   { id: 'laje', name: 'Festa na Laje', playable: false, arena: { halfSize: 60 } },
 ];

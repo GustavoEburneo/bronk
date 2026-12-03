@@ -18,7 +18,7 @@ import {
 
 /**
  * Passivas novas (GDD "Melhorias novas", 2026-11-18): Capacete de Obra
- * Emprestado (armor plano com piso CONTACT_DAMAGE_MIN) e Soro Caseiro
+ * Emprestado (armor plano com piso CONTACT_DAMAGE_MIN) e Whey de Procedência Duvidosa
  * (regen contínuo clampado no maxHp, que nunca ressuscita).
  */
 

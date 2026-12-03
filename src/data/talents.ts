@@ -49,9 +49,9 @@ export const talentTable: TalentDef[] = [
   },
   {
     id: 'casca',
-    name: 'Casca Grossa',
+    name: 'Bulking de Coxinha',
     effectLine: '+10 de HP máximo por nível',
-    icon: '🥥',
+    icon: '🍗',
     maxRank: 3,
     costPerRank: [60, 140, 260],
     effect: { stat: 'player.maxHp', percentPerStack: 0, flatPerStack: 10 },
@@ -69,9 +69,9 @@ export const talentTable: TalentDef[] = [
     // Mesmo piso de recarga do Café Passado na Hora: os clamps são por stat,
     // e o mais apertado vence (ver effectiveStatValue).
     id: 'despertador',
-    name: 'Despertador Velho',
+    name: 'Pré-Treino',
     effectLine: '-5% de recarga por nível',
-    icon: '⏰',
+    icon: '⚡',
     maxRank: 3,
     costPerRank: [80, 180, 320],
     effect: { stat: 'ability.cooldown', percentPerStack: -0.05, flatPerStack: 0, min: 0.35 },

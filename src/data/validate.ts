@@ -18,6 +18,7 @@ const WALK_SKIP_PATHS: ReadonlySet<string> = new Set([
   'gameData.enemyTypes',
   'gameData.album',
   'gameData.achievements',
+  'gameData.orelhaoOffers',
 ]);
 
 /**
@@ -42,6 +43,42 @@ export function validateGameData(data: GameData): void {
       requirements[i]! > requirements[i - 1]!,
       'gameData.orelhoes.killRequirements deve ser estritamente crescente',
     );
+  }
+
+  // Raspadinha: tabela de quantidades não vazia, inteiros positivos.
+  const prizeCounts = data.raspadinha.prizeCounts;
+  assert(prizeCounts.length > 0, 'gameData.raspadinha.prizeCounts não pode ser vazio');
+  for (let i = 0; i < prizeCounts.length; i++) {
+    assertPositiveInteger(prizeCounts[i]!.count, `gameData.raspadinha.prizeCounts[${i}].count`);
+  }
+
+  // Propostas do orelhão: ao menos uma, ids únicos, textos e números sãos.
+  const offers = data.orelhaoOffers;
+  assert(offers.length > 0, 'gameData.orelhaoOffers não pode ser vazio');
+  const offerIds = new Set<string>();
+  for (let i = 0; i < offers.length; i++) {
+    const def = offers[i]!;
+    const path = `gameData.orelhaoOffers[${i}] (${def.id || '?'})`;
+    assert(def.id.length > 0, `${path}: id vazio`);
+    assert(!offerIds.has(def.id), `${path}: id duplicado`);
+    offerIds.add(def.id);
+    assert(def.name.length > 0 && def.icon.length > 0, `${path}: name/icon vazio`);
+    assert(
+      def.pitch.length > 0 && def.riskLine.length > 0 && def.rewardLine.length > 0,
+      `${path}: pitch/riskLine/rewardLine vazio`,
+    );
+    assertFinitePositive(def.durationSec, `${path}.durationSec`);
+    if (def.effect.kind === 'killTarget') {
+      assert(def.effect.targets.length > 0, `${path}.effect.targets não pode ser vazio`);
+      for (const target of def.effect.targets) {
+        assert(Number.isInteger(target) && target > 0, `${path}.effect.targets: inteiros > 0`);
+      }
+    } else {
+      assertFinitePositive(def.effect.spawnRateMult, `${path}.effect.spawnRateMult`);
+      assertFinitePositive(def.effect.xpMult, `${path}.effect.xpMult`);
+      assertFinitePositive(def.effect.bananaMult, `${path}.effect.bananaMult`);
+      assertFinitePositive(def.effect.enemySpeedMult, `${path}.effect.enemySpeedMult`);
+    }
   }
 
   const { enemies, spawn, xp } = data;
@@ -116,6 +153,7 @@ function validateSpawnSchedule(data: GameData, schedule: SpawnPhase[], basePath:
   assert(schedule.length > 0, `${basePath} não pode ser vazio`);
 
   const typeIds = new Set(data.enemyTypes.map((def) => def.id));
+  const bosses = bossTypeIds(data);
   for (let i = 0; i < schedule.length; i++) {
     const phase = schedule[i]!;
     const path = `${basePath}[${i}]`;
@@ -136,6 +174,8 @@ function validateSpawnSchedule(data: GameData, schedule: SpawnPhase[], basePath:
     let totalWeight = 0;
     for (const [typeId, weight] of Object.entries(phase.weights)) {
       assert(typeIds.has(typeId), `${path}.weights: tipo desconhecido (${typeId})`);
+      // Chefe só nasce pelo relógio (`MapDef.boss`), nunca no sorteio.
+      assert(!bosses.has(typeId), `${path}.weights: tipo de chefe no sorteio (${typeId})`);
       assert(
         Number.isFinite(weight) && weight >= 0,
         `${path}.weights.${typeId} deve ser finito e >= 0`,
@@ -146,10 +186,24 @@ function validateSpawnSchedule(data: GameData, schedule: SpawnPhase[], basePath:
   }
 }
 
-/** Maior raio entre os tipos: todo tipo encostado precisa ser atingível. */
+/** Ids dos tipos de CHEFE: os referenciados por `boss.typeId` de algum mapa. */
+function bossTypeIds(data: GameData): Set<string> {
+  const ids = new Set<string>();
+  for (const map of data.maps) if (map.boss !== undefined) ids.add(map.boss.typeId);
+  return ids;
+}
+
+/**
+ * Maior raio entre os tipos COMUNS: todo tipo encostado precisa ser
+ * atingível. Chefes ficam de fora — elite e chefe são medidos até a borda
+ * (`sim/enemyRank.ts`), então o raio deles não entra nesta conta.
+ */
 function maxEnemyRadius(data: GameData): number {
+  const bosses = bossTypeIds(data);
   let max = 0;
-  for (const def of data.enemyTypes) if (def.radius > max) max = def.radius;
+  for (const def of data.enemyTypes) {
+    if (!bosses.has(def.id) && def.radius > max) max = def.radius;
+  }
   return max;
 }
 
@@ -247,6 +301,68 @@ function validateMaps(data: GameData): void {
     } else if (def.spawnSchedule !== undefined) {
       // Slot "EM BREVE" com cronograma: valida também (vai virar jogável).
       validateSpawnSchedule(data, def.spawnSchedule, `${path}.spawnSchedule`);
+    }
+
+    // Elite e chefe (2026-12-03): tipos existentes, horários e números sãos.
+    const typeIds = new Set(data.enemyTypes.map((type) => type.id));
+    const bosses = bossTypeIds(data);
+    if (def.elite !== undefined) {
+      const elite = def.elite;
+      assert(typeIds.has(elite.typeId), `${path}.elite.typeId desconhecido (${elite.typeId})`);
+      assert(!bosses.has(elite.typeId), `${path}.elite.typeId não pode ser um chefe`);
+      const eliteType = data.enemyTypes.find((type) => type.id === elite.typeId)!;
+      assert(
+        eliteType.radius * data.elite.scale < def.arena.halfSize,
+        `${path}.elite: raio escalado não cabe na arena`,
+      );
+      for (let t = 0; t < elite.atSec.length; t++) {
+        assertFinitePositive(elite.atSec[t]!, `${path}.elite.atSec[${t}]`);
+        if (t > 0) {
+          assert(
+            elite.atSec[t]! > elite.atSec[t - 1]!,
+            `${path}.elite.atSec deve ser estritamente crescente`,
+          );
+        }
+      }
+    }
+    if (def.hazard !== undefined) {
+      const hazard = def.hazard;
+      assert(hazard.name.length > 0 && hazard.icon.length > 0, `${path}.hazard: name/icon vazio`);
+      for (const field of [
+        'firstAtSec',
+        'minGapSec',
+        'maxGapSec',
+        'warnSec',
+        'laneHalfWidth',
+        'length',
+        'speed',
+        'enemyDamage',
+        'playerDamage',
+      ] as const) {
+        assertFinitePositive(hazard[field], `${path}.hazard.${field}`);
+      }
+      assert(hazard.maxGapSec >= hazard.minGapSec, `${path}.hazard: maxGapSec < minGapSec`);
+      assert(
+        hazard.laneHalfWidth < def.arena.halfSize,
+        `${path}.hazard.laneHalfWidth não cabe na arena`,
+      );
+    }
+    if (def.boss !== undefined) {
+      const boss = def.boss;
+      assert(typeIds.has(boss.typeId), `${path}.boss.typeId desconhecido (${boss.typeId})`);
+      assert(
+        typeIds.has(boss.summonTypeId) && !bosses.has(boss.summonTypeId),
+        `${path}.boss.summonTypeId desconhecido ou chefe (${boss.summonTypeId})`,
+      );
+      assertFinitePositive(boss.atSec, `${path}.boss.atSec`);
+      assertPositiveInteger(boss.summonCount, `${path}.boss.summonCount`);
+      assertFinitePositive(boss.summonEverySec, `${path}.boss.summonEverySec`);
+      assertFinitePositive(boss.summonRadius, `${path}.boss.summonRadius`);
+      assert(
+        Number.isFinite(boss.spawnRateMult) && boss.spawnRateMult > 0 && boss.spawnRateMult <= 1,
+        `${path}.boss.spawnRateMult deve estar em (0, 1]`,
+      );
+      assertPositiveInteger(boss.victoryBananas, `${path}.boss.victoryBananas`);
     }
   }
 
@@ -555,7 +671,16 @@ function validateAchievements(data: GameData): void {
       case 'albumCards':
       case 'albumTypesCollected':
       case 'albumSetsMaxed':
+      case 'victories':
+      case 'mapsWon':
+      case 'scratchCards':
         assertPositiveInteger(condition.count, `${path}.condition.count`);
+        break;
+      case 'mapWon':
+        assert(
+          data.maps.some((map) => map.id === condition.mapId && map.boss !== undefined),
+          `${path}: mapId desconhecido ou sem chefe (${condition.mapId})`,
+        );
         break;
       case 'runTime':
       case 'runDeathUnder':

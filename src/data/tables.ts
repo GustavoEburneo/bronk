@@ -7,12 +7,14 @@ import type { CharacterDef } from './characters';
 import { characterTable } from './characters';
 import type { MapDef } from './maps';
 import { mapTable } from './maps';
-import type { EnemyTypeDef } from './enemies';
-import { enemyTypeTable } from './enemies';
+import type { EliteConfig, EnemyTypeDef } from './enemies';
+import { eliteConfig, enemyTypeTable } from './enemies';
 import type { AlbumConfig } from './album';
 import { albumConfig } from './album';
 import type { AchievementDef } from './achievements';
 import { achievementTable } from './achievements';
+import type { OrelhaoOfferDef } from './orelhaoOffers';
+import { orelhaoOfferTable } from './orelhaoOffers';
 
 /**
  * Timestep fixo da simulação (s). Mora em `data` porque a validação de boot
@@ -84,6 +86,18 @@ export interface GameData {
     /** Raio (u) ao redor do aparelho em que o atendimento acontece. */
     answerRadius: number;
   };
+  /** Multiplicadores do rank de elite (2026-12-03); `enemies.ts`. */
+  elite: EliteConfig;
+  /**
+   * Raspadinha (2026-12-03): drop de elite. Coletar a `collectRadius` abre o
+   * cartão; `prizeCounts` sorteia (por peso) quantas melhorias ele dá.
+   */
+  raspadinha: {
+    collectRadius: number;
+    prizeCounts: { count: number; weight: number }[];
+  };
+  /** Propostas que o orelhão faz ao ser atendido (2026-12-03); `orelhaoOffers.ts`. */
+  orelhaoOffers: OrelhaoOfferDef[];
 }
 
 export const gameData: GameData = {
@@ -123,5 +137,16 @@ export const gameData: GameData = {
     intervalSec: 45,
     killRequirements: [5, 15, 30, 60, 100, 150],
     answerRadius: 1.8,
+  },
+  orelhaoOffers: orelhaoOfferTable,
+  elite: eliteConfig,
+  raspadinha: {
+    collectRadius: 1.4,
+    // 60% uma, 30% três, 10% cinco melhorias.
+    prizeCounts: [
+      { count: 1, weight: 60 },
+      { count: 3, weight: 30 },
+      { count: 5, weight: 10 },
+    ],
   },
 };

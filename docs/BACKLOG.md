@@ -2,7 +2,18 @@
 
 > Mantido pelo `orchestrator`. O que entrou, o que está em andamento e o que foi concluído.
 
-_(nenhuma leva em andamento)_
+## Em andamento (2026-12-03) — Leva "Dopamina e Identidade"
+
+Escopo (pedido do autor em 2026-12-03): GDD seção "Leva Dopamina e Identidade"; DECISIONS 2026-12-03.
+
+| # | Tarefa | Estado |
+|---|---|---|
+| 40 | Fase 0: alinhar GDD/DECISIONS/BACKLOG | feito (2026-12-03) |
+| 41 | Fase 1: juice, áudio v2 e cerimônia de fim de run | feito (2026-12-03): sinais por diferença de estado, sons novos + batida em camadas, hit-stop via escala de tempo do loop, combo/bordões/toast na HUD, cerimônia com pacotinho; evidências em `docs/evidencias-poc/dopamina/`; **pendente: escuta do autor** (áudio não é verificável por teste) |
+| 42 | Fase 2: orelhão com propostas e contratos | feito (2026-12-03): 3 propostas (Bico, Hora do Rush, Cobrança), `isSimBlocked`, `world.mods` no ponto de leitura, overlay, painel do contrato na HUD, seta de orelhão fora da tela, `?proposta=`; 11 testes novos |
+| 43 | Fase 3: elites, raspadinha, chefe e vitória | feito (2026-12-03): 294 testes verdes, build OK, headless e toque OK; tela de VITÓRIA e balanceamento do chefe pendentes de playtest humano |
+| 44 | Fase 4: veículos da cidade | feito (2026-12-03): 300 testes verdes, verificado em headless (aviso, passagem, dano); frequência e dano pendentes de playtest |
+| 45 | Fase 5: desafio do dia | feito (2026-12-03): 309 testes verdes; fluxo menu → partida → resultado → copiar verificado em headless; menu reorganizado em grade de 2 colunas |
 
 ## Entregue (2026-11-18) — Melhorias novas + bestiário da Avenida + curva de dificuldade + som de hit
 

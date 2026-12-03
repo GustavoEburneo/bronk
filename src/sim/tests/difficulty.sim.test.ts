@@ -4,7 +4,7 @@ import type { InputFrame } from '../tick';
 import type { World } from '../world';
 import { EnemyState } from '../enemyState';
 import { chooseUpgrade } from '../upgrades';
-import { makeTestWorld } from './helpers';
+import { cloneGameData, disableScheduledEvents, makeTestWorld } from './helpers';
 
 /**
  * Cenário da CURVA de dificuldade (GDD "Curva de dificuldade" — "Veredito
@@ -167,7 +167,14 @@ interface ImmortalReport {
 }
 
 function runImmortal(bot: 'idle' | 'orbit'): ImmortalReport {
-  const world = makeTestWorld({ seed: DIFFICULTY_SEED, characterId: 'capivara' });
+  // Sem elites/chefe/veículo: este cenário mede o MIX de spawn (o XP que a
+  // horda comum entrega); os eventos do relógio são fontes extras por design
+  // e têm testes próprios (bossAndElites, hazards).
+  const world = makeTestWorld({
+    seed: DIFFICULTY_SEED,
+    characterId: 'capivara',
+    data: disableScheduledEvents(cloneGameData()),
+  });
   const pomboTypeIndex = world.data.enemyTypes.findIndex((type) => type.id === 'pombo');
   const pomboRadius = world.data.enemyTypes[pomboTypeIndex]!.radius;
 

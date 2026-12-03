@@ -15,6 +15,7 @@
 import type { World } from './world';
 import { EnemyState } from './enemyState';
 import { CRIT_DAMAGE_MULTIPLIER } from '../data/upgrades';
+import { EnemyRank, enemyRadius } from './enemyRank';
 
 /** Guarda numérica contra normalizar vetor nulo; não é constante de jogo. */
 const MIN_KNOCKBACK_DISTANCE = 1e-6;
@@ -44,15 +45,16 @@ export function applyKnockback(world: World, enemyIndex: number): void {
   const knockback = world.stats.knockback;
   if (knockback === 0) return;
 
-  const { player, enemies, data } = world;
+  const { player, enemies } = world;
+  // Chefe não é empurrado (o Rodo o seguraria no lugar a run inteira).
+  if (enemies.rank[enemyIndex] === EnemyRank.Boss) return;
   const dx = enemies.posX[enemyIndex]! - player.x;
   const dz = enemies.posZ[enemyIndex]! - player.z;
   const dist = Math.hypot(dx, dz);
   const dirX = dist > MIN_KNOCKBACK_DISTANCE ? dx / dist : player.facingX;
   const dirZ = dist > MIN_KNOCKBACK_DISTANCE ? dz / dist : player.facingZ;
 
-  const type = data.enemyTypes[enemies.typeIndex[enemyIndex]!]!;
-  const limit = world.arenaHalfSize - type.radius;
+  const limit = world.arenaHalfSize - enemyRadius(world, enemyIndex);
   enemies.posX[enemyIndex] = clamp(enemies.posX[enemyIndex]! + dirX * knockback, -limit, limit);
   enemies.posZ[enemyIndex] = clamp(enemies.posZ[enemyIndex]! + dirZ * knockback, -limit, limit);
 }
@@ -104,7 +106,32 @@ export function applyAbilityHit(world: World, enemyIndex: number): void {
   enemies.hitCrit[enemyIndex] = crit ? 1 : 0;
 
   applyKnockback(world, enemyIndex);
+  resolveDeath(world, enemyIndex);
+}
 
+/**
+ * Acerto de dano FIXO que não vem da habilidade (veículo da cidade): sem
+ * crítico, sem álbum, sem empurrão — e sem consumir o RNG da sim. Acumula no
+ * lote corrente como qualquer acerto; o abate vale igual (XP, bananas, drop).
+ */
+export function applyFlatHit(world: World, enemyIndex: number, damage: number): void {
+  const { enemies } = world;
+  if (hitCount === 0) {
+    firstX = enemies.posX[enemyIndex]!;
+    firstZ = enemies.posZ[enemyIndex]!;
+  }
+  hitCount++;
+  enemies.hp[enemyIndex] = enemies.hp[enemyIndex]! - damage;
+  enemies.hitTick[enemyIndex] = world.tickCount;
+  enemies.hitDamage[enemyIndex] = damage;
+  enemies.hitCrit[enemyIndex] = 0;
+  resolveDeath(world, enemyIndex);
+}
+
+/** HP zerado → Dying, com todos os efeitos do abate (contadores, drops, rank). */
+function resolveDeath(world: World, enemyIndex: number): void {
+  const { enemies } = world;
+  const typeIndex = enemies.typeIndex[enemyIndex]!;
   if (enemies.hp[enemyIndex]! <= 0) {
     enemies.state[enemyIndex] = EnemyState.Dying;
     enemies.stateTime[enemyIndex] = 0;
@@ -113,13 +140,26 @@ export function applyAbilityHit(world: World, enemyIndex: number): void {
     deathZ.push(enemies.posZ[enemyIndex]!);
     // Moeda de meta-progressão: cada abate rende bananas na hora (o cofre
     // persistido só é creditado no fim da run, pelo integrador).
-    world.bananasEarned += world.data.bananas.perKill;
+    world.bananasEarned += world.data.bananas.perKill * world.mods.banana;
     // Contadores de abate (conquistas e álbum leem no fim da run).
     world.kills++;
     world.killsByType[typeIndex] = world.killsByType[typeIndex]! + 1;
     // Drop de figurinha: rolado no RNG PRÓPRIO do álbum (dropRng) para não
     // tocar nas sequências do RNG da sim (determinismo/balance intactos).
     if (world.dropRng.next() < world.data.album.dropChance) {
+      world.cardsEarned[typeIndex] = world.cardsEarned[typeIndex]! + 1;
+    }
+    // Rank (2026-12-03): elite solta a raspadinha onde caiu; chefe derrotado
+    // rende o prêmio da vitória e a própria figurinha GARANTIDA — a vitória
+    // em si fecha no fim do tick (`tick.ts`).
+    const rank = enemies.rank[enemyIndex]!;
+    if (rank === EnemyRank.Elite) {
+      world.elitesKilled++;
+      world.pickups.push({ x: enemies.posX[enemyIndex]!, z: enemies.posZ[enemyIndex]! });
+    } else if (rank === EnemyRank.Boss && world.bossConfig !== null) {
+      world.boss.state = 'defeated';
+      world.boss.hp = 0;
+      world.bananasEarned += world.bossConfig.victoryBananas;
       world.cardsEarned[typeIndex] = world.cardsEarned[typeIndex]! + 1;
     }
   }

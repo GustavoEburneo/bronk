@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { World } from '../sim/world';
 import { EnemyState } from '../sim/enemyState';
 import { makeRng } from './jankTextures';
+import { enemyRadius } from '../sim/enemyRank';
 import type { GroundHeightFn } from './terrain';
 
 /**
@@ -28,6 +29,8 @@ export interface HitSparks {
   /** Meshes a adicionar na raiz da cena da partida (disposeHierarchy os solta). */
   readonly meshes: readonly THREE.Object3D[];
   update(world: World, frameDt: number): void;
+  /** Rajada de level-up (anéis + chafariz dourado) em (x, z). */
+  levelUp(x: number, z: number): void;
 }
 
 /** Faíscas simultâneas no teto (ring buffer; estouro recicla a mais velha). */
@@ -47,6 +50,9 @@ const DEATH_SPARKS = 13;
 /** Vida do anel de morte (s) e escala final em raios do tipo. */
 const RING_LIFETIME = 0.38;
 const RING_END_SCALE = 2.6;
+/** Level-up (2026-12-03): anel bem maior que o de morte + chafariz de faíscas. */
+const LEVEL_UP_RING_SCALE = 7;
+const LEVEL_UP_SPARKS = 26;
 
 export function createHitSparks(ground: GroundHeightFn): HitSparks {
   // --- Faíscas: tetraedros aditivos com cor por instância ---------------------
@@ -173,6 +179,13 @@ export function createHitSparks(ground: GroundHeightFn): HitSparks {
 
   return {
     meshes: [sparkMesh, ringMesh],
+    levelUp(x: number, z: number): void {
+      // Dois anéis (um largo, um curto) + chafariz dourado: o "subiu de nível".
+      const y = ground(x, z) + 1.1;
+      spawnRing(x, z, LEVEL_UP_RING_SCALE);
+      spawnRing(x, z, LEVEL_UP_RING_SCALE * 0.55);
+      spawnBurst(x, y, z, LEVEL_UP_SPARKS, 1.5, 2.8, 2.3, 0.4);
+    },
     update(world: World, frameDt: number): void {
       // Restart: o mundo novo recomeça o relógio — re-ancora a janela.
       if (world.tickCount < nextTick) nextTick = 0;
@@ -188,15 +201,17 @@ export function createHitSparks(ground: GroundHeightFn): HitSparks {
         const x = enemies.posX[i]!;
         const z = enemies.posZ[i]!;
         const type = types[enemies.typeIndex[i]!]!;
+        // Raio EFETIVO (elite é escalado): centro e anel acompanham o corpo.
+        const radius = enemyRadius(world, i);
         // Voadores (flyby) têm a altura de voo na geometria (2.2 r); os demais
         // estouram no centro do corpo (~1 raio acima do chão).
         const centerY =
-          ground(x, z) + type.radius * (type.behavior.kind === 'flyby' ? 2.2 : 1.0);
+          ground(x, z) + radius * (type.behavior.kind === 'flyby' ? 2.2 : 1.0);
         if (enemies.state[i] === EnemyState.Dying) {
           // Morte: explosão quente (laranja + brasa branca) e anel no chão.
           spawnBurst(x, centerY, z, DEATH_SPARKS, 1.25, 2.4, 1.1, 0.25);
           spawnBurst(x, centerY, z, 4, 1.0, 2.6, 2.3, 1.6);
-          spawnRing(x, z, type.radius * RING_END_SCALE);
+          spawnRing(x, z, radius * RING_END_SCALE);
         } else if (enemies.hitCrit[i]! === 1) {
           spawnBurst(x, centerY, z, CRIT_SPARKS, 1.1, 2.6, 1.5, 0.2);
         } else {

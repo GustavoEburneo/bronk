@@ -218,6 +218,19 @@ const THEME_CSS = `
   background: var(--ui-panel-hover);
   border-left-width: 8px;
 }
+/* Press: a peça afunda 2px — resposta imediata a clique/toque em TODO botão
+   do tema (telas e overlays). Só transform: nada de layout. */
+.sb-btn:active,
+.screen-primary:active,
+.screen-back:active,
+.screen-cards .screen-card:not(.locked):active,
+.menu-column .screen-card:not(.locked):active,
+#pause-overlay button:active,
+#death-overlay button:active,
+#orelhao-overlay button:active,
+#scratch-overlay button:active {
+  transform: translateY(2px);
+}
 /* Foco em peça chanfrada: anel INTERNO (outline morreria no clip). */
 .sb-btn:focus-visible,
 .sb-panel:focus-visible {
@@ -230,6 +243,7 @@ const THEME_CSS = `
    único — os módulos não precisam repetir o media query. */
 @media (prefers-reduced-motion: reduce) {
   #screens *, #hud *, #upgrade-overlay *, #pause-overlay *, #death-overlay *,
+  #orelhao-overlay *, #scratch-overlay *,
   .sb-title {
     animation: none !important;
     transition: none !important;
@@ -347,6 +361,7 @@ const THEME_CSS = `
   border-left: 5px solid var(--ui-yellow);
   clip-path: ${SB_CHAMFER};
   cursor: pointer;
+  transition: background-color 0.12s ease-out, transform 0.08s ease-out;
 }
 .screen-card::before { /* fita BR no topo (ex-grampo) */
   content: '';
@@ -523,22 +538,30 @@ const THEME_CSS = `
 }
 
 /* Coluna de botões do início: lower thirds empilhados, retos. */
+/* Desde 2026-12-03 (botão do desafio do dia): grade de 2 colunas — JOGAR e
+   DESAFIO ocupam a linha inteira, os secundários ficam 2×2. Cabe em 720p. */
 .menu-column {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
+  display: grid;
+  grid-template-columns: repeat(2, auto);
+  justify-content: center;
+  justify-items: stretch;
   gap: 14px;
 }
+.menu-play, .menu-daily { grid-column: 1 / -1; justify-self: center; }
 .menu-btn {
   width: clamp(220px, 32vw, 300px);
   min-height: 0;
-  padding: 14px 18px 10px;
+  padding: 18px 18px 13px; /* topo maior: a fita BR ocupa 6px */
   gap: 4px;
+  justify-content: center;
 }
 .menu-btn .card-key { margin-top: 0; }
 /* JOGAR: o único funcional — maior por forma (barra verde larga), não só cor. */
-.menu-play { border-left: 8px solid var(--ui-green); }
-.menu-play .card-name { font-size: 28px; color: var(--ui-yellow); }
+.menu-play { border-left: 8px solid var(--ui-green); padding-top: 22px; padding-bottom: 16px; }
+.menu-play .card-name { font-size: 34px; color: var(--ui-yellow); letter-spacing: 0.08em; }
+/* Desafio do dia: segundo botão, com o combo e o melhor resultado. */
+.menu-daily { border-left: 8px solid var(--ui-blue); }
+.menu-daily .daily-best { color: var(--ui-yellow); }
 /* Botão compacto: a placa sobe para o canto e não cobre o rótulo. */
 .menu-btn .card-stamp { top: -10px; right: -8px; font-size: 12px; }
 
@@ -612,12 +635,16 @@ const THEME_CSS = `
   /* Menu de início compacto: escudo, coluna e botões encolhem para os botões
      + aviso caberem sem rolagem; a placa de patrocínio encolhe para não
      cobrir os botões — mesma decisão do GDD (reduzir, não mover). */
-  .start-poster { padding: 16px 32px 38px; }
-  .menu-column { gap: 8px; }
-  .menu-btn { width: clamp(190px, 46vw, 250px); min-height: 0; padding: 10px 14px 4px; }
+  .start-poster { padding: 8px 28px 26px; }
+  /* padding-right: desloca a grade para a esquerda, livrando a placa do Pix. */
+  .menu-column { gap: 8px; padding-right: 90px; }
+  .menu-btn { width: clamp(170px, 28vw, 208px); min-height: 44px; padding: 11px 12px 6px; }
   .menu-btn .card-name { font-size: 16px; }
   .menu-btn .card-key { font-size: 11px; padding-top: 3px; }
-  .menu-play .card-name { font-size: 21px; }
+  .menu-play { padding-top: 11px; padding-bottom: 6px; }
+  .menu-play .card-name { font-size: 24px; }
+  /* Celular deitado: JOGAR e DESAFIO lado a lado (a altura é o recurso raro). */
+  .menu-play, .menu-daily { grid-column: auto; justify-self: stretch; }
   .dev-box { right: 8px; bottom: 8px; width: 148px; font-size: 11px; }
   .dev-copy { font-size: 11px; padding: 5px 8px; }
   .dev-caption { font-size: 10px; }

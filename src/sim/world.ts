@@ -5,6 +5,7 @@ import type { Rng } from './rng';
 import { mulberry32 } from './rng';
 import { albumDamageBonus } from '../data/album';
 import type { SpawnPhase } from '../data/enemies';
+import type { HazardDef } from '../data/maps';
 import type { CardPool, EnemyPool, OrbPool } from './pool';
 import { createCardPool, createEnemyPool, createOrbPool } from './pool';
 import type { EffectiveStats } from './stats';
@@ -28,7 +29,9 @@ export type SimEvent =
   | { type: 'levelUp'; level: number }
   | { type: 'playerDied' }
   /** Orelhão atendido (2026-11-24): prêmio em bananas já creditado na run. */
-  | { type: 'orelhaoAnswered'; x: number; z: number; reward: number };
+  | { type: 'orelhaoAnswered'; x: number; z: number; reward: number }
+  /** Chefe derrotado (2026-12-03): a run fechou em `victory` neste tick. */
+  | { type: 'bossDefeated' };
 
 /**
  * Fase do cronograma de spawn compilada por `createWorld` para forma indexada
@@ -54,6 +57,93 @@ export interface OrelhaoState {
   /** Abates mínimos para atender este aparelho. */
   requirement: number;
   answered: boolean;
+}
+
+/** Item no chão (2026-12-03): hoje só a raspadinha, drop de elite. */
+export interface PickupState {
+  x: number;
+  z: number;
+}
+
+/** Raspadinha aberta; ver `sim/scratchCard.ts`. */
+export interface ScratchCardState {
+  /** Índices em `data.upgrades` dos prêmios (1, 3 ou 5), na ordem de revelação. */
+  prizes: number[];
+}
+
+/** Chefe do mapa compilado para índices (a sim não faz lookup de string no tick). */
+export interface CompiledBoss {
+  typeIndex: number;
+  atSec: number;
+  summonTypeIndex: number;
+  summonCount: number;
+  summonEverySec: number;
+  summonRadius: number;
+  spawnRateMult: number;
+  victoryBananas: number;
+}
+
+/** Veículo da cidade na run; ver `sim/systems/hazards.ts`. */
+export interface HazardState {
+  state: 'idle' | 'warning' | 'passing';
+  /** Relógio da próxima passagem (vale em `idle`). */
+  nextAt: number;
+  /** Contagem regressiva do aviso (vale em `warning`). */
+  timer: number;
+  /** Eixo do movimento: 0 = ao longo de X, 1 = ao longo de Z. */
+  axis: 0 | 1;
+  /** Sentido (+1/−1) e coordenada fixa da faixa no eixo perpendicular. */
+  dir: 1 | -1;
+  lane: number;
+  /** FRENTE do veículo no eixo do movimento (e a do tick anterior, p/ render). */
+  pos: number;
+  prevPos: number;
+  /** Avisos dados e passagens completas (a apresentação lê por diferença). */
+  warnings: number;
+  passes: number;
+}
+
+/** Situação do chefe na run; `hp`/`x`/`z` valem enquanto `state === 'alive'`. */
+export interface BossState {
+  state: 'pending' | 'alive' | 'defeated';
+  hp: number;
+  maxHp: number;
+  x: number;
+  z: number;
+  summonTimer: number;
+}
+
+/** Proposta do orelhão aberta (2026-12-03); ver `sim/orelhaoOffer.ts`. */
+export interface OrelhaoOfferState {
+  /** Índice em `data.orelhaoOffers`. */
+  offerIndex: number;
+  /** Bananas pagas na RECUSA (o requisito do orelhão atendido). */
+  declineReward: number;
+  /** Meta de abates se a proposta for `killTarget`; 0 nas demais. */
+  killTarget: number;
+}
+
+/** Contrato do orelhão em andamento; ver `systems/contract.ts`. */
+export interface ContractState {
+  offerIndex: number;
+  remainingSec: number;
+  durationSec: number;
+  /** `world.kills` no momento do aceite (o progresso é a diferença). */
+  killsAtStart: number;
+  killTarget: number;
+}
+
+/**
+ * Multiplicadores TEMPORÁRIOS de contrato, todos 1 sem contrato ativo. Lidos
+ * no ponto de uso por spawn, XP, bananas e movimento dos inimigos — `x * 1`
+ * é exato em ponto flutuante, então runs sem contrato são bit a bit as de
+ * antes (determinismo e cenários congelados intactos).
+ */
+export interface ContractMods {
+  spawnRate: number;
+  xp: number;
+  banana: number;
+  enemySpeed: number;
 }
 
 export interface PlayerState {
@@ -146,7 +236,8 @@ export interface World {
   tickCount: number;
   /** Tempo simulado em segundos. */
   time: number;
-  status: 'running' | 'gameOver';
+  /** `victory` (2026-12-03): chefe derrotado; congela o mundo como `gameOver`. */
+  status: 'running' | 'gameOver' | 'victory';
   player: PlayerState;
   enemies: EnemyPool;
   orbs: OrbPool;
@@ -166,6 +257,12 @@ export interface World {
   /** Abates NESTA run (total e por tipo, alinhado com `data.enemyTypes`). */
   kills: number;
   killsByType: number[];
+  /**
+   * Orbes de XP coletados NESTA run (2026-12-03). Só a apresentação lê (som
+   * de coleta, por diferença entre frames — padrão "estado + janela", que não
+   * perde nada em frames com vários ticks); nenhum sistema da sim depende dele.
+   */
+  orbsCollected: number;
   /**
    * Figurinhas dropadas NESTA run por tipo (alinhado com `data.enemyTypes`).
    * Creditadas ao álbum persistido no fim da run, como as bananas.
@@ -187,6 +284,42 @@ export interface World {
    * continuam reproduzindo as runs congeladas dos testes.
    */
   readonly orelhaoRng: Rng;
+  /**
+   * RNG PRÓPRIO dos eventos da leva de 2026-12-03 (elites, chefe, raspadinha,
+   * veículos): como `dropRng`/`orelhaoRng`, nunca toca o RNG da sim.
+   */
+  readonly eventRng: Rng;
+  /** Elites do mapa: tipo (índice; -1 = mapa sem elite) e horários. */
+  readonly eliteTypeIndex: number;
+  readonly eliteTimes: readonly number[];
+  elitesSpawned: number;
+  elitesKilled: number;
+  /** Chefe do mapa compilado, ou null em mapa sem chefe. */
+  readonly bossConfig: CompiledBoss | null;
+  boss: BossState;
+  /**
+   * Escala da taxa de spawn normal: 1, ou `boss.spawnRateMult` enquanto o
+   * chefe vive (a horda "abre alas"). Lida em `enemySpawn`.
+   */
+  spawnRateScale: number;
+  /** Veículo do mapa (dado), ou null em mapa sem ele; e o estado na run. */
+  readonly hazardConfig: HazardDef | null;
+  hazard: HazardState;
+  /** Raspadinhas no chão (drop de elite). */
+  pickups: PickupState[];
+  pickupsCollected: number;
+  /** Raspadinha aberta, ou null. Bloqueia a sim como o Panfleto. */
+  scratchCard: ScratchCardState | null;
+  scratchCardsClaimed: number;
+  /** Proposta do orelhão aberta, ou null. Bloqueia a sim como o Panfleto. */
+  orelhaoOffer: OrelhaoOfferState | null;
+  /** Contrato em andamento (um por vez), ou null. */
+  contract: ContractState | null;
+  /** Multiplicadores do contrato ativo (todos 1 sem contrato). */
+  mods: ContractMods;
+  /** Contratos cumpridos/perdidos NESTA run (a apresentação lê por diferença). */
+  contractsWon: number;
+  contractsLost: number;
   /** Level-ups aguardando escolha, incluindo o da escolha aberta. */
   pendingLevelUps: number;
   /** Escolha aberta, ou null. Abre no fim do tick (a morte no tick vence). */
@@ -201,6 +334,18 @@ export interface World {
  * (afterFrame) mostra o fim de run e credita as bananas sem código especial.
  * Sem evento `playerDied`: a desistência não toca o som de morte.
  */
+/**
+ * A sim está esperando uma DECISÃO do jogador (Panfleto, proposta do orelhão
+ * ou raspadinha)? Enquanto for true o gameLoop não chama `tick`, o menu de pausa
+ * não abre e o ponteiro fica solto. Ponto único: overlay novo que pausa a sim
+ * entra AQUI, não espalhado pelos consumidores.
+ */
+export function isSimBlocked(world: World): boolean {
+  return (
+    world.upgradeChoice !== null || world.orelhaoOffer !== null || world.scratchCard !== null
+  );
+}
+
 export function abandonRun(world: World): void {
   if (world.status !== 'running') return;
   world.status = 'gameOver';
@@ -278,6 +423,29 @@ export function createWorld(data: GameData, rng: Rng, selection: MatchSelection)
     (copies) => 1 + albumDamageBonus(data.album, copies),
   );
 
+  // Elite e chefe do mapa, compilados para índices (ids validados no boot).
+  const typeIndexOf = (id: string): number => {
+    const index = data.enemyTypes.findIndex((type) => type.id === id);
+    if (index < 0) throw new Error(`tipo de inimigo desconhecido no mapa ${map.id}: ${id}`);
+    return index;
+  };
+  const eliteTypeIndex = map.elite === undefined ? -1 : typeIndexOf(map.elite.typeId);
+  const eliteTimes = map.elite === undefined ? [] : [...map.elite.atSec];
+  const bossConfig: CompiledBoss | null =
+    map.boss === undefined
+      ? null
+      : {
+          typeIndex: typeIndexOf(map.boss.typeId),
+          atSec: map.boss.atSec,
+          summonTypeIndex: typeIndexOf(map.boss.summonTypeId),
+          summonCount: map.boss.summonCount,
+          summonEverySec: map.boss.summonEverySec,
+          summonRadius: map.boss.summonRadius,
+          spawnRateMult: map.boss.spawnRateMult,
+          victoryBananas: map.boss.victoryBananas,
+        };
+  const baseDropSeed = (selection.dropSeed ?? DEFAULT_DROP_SEED) >>> 0;
+
   const upgradeStacks = new Array<number>(data.upgrades.length).fill(0);
   const stats = createEffectiveStats(data, character, upgradeStacks, talentRanks);
   return {
@@ -320,12 +488,43 @@ export function createWorld(data: GameData, rng: Rng, selection: MatchSelection)
     talentRanks,
     bananasEarned: 0,
     kills: 0,
+    orbsCollected: 0,
     killsByType: new Array<number>(data.enemyTypes.length).fill(0),
     cardsEarned: new Array<number>(data.enemyTypes.length).fill(0),
     albumDamageMult,
     dropRng: mulberry32((selection.dropSeed ?? DEFAULT_DROP_SEED) >>> 0),
     orelhoes: [],
     orelhaoRng: mulberry32((((selection.dropSeed ?? DEFAULT_DROP_SEED) >>> 0) ^ 0x03e1f0e) >>> 0),
+    eventRng: mulberry32((baseDropSeed ^ 0x0e7e17) >>> 0),
+    eliteTypeIndex,
+    eliteTimes,
+    elitesSpawned: 0,
+    elitesKilled: 0,
+    bossConfig,
+    boss: { state: 'pending', hp: 0, maxHp: 0, x: 0, z: 0, summonTimer: 0 },
+    spawnRateScale: 1,
+    hazardConfig: map.hazard ?? null,
+    hazard: {
+      state: 'idle',
+      nextAt: map.hazard?.firstAtSec ?? 0,
+      timer: 0,
+      axis: 0,
+      dir: 1,
+      lane: 0,
+      pos: 0,
+      prevPos: 0,
+      warnings: 0,
+      passes: 0,
+    },
+    pickups: [],
+    pickupsCollected: 0,
+    scratchCard: null,
+    scratchCardsClaimed: 0,
+    orelhaoOffer: null,
+    contract: null,
+    mods: { spawnRate: 1, xp: 1, banana: 1, enemySpeed: 1 },
+    contractsWon: 0,
+    contractsLost: 0,
     pendingLevelUps: 0,
     upgradeChoice: null,
     stats,

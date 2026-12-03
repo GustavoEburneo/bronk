@@ -39,6 +39,11 @@ export interface EnemyPool {
   hitTick: Int32Array;
   hitDamage: Float32Array;
   hitCrit: Uint8Array;
+  /**
+   * Rank (2026-12-03): 0 normal, 1 elite, 2 chefe (`EnemyRank`). Elite escala
+   * raio/HP/dano/XP do tipo; chefe é tipo próprio, imune a empurrão.
+   */
+  rank: Uint8Array;
 }
 
 export interface OrbPool {
@@ -99,6 +104,7 @@ export function createEnemyPool(capacity: number): EnemyPool {
     hitTick: new Int32Array(capacity).fill(-1),
     hitDamage: new Float32Array(capacity),
     hitCrit: new Uint8Array(capacity),
+    rank: new Uint8Array(capacity),
   };
 }
 
@@ -113,6 +119,7 @@ export function allocEnemy(pool: EnemyPool): number {
   pool.hitTick[i] = -1;
   pool.hitDamage[i] = 0;
   pool.hitCrit[i] = 0;
+  pool.rank[i] = 0;
   return i;
 }
 
@@ -133,6 +140,7 @@ export function freeEnemy(pool: EnemyPool, index: number): void {
     pool.projectileHitCooldown[index] = pool.projectileHitCooldown[last]!;
     pool.hitTick[index] = pool.hitTick[last]!;
     pool.hitDamage[index] = pool.hitDamage[last]!;
+    pool.rank[index] = pool.rank[last]!;
     pool.hitCrit[index] = pool.hitCrit[last]!;
   }
   pool.count = last;

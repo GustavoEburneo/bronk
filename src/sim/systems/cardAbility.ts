@@ -1,3 +1,4 @@
+import { enemyRadius } from '../enemyRank';
 import type { World } from '../world';
 import type { AbilityDef } from '../../data/characters';
 import { CARD_FLIGHT_TIMEOUT, PROJECTILE_HIT_COOLDOWN } from '../../data/characters';
@@ -149,16 +150,15 @@ function tryLaunchCard(world: World, ability: CardsAbility): boolean {
  * tick (count = feridos por esta carta neste tick) antes dos `enemyDied`s.
  */
 function damageEnemiesTouching(world: World, c: number, cardRadius: number): void {
-  const { enemies, cards, data } = world;
+  const { enemies, cards } = world;
   const cardX = cards.posX[c]!;
   const cardZ = cards.posZ[c]!;
-  const types = data.enemyTypes;
 
   beginHitBatch();
   for (let i = 0; i < enemies.count; i++) {
     if (enemies.state[i] !== EnemyState.Chasing) continue;
     if (enemies.projectileHitCooldown[i]! > 0) continue;
-    const hitRadius = cardRadius + types[enemies.typeIndex[i]!]!.radius;
+    const hitRadius = cardRadius + enemyRadius(world, i);
     const dx = enemies.posX[i]! - cardX;
     const dz = enemies.posZ[i]! - cardZ;
     if (dx * dx + dz * dz > hitRadius * hitRadius) continue;

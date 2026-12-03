@@ -3,9 +3,10 @@ import type { SimEvent } from '../sim/world';
 /**
  * Teto global de vozes de efeito simultâneas (TECH, "Teto de vozes e
  * throttle"). Evento que chega com o teto cheio é DESCARTADO, nunca
- * enfileirado.
+ * enfileirado. Subiu de 8 para 16 em 2026-12-03: o teto agora é dividido
+ * com os sons de orbe e de morte (level-up, dano e vinhetas não disputam).
  */
-export const MAX_SFX_VOICES = 8;
+export const MAX_SFX_VOICES = 16;
 
 /**
  * Intervalo mínimo entre dois sons de hit, em segundos (teto de 10 hits/s do

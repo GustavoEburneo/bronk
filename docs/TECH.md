@@ -26,7 +26,9 @@
 
 - **60 FPS com 500 inimigos vivos** em desktop médio; tempo de simulação < 4 ms/frame.
 - Medição pelo próprio HUD: FPS (média móvel dos deltas de rAF), `simMs` (cronômetro em volta dos
-  ticks) e `renderMs` (em volta do draw), nos pixel ratios 1 e 1.5.
+  ticks) e `renderMs` (em volta do draw), nos pixel ratios 1 e 1.5. A linha fica OCULTA para o
+  jogador desde o passe de polimento de 2026-12-03: aparece com `?debug=1` na URL ou alternando
+  com **F3** durante a run; o texto segue sempre no DOM (o harness lê o `textContent` de `#hud`).
 - Se `simMs` estoura, o gargalo é CPU/simulação; se o FPS cai com `simMs` baixo, é GPU/render.
 - **As cartas do carteiro entram neste orçamento, sem orçamento novo**: o pior caso técnico é a
   capacidade do pool, **`CARD_POOL_CAPACITY = 32`** (constante em `characters.ts`); em jogo o teto
@@ -678,7 +680,7 @@ falhar ou não existir `AudioContext`, o módulo fica mudo em silêncio.
 20 hits/s não viram 20 osciladores/s: **(1)** o próprio contrato do `enemyHit` já agrega — o
 pulso da fumaça que acerta N inimigos é UM evento e toca UM som ("1 som por ativação por tick,
 nunca 1 por inimigo" é regra de design do GDD, inegociável); **(2)** teto global
-**`MAX_SFX_VOICES = 8`** vozes simultâneas — evento que chega com o teto cheio é descartado,
+**`MAX_SFX_VOICES = 16`** (8 até 2026-12-03; o teto passou a ser dividido com orbe e morte) vozes simultâneas — evento que chega com o teto cheio é descartado,
 nunca enfileirado; **(3)** intervalo mínimo de re-disparo **por tipo de som**: hit com
 **`HIT_MIN_INTERVAL = 0,1 s`** (teto de 10 hits/s fixado no GDD; excedente descartado, nunca
 enfileirado — som atrasado é pior que ausente). Buffers de ruído são pré-gerados no unlock e
@@ -809,6 +811,162 @@ timeout. Para não repetir:
 - Estado de entidade como máquina de estados explícita.
 - Objetos criados em rajada usam pool.
 - Nunca commitar segredos.
+
+## Leva "Dopamina e Identidade" *(novo em 2026-12-03)*
+
+### Sinais de apresentação por diferença de estado (`sim/runSignals.ts`)
+
+`world.events` guarda só o lote do ÚLTIMO tick: em frame com vários ticks o que veio antes se
+perde (aceito para o toc de hit). Os sons e efeitos novos **não** usam eventos: o integrador
+chama `createRunSignalReader().collect(world)` UMA vez por frame, que compara contadores e
+marcas de tick do world com a linha de base do frame anterior e devolve `RunSignals`
+(level-ups, orbes, abates, abates pesados, dano sofrido, figurinhas por tipo, orelhões tocando
+e atendidos, fim de run). Regras:
+
+- Leitor puro: não escreve no world, não consome RNG. O único campo novo da sim é o contador
+  `world.orbsCollected`, que nenhum sistema lê.
+- Mundo novo (referência trocada ou `tickCount` voltando) refaz a linha de base **sem** sinais —
+  `?melhorias=`/`?tempo=` não viram rajada no primeiro frame.
+- Sinal novo = contador/marca no world + diferença aqui. Não crie `SimEvent` para apresentação.
+
+### Combo e efeitos de tempo (`app/combo.ts`, `app/timeFx.ts`)
+
+- **Combo** é apresentação: vive fora do world, contado pelos abates do frame com janela de 3 s
+  no relógio da SIM (não morre na pausa nem na escolha de melhoria).
+- **Hit-stop/câmera lenta**: `GameLoopDeps.getTimeScale()` multiplica só o tempo que ENTRA no
+  acumulador. A sim segue em `SIM_DT` fixo — muda quantos ticks rodam por segundo de parede,
+  nunca o resultado. Escala 0 não zera o acumulador (a interpolação não salta). `frameDt` cru
+  segue indo ao `draw`: partículas e câmera não congelam.
+- **Tremor de câmera genérico**: `renderer.addTrauma(0..1)`, decaimento linear e deslocamento
+  pelo quadrado, no relógio de frame. O tranco de dano sofrido (derivado de `lastHitTick`)
+  continua como estava.
+- "Reduzir efeitos" (configuração) desliga hit-stop, tremor extra, bordões e a animação da
+  cerimônia; quem decide é o integrador (`main.ts`).
+
+### Áudio v2 (`audio/sfx.ts`, `audio/music.ts`)
+
+- Dois barramentos sob o master: `sfx` e `music` (volume próprio, `setMusicVolume`).
+- `sfx.ts`: vozes one-shot que se limpam no `ended` e entram no mesmo registro de vozes do toc
+  (o `endMatch` para todas). Repetitivos (orbe, morte) têm throttle por relógio real e
+  disputam `MAX_SFX_VOICES`; raros (level-up, dano, vinhetas) tocam sempre.
+- `music.ts`: sequenciador de 16 passos agendado no relógio do `AudioContext` com 0,3 s de
+  antecedência; camadas ligam por intensidade (`layersFor`, puro e testável). Intensidade =
+  75% horda (vivos/220) + 25% combo (/60), suavizada.
+- Contrato inalterado: tudo degrada para silêncio, nada lança, nada loga.
+
+### Cerimônia de fim de run (`meta/runCeremony.ts`, `ui/deathOverlay.ts`)
+
+O integrador fotografa o cofre (`bananas`, `albumCopiesArray()`) ANTES do `recordRun` e monta o
+resumo com `buildRunCeremony` (puro). O overlay cria todo o DOM de uma vez com a classe
+`pending` e a linha do tempo só a remove; pular (clique fora dos botões) = remover todas e
+escrever os valores finais. Os ids do harness (`#death-overlay`, `#death-stats`,
+`#restart-btn`, `#menu-btn`) não mudaram.
+
+### Propostas e contratos do orelhão (`sim/orelhaoOffer.ts`, `sim/systems/contract.ts`)
+
+- **Bloqueio da sim em ponto único**: `isSimBlocked(world)` (`sim/world.ts`) responde "a sim
+  espera uma decisão do jogador?" — hoje Panfleto OU proposta. `gameLoop`, `togglePause` e a
+  soltura do ponteiro consultam SÓ esse predicado. Overlay novo que pausa a sim entra nele.
+- **Proposta**: `updateOrelhoes` marca o aparelho como atendido e chama `openOffer` (sorteio em
+  `orelhaoRng`); as bananas do requisito só saem em `declineOffer`. Com contrato em andamento
+  ou morte no mesmo tick, paga direto (regra de 2026-11-24). `openPendingUpgradeChoice` não
+  abre com proposta pendente; `acceptOffer`/`declineOffer` chamam-no ao resolver.
+- **Multiplicadores temporários**: `world.mods` (`spawnRate`, `xp`, `banana`, `enemySpeed`),
+  todos 1 fora de contrato e lidos NO PONTO DE USO (`enemySpawn`, `xpOrbs`, `combat`,
+  `enemyAI`). Nunca em `world.stats` — o cache é recalculado a cada melhoria e apagaria o
+  efeito. `x * 1` é exato em ponto flutuante: runs sem contrato são bit a bit as de antes.
+- **Contrato**: `updateContract` roda logo após `updateOrelhoes`; no-op sem contrato. Bico
+  cumprido soma `pendingLevelUps` (escolha extra, sem subir de nível).
+- Override de verificação: `?proposta=<id>`.
+
+### Elites, chefe, raspadinha e vitória (`sim/enemyRank.ts`, `sim/systems/scheduledSpawns.ts`, `sim/scratchCard.ts`)
+
+- **Rank no pool**: `enemies.rank` (Uint8: 0 normal, 1 elite, 2 chefe), zerado em `allocEnemy` e
+  copiado no swap-remove. Elite = o tanque do mapa com os multiplicadores de `data.elite`
+  (HP, dano de contato, XP, escala); chefe = tipo próprio (`betoneira`, `carroovo`, `trio`),
+  fora de todo `spawnSchedule` (validado no boot).
+- **Raio efetivo**: `enemyRadius(world, i)` é a única fonte para contato, cartas, clamp de
+  arena e faíscas. Mordida e fumaça usam `reachDistanceSq` — elite e chefe são medidos até a
+  BORDA; inimigo comum segue medido ao centro, sem nenhuma conta nova (cenários congelados
+  não mudam). Por isso `validate.ts` tira os chefes do `MAX(enemyTypes.radius)`.
+- **`eventRng`** = `mulberry32(dropSeed ^ 0x0e7e17)`: toda aleatoriedade desta leva (ângulo de
+  chegada, convocação do chefe, prêmios da raspadinha). O RNG da sim não ganha consumo.
+- **`updateScheduledSpawns`** (logo após `updateEnemySpawn`): laço por relógio como o dos
+  orelhões; no-op exato antes do horário e em mapa sem `elite`/`boss`. Pool cheio não adia —
+  o agendado toma o último slot. Com o chefe vivo, `world.spawnRateScale` reduz o spawn
+  normal e `world.boss` guarda HP/posição para a HUD (sem varrer o pool no render).
+- **Chefe**: imune a empurrão (`applyKnockback`), convoca `summonCount` reforços em anel a
+  cada `summonEverySec`. Ao morrer: `boss.state = 'defeated'`, prêmio em bananas e figurinha
+  garantida; a **vitória** fecha no FIM do tick (`status = 'victory'` + evento `bossDefeated`).
+  `contactDamage` não fere depois de o chefe cair — morrer no tick da vitória não existe.
+- **Raspadinha**: elite morto empilha um item em `world.pickups`; `updatePickups` (após
+  `updateContract`) abre `world.scratchCard` ao encostar. Os prêmios (1/3/5 melhorias, pesos
+  em `data.raspadinha.prizeCounts`) são sorteados NA ABERTURA e aplicados em
+  `claimScratchCard` — raspar é só apresentação. `isSimBlocked` inclui o cartão.
+- **Status**: quem checava `=== 'gameOver'` passa a checar `!== 'running'`. O fechamento
+  (cofre, cerimônia) é o mesmo; a tela troca só título e rótulo do tempo.
+- **Cofre (aditivo, sem subir versão)**: `RunRecord.won`/`scratchCards` (opcionais) e
+  `lifetime.victories`/`mapsWon`/`scratchCards`; condições novas `victories`, `mapWon`,
+  `mapsWon`, `scratchCards`.
+- **Testes**: `disableScheduledEvents(data)` tira elites/chefe dos mapas — usado no
+  `balance.sim.test.ts` (as métricas do GDD medem o kit contra a horda comum). O
+  `difficulty.sim.test.ts` roda COM os eventos e segue dentro das faixas.
+- **Depuração**: `?tempo=599` chega ao chefe (os elites atrasados nascem juntos);
+  `?raspadinha=1` abre um cartão na criação do mundo.
+
+### Veículos da cidade (`sim/systems/hazards.ts`, `render/hazardView.ts`)
+
+- **Dado**: `MapDef.hazard` (veículo, horários, aviso, faixa, velocidade, danos). Mapa sem o
+  campo = sistema desligado (`world.hazardConfig === null`).
+- **Sistema** `updateHazards` entre `updateAbility` e `updateXpOrbs`: ciclo
+  `idle → warning → passing`. A faixa é fixada no início do aviso, passando pela posição do
+  player; eixo, sentido e intervalo saem do `eventRng`. No-op exato antes do 1º horário.
+- **Dano único por passagem**: fere quem a FRENTE do veículo cruza no tick (varredura
+  `(pos anterior, pos]`), dentro de `laneHalfWidth + raio`. Sem colisão de cenário — a decisão
+  de simulação 2D sem obstáculos continua valendo.
+- **Helpers extraídos**: `hitPlayer(world, baseDamage)` (armor, i-frames, registro, morte) em
+  `contactDamage.ts`; `applyFlatHit(world, i, damage)` em `combat.ts` (dano fixo sem crítico,
+  álbum ou empurrão, e sem tocar o RNG da sim), que compartilha `resolveDeath` com
+  `applyAbilityHit` — abate por veículo rende XP, bananas, figurinha e raspadinha como
+  qualquer outro.
+- **Apresentação**: `world.hazard.warnings` vira o sinal `hazardWarnings` (buzina + toast);
+  o render interpola `prevPos → pos` e assenta faixa e veículo no relevo.
+- **Testes**: `hazards.test.ts`. `disableScheduledEvents` também remove o veículo; o cenário
+  imortal do `difficulty.sim.test.ts` passou a usá-lo (mede o mix de spawn, não os eventos).
+- **Depuração**: `?tempo=119` chega ao primeiro veículo em 1 s.
+
+### Desafio do dia (`data/daily.ts`, `meta/metaStore.ts`, `main.ts`)
+
+- **Puro**: `dailyChallengeFor(dateKey, data)` devolve semente, personagem e mapa por hash
+  FNV-1a da data (três hashes independentes). `brasiliaDateKey(nowMs)` converte um instante
+  na chave do dia (UTC−3 fixo). A sim não conhece "desafio": recebe só a semente e os arrays
+  de talentos/álbum zerados.
+- **Integração**: `main.ts` guarda `activeDaily`; `createStartingWorld` troca a semente pela
+  do dia (o `?seed=` é ignorado no desafio) e zera talentos/álbum. "Jogar de novo" repete a
+  mesma run. Bananas, figurinhas e conquistas entram no cofre como em qualquer run.
+- **Cofre (aditivo)**: `daily: { "AAAA-MM-DD": { timeSec, kills, level, won } }`, só o melhor
+  por dia (`isBetterDaily`), 30 dias mais recentes. API: `dailyBest`, `recordDaily`.
+- **UI**: botão `#daily-btn` na tela de início (textos relidos a cada `show()`); faixa
+  `.death-daily` com `#share-btn` na tela de fim. `ui/copyText.ts` é o helper único de cópia
+  (Clipboard API → campo manual), usado também pelo Pix.
+- **Menu**: `.menu-column` virou grade de 2 colunas (JOGAR e DESAFIO na linha inteira no
+  desktop; lado a lado no celular deitado) para caber sem rolagem.
+- **Depuração**: `?desafio=AAAA-MM-DD` força a data.
+
+### Picos do olhar por mouse (`app/mouseLook.ts`, `app/lookSpikeFilter.ts`) *(2026-12-03)*
+
+Sintoma relatado: a câmera às vezes dá um "flick" sozinha ao girar com o mouse. Causa
+provável (não reproduzida em headless): eventos isolados de `movementX/Y` inflados pelo
+navegador com pointer lock. Duas defesas:
+
+- O lock é pedido com `unadjustedMovement: true` (entrada crua, sem aceleração do sistema);
+  `NotSupportedError` → cai para o lock comum e não tenta de novo.
+- `lookSpikeFilter`: evento > 100 px E > 6× o ritmo recente fica retido; o seguinte confirma
+  (mesma direção, ≥ 25% do tamanho, em até 80 ms) ou o retido é descartado. Flick real paga
+  no máximo 1 evento de atraso; movimento normal não é tocado. O teto fixo de 500 px e o
+  descarte dos 2 eventos pós-lock continuam.
+- Efeito colateral esperado: com entrada crua a sensibilidade pode mudar um pouco para quem
+  usa aceleração do mouse no sistema (ajustável nas Configurações).
 
 ## Definição de pronto
 

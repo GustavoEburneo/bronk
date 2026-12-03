@@ -22,7 +22,8 @@ export function updateXpOrbs(world: World, dt: number): void {
     if (distSq <= collectSq) {
       const xpValue = orbs.xpValue[i]!;
       freeOrb(orbs, i);
-      collectXp(world, xpValue * world.stats.xpGainMultiplier);
+      world.orbsCollected++;
+      collectXp(world, xpValue * world.stats.xpGainMultiplier * world.mods.xp);
     } else if (distSq <= magnetSq) {
       const dist = Math.sqrt(distSq);
       const step = Math.min(data.xp.magnetSpeed * dt, dist);
