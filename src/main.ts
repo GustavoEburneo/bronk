@@ -49,6 +49,7 @@ import { createScratchOverlay } from './ui/scratchOverlay';
 import { WeaponFxKind } from './sim/weaponState';
 import { requestMobileFullscreen } from './app/fullscreen';
 import { createTouchControls } from './ui/touchControls';
+import { createControlsHint } from './ui/controlsHint';
 import type { ScreenFlowEntry } from './ui/screens/screenFlow';
 import { createScreenFlow } from './ui/screens/screenFlow';
 import type { RunRecord } from './meta/metaStore';
@@ -437,6 +438,8 @@ window.addEventListener('keydown', (event) => {
 // botões de pulo/pausa na camada da HUD (somem com ela no menu). Criar sempre
 // é inofensivo: os listeners filtram pointerType 'touch' e os botões só
 // aparecem em (pointer: coarse). Vida do APP, como teclado e mouse.
+// Dica de controles das primeiras runs (some sozinha; ver o módulo).
+const controlsHint = createControlsHint(document.body);
 const touch = createTouchControls(canvas, hudElement, {
   nudgeLook: (deltaX, deltaY) => mouseLook.nudge(deltaX, deltaY),
   togglePause: () => {
@@ -536,6 +539,7 @@ function startMatch(picked: MatchSelection, daily: DailyChallenge | null = null)
       if (signals.runEnded) timeFx.reset();
 
       hud.update(currentWorld, perf, { signals, combo, reduceEffects });
+      controlsHint.update(currentWorld);
       // O áudio lê world.events (toc de hit, com dedup por tickCount) e os
       // sinais do frame (demais sons e a batida) — nunca consome o world.
       audio.update(currentWorld, {
@@ -624,6 +628,7 @@ function returnToMenu(entry: ScreenFlowEntry = 'character'): void {
   loop = null;
   overlay.hide();
   pauseOverlay.hide();
+  controlsHint.hide();
   renderer.endMatch();
   audio.endMatch();
   // Pools da sim são arrays simples: soltar a referência basta.
@@ -696,6 +701,9 @@ function recordDebugFrame(
   if (signals.contractsWon > 0) logEvent('contrato do orelhão cumprido');
   if (signals.contractsLost > 0) logEvent('contrato do orelhão perdido');
   if (signals.hazardWarnings > 0) logEvent('veículo vindo (buzina)');
+  if (signals.deliveryWarnings > 0) logEvent('caiu do caminhão (entrega de arma)');
+  if (signals.cratesTaken > 0) logEvent('caixote pego');
+  if (signals.deliveriesExpired > 0) logEvent('o povo levou os caixotes');
   if (signals.scratchCards > 0) logEvent('baú/raspadinha recolhido');
   if (signals.miniBossArrived) logEvent('mini-chefe chegou');
   if (signals.miniBossDefeated) logEvent('mini-chefe derrotado');

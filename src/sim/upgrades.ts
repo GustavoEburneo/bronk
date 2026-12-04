@@ -11,6 +11,7 @@
  */
 import type { GameData } from '../data/tables';
 import { UPGRADE_CHOICE_COUNT } from '../data/upgrades';
+import { MAX_WEAPONS } from '../data/weapons';
 import type { World } from './world';
 import { recomputeEffectiveStats } from './stats';
 
@@ -22,12 +23,37 @@ export function findUpgradeIndex(data: GameData, id: string): number {
   throw new Error(`melhoria desconhecida: ${id}`);
 }
 
+/** Quantas armas diferentes o jogador tem (stack ≥ 1), dado um vetor de stacks. */
+export function countOwnedWeapons(world: World, stacks: readonly number[]): number {
+  let owned = 0;
+  for (const slot of world.weapons.slots) {
+    if (stacks[slot]! > 0) owned++;
+  }
+  return owned;
+}
+
+/**
+ * A melhoria `index` pode ser OFERECIDA (Panfleto, raspadinha) com os stacks
+ * `stacks`? Não-fallback, abaixo do teto, sem filtro de outro personagem e —
+ * desde 2026-12-04 — arma só se o jogador JÁ tem: arma nova vem só do "Caiu
+ * do Caminhão" (`systems/delivery.ts`).
+ */
+export function isOfferable(world: World, index: number, stacks: readonly number[]): boolean {
+  const def = world.data.upgrades[index]!;
+  if (def.isFallback === true) return false;
+  if (stacks[index]! >= def.maxStacks) return false;
+  if (def.weapon !== undefined && stacks[index]! === 0) return false;
+  const equippedId = world.data.characters[world.characterIndex]!.id;
+  return def.characterId === undefined || def.characterId === equippedId;
+}
+
 /**
  * Aplica uma melhoria: incrementa o stack, recalcula os stats efetivos e
  * aplica a cura instantânea (clampada no maxHp JÁ melhorado — a marmita cura
  * contra o novo máximo). Lança se a melhoria já estiver no teto ou se for
- * filtrada (`characterId`) para outro personagem — build inválida é bug do
- * chamador, nunca estado alcançável pelo jogo.
+ * filtrada (`characterId`) para outro personagem, ou se for uma arma NOVA com
+ * as `MAX_WEAPONS` vagas cheias — build inválida é bug do chamador, nunca
+ * estado alcançável pelo jogo.
  */
 export function applyUpgrade(world: World, upgradeIndex: number): void {
   const def = world.data.upgrades[upgradeIndex];
@@ -42,6 +68,13 @@ export function applyUpgrade(world: World, upgradeIndex: number): void {
   }
   if (world.upgradeStacks[upgradeIndex]! >= def.maxStacks) {
     throw new Error(`melhoria ${def.id} já está no teto de ${def.maxStacks} stacks`);
+  }
+  if (
+    def.weapon !== undefined &&
+    world.upgradeStacks[upgradeIndex]! === 0 &&
+    countOwnedWeapons(world, world.upgradeStacks) >= MAX_WEAPONS
+  ) {
+    throw new Error(`arma ${def.id} não cabe: limite de ${MAX_WEAPONS} armas por run`);
   }
 
   world.upgradeStacks[upgradeIndex]!++;
@@ -142,27 +175,18 @@ export function openPendingUpgradeChoice(world: World): void {
 
 /**
  * Sorteia (via o RNG determinístico da sim) até UPGRADE_CHOICE_COUNT melhorias
- * distintas entre as elegíveis: não-fallback, abaixo do teto de stacks e sem
- * filtro `characterId` para outro personagem. Restando menos que isso, oferece
+ * distintas entre as elegíveis (`isOfferable`). Restando menos que isso, oferece
  * as que restam; pool esgotado, a opção única é o fallback. Fisher–Yates
  * parcial sobre a lista de elegíveis.
  */
 function rollOptions(world: World): number[] {
   const { data, rng, upgradeStacks } = world;
-  const equippedId = data.characters[world.characterIndex]!.id;
 
   const eligible: number[] = [];
   let fallbackIndex = -1;
   for (let i = 0; i < data.upgrades.length; i++) {
-    const def = data.upgrades[i]!;
-    if (def.isFallback === true) {
-      fallbackIndex = i;
-    } else if (
-      upgradeStacks[i]! < def.maxStacks &&
-      (def.characterId === undefined || def.characterId === equippedId)
-    ) {
-      eligible.push(i);
-    }
+    if (data.upgrades[i]!.isFallback === true) fallbackIndex = i;
+    else if (isOfferable(world, i, upgradeStacks)) eligible.push(i);
   }
 
   if (eligible.length === 0) return [fallbackIndex];

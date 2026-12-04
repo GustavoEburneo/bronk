@@ -22,6 +22,8 @@ import type { PickupView } from './pickupView';
 import { createPickupView } from './pickupView';
 import type { HazardView } from './hazardView';
 import { createHazardView } from './hazardView';
+import type { DeliveryView } from './deliveryView';
+import { createDeliveryView } from './deliveryView';
 import type { WorldObjectsView } from './worldObjectsView';
 import { createWorldObjectsView } from './worldObjectsView';
 import type { FollowCamera } from './followCamera';
@@ -162,6 +164,7 @@ interface MatchScene {
   orelhoes: OrelhaoView;
   pickups: PickupView;
   hazard: HazardView;
+  delivery: DeliveryView;
   /** Botijões e santinhos: nascem no 1º frame de cada mundo (posições são do world). */
   objects: WorldObjectsView | null;
   objectsWorld: World | null;
@@ -309,6 +312,8 @@ export function createRenderer(canvas: HTMLCanvasElement, options: RendererOptio
     root.add(pickups.group);
     const hazard = createHazardView(ground);
     root.add(hazard.group);
+    const delivery = createDeliveryView(ground);
+    root.add(delivery.group);
     const weapons = createWeaponView(ground);
     root.add(weapons.group);
 
@@ -333,6 +338,7 @@ export function createRenderer(canvas: HTMLCanvasElement, options: RendererOptio
       orelhoes,
       pickups,
       hazard,
+      delivery,
       objects: null,
       objectsWorld: null,
       objectsRoot: root,
@@ -348,6 +354,7 @@ export function createRenderer(canvas: HTMLCanvasElement, options: RendererOptio
     disposeHierarchy(match.root);
     match.damage.dispose();
     match.orelhoes.dispose();
+    match.delivery.dispose();
     match = null;
     // Conferência do risco "vazamento de GPU" (TECH): deve voltar ao pós-boot.
     console.log(
@@ -475,6 +482,7 @@ export function createRenderer(canvas: HTMLCanvasElement, options: RendererOptio
       match.objects?.update(world);
       match.pickups.update(world);
       match.hazard.update(world, alpha);
+      match.delivery.update(world, camera, alpha);
       endStage();
       renderer.render(scene, camera);
       endStage();

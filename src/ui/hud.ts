@@ -4,6 +4,7 @@ import type { AbilityDef } from '../data/characters';
 import type { RunSignals } from '../sim/runSignals';
 import type { ComboState } from '../app/combo';
 import { COMBO_MILESTONES } from '../app/combo';
+import { MAX_WEAPONS } from '../data/weapons';
 import {
   el,
   injectScreenThemeOnce,
@@ -206,9 +207,13 @@ export function createHud(element: HTMLElement): Hud {
   dash.append(el('div', 'hud-skill-icon', '💨'), dashVeil, el('div', 'hud-skill-label', 'Esquiva'));
 
   const passives = el('div', 'hud-passives', null);
+  // Pochete (2026-12-04): as vagas de arma ficam SEMPRE à vista, vazias
+  // incluídas — o jogador vê quantas armas ainda cabem na run.
+  const pouch = el('div', 'hud-pouch', null);
+  pouch.setAttribute('aria-label', 'Armas da run');
 
   const kit = el('div', 'hud-kit', null);
-  kit.append(skill, dash, passives);
+  kit.append(skill, dash, pouch, passives);
 
   // --- Instrumentação (base-direita): FPS e tempos; só com ?debug=1 ou F3. --
   const perfLine = el('div', 'hud-perf', '');
@@ -348,6 +353,16 @@ export function createHud(element: HTMLElement): Hud {
     lastWorld = world;
     passiveNodes = new Array(world.data.upgrades.length).fill(null);
     passives.textContent = '';
+    pouch.textContent = '';
+    pouch.hidden = world.weapons.slots.length === 0;
+    if (!pouch.hidden) {
+      for (let n = 0; n < MAX_WEAPONS; n++) {
+        const empty = el('div', 'hud-passive hud-passive-weapon hud-weapon-empty', null);
+        empty.title = 'Vaga de arma — espere o caminhão';
+        empty.append(el('span', 'hud-passive-icon', '📦'));
+        pouch.append(empty);
+      }
+    }
     shownRelics = 0;
     shownEvolutions = 0;
     toasts.textContent = '';
@@ -390,7 +405,10 @@ export function createHud(element: HTMLElement): Hud {
         root.title = `${def.name} — ${def.effectLine}`;
         root.setAttribute('aria-label', root.title);
         root.append(icon, count);
-        passives.append(root);
+        // Arma ocupa a primeira vaga vazia da pochete; passiva vai para a fila.
+        const vacancy = def.weapon === undefined ? null : pouch.querySelector('.hud-weapon-empty');
+        if (vacancy !== null) vacancy.replaceWith(root);
+        else passives.append(root);
         node = { root, count, stacks: 0 };
         passiveNodes[i] = node;
       }
@@ -530,6 +548,20 @@ export function createHud(element: HTMLElement): Hud {
         const vehicle = world.hazardConfig;
         pushToast(`${vehicle.icon} ${vehicle.name} vindo — sai da faixa!`);
       }
+      if (frame.signals.deliveryWarnings > 0) {
+        pushToast('🚚 Caiu do caminhão! Corre e pega UM caixote');
+        if (!frame.reduceEffects) showShout('CAIU DO CAMINHÃO!');
+      }
+      if (frame.signals.cratesTaken > 0) {
+        const index = frame.signals.crateContent;
+        const def = index >= 0 ? world.data.upgrades[index] : undefined;
+        const level = def === undefined ? 0 : (world.upgradeStacks[index] ?? 0);
+        if (def === undefined) pushToast('🎟️ No caixote só tinha uma raspadinha');
+        else if (level <= 1) pushToast(`${def.icon} ARMA NOVA: ${def.name}`);
+        else pushToast(`${def.icon} ${def.name} subiu para o nível ${level}`);
+        if (def !== undefined && level <= 1 && !frame.reduceEffects) showShout('ARMA NOVA!');
+      }
+      if (frame.signals.deliveriesExpired > 0) pushToast('🏃 O povo levou os caixotes!');
       if (frame.signals.eliteSpawns > 0) pushToast('⚠️ Elite na área: derrube e leve o baú');
       if (frame.signals.eliteKills > 0) pushToast('🧰 O elite largou um baú!');
       if (frame.signals.contractsWon > 0) pushToast('✅ Contrato cumprido!');
@@ -1155,6 +1187,20 @@ const HUD_CSS = `
   transform: scaleY(0);
 }
 
+/* Pochete: as vagas de arma, sempre visíveis. */
+.hud-pouch {
+  display: flex;
+  align-items: flex-end;
+  gap: 5px;
+}
+.hud-pouch[hidden] { display: none; }
+#hud .hud-weapon-empty {
+  border-style: dashed;
+  border-top-style: solid;
+  opacity: 0.45;
+  animation: none;
+}
+.hud-weapon-empty .hud-passive-icon { filter: grayscale(1); }
 .hud-passives {
   display: flex;
   flex-wrap: wrap;

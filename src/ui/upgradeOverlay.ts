@@ -145,16 +145,13 @@ export function createUpgradeOverlay(actions: UpgradeOverlayActions): UpgradeOve
     button.style.setProperty('--flyer-slot', String(slot));
     button.addEventListener('click', () => guardedChoose(slot));
 
-    // ARMA DE RUN (2026-12-03): a faixa diz se é arma nova ou subida de nível,
-    // e a linha de efeito é a do nível que este lance entrega.
+    // ARMA DE RUN: o Panfleto só oferece NÍVEL de arma que o jogador já tem
+    // (2026-12-04 — arma nova vem do "Caiu do Caminhão"); a linha de efeito é
+    // a do nível que este lance entrega.
     const weapon = def.weapon;
     const isWeapon = weapon !== undefined;
     if (isWeapon) button.classList.add('flyer-weapon');
-    const banner = !isWeapon
-      ? BANNERS[slot % BANNERS.length]!
-      : stacks === 0
-        ? 'ARMA NOVA!'
-        : `ARMA · NÍVEL ${stacks + 1}`;
+    const banner = isWeapon ? `ARMA · NÍVEL ${stacks + 1}` : BANNERS[slot % BANNERS.length]!;
     const effectLine = weapon?.levels[stacks]?.line ?? def.effectLine;
 
     // Sempre textContent: texto vindo de dados nunca entra como HTML.

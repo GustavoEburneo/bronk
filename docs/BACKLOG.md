@@ -2,6 +2,25 @@
 
 > Mantido pelo `orchestrator`. O que entrou, o que está em andamento e o que foi concluído.
 
+## Armas fora do Panfleto: "Caiu do Caminhão" (2026-12-04)
+
+Escopo (pedido do autor em 2026-12-04): GDD seção "Armas de run"; DECISIONS 2026-12-04.
+
+| # | Tarefa | Estado |
+|---|---|---|
+| 49 | Arma nova só pelo caminhão (3 entregas, 3 caixotes), Panfleto/raspadinha só com nível de arma em mãos, limite de 3 armas, vagas na HUD, rótulos e setas dos caixotes, sons | feito (2026-12-04): 397 testes verdes, build OK, headless sem erros de console (aviso, caixotes com rótulo, vagas na HUD) |
+| 50 | Playtest humano dos horários (1:15 / 3:30 / 6:45), do prazo de 25 s e da distância da faixa; conferir rótulos e setas no celular | pendente |
+| 51 | Medir o impacto das armas na dificuldade: os bots de `balance.sim.test.ts`/`difficulty.sim.test.ts` rodam com `removeWeapons`; ensinar o bot a pegar caixote | pendente |
+| 52 | Variações da entrega (caixote com "produto errado", caminhão diferente por mapa) | ideia |
+
+## Preparo da v0 pública (2026-12-04)
+
+| # | Tarefa | Estado |
+|---|---|---|
+| 46 | Página de entrada: título, descrição, favicon, Open Graph + `npm run brand:og` | feito (2026-12-04); **pendente: preencher `VITE_SITE_URL` no `.env` com o domínio final** e, se quiser, trocar `public/og.png` por captura de GPU real com horda mais densa |
+| 47 | Dica de controles e objetivo nas 3 primeiras runs (`ui/controlsHint.ts`) | feito (2026-12-04): verificado em headless (desktop e toque), sem erros de console |
+| 48 | Publicar (hospedagem + domínio), métricas de uso e link no texto do Desafio do Dia | pendente |
+
 ## Em andamento (2026-12-03) — Leva "Dopamina e Identidade"
 
 Escopo (pedido do autor em 2026-12-03): GDD seção "Leva Dopamina e Identidade"; DECISIONS 2026-12-03.

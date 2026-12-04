@@ -241,6 +241,53 @@ export function playHorn(sfx: SfxContext): void {
   }
 }
 
+// ---------------------------------------------------------------------------
+// "Caiu do Caminhão": buzina alegre de entrega (três notas subindo, bem
+// diferente da buzina grave do veículo que fere), arma nova e "o povo levou".
+// ---------------------------------------------------------------------------
+
+export function playDeliveryHorn(sfx: SfxContext): void {
+  [523.25, 659.25, 783.99, 659.25, 783.99].forEach((freq, i) => {
+    tone(sfx, {
+      type: 'square',
+      freq,
+      delay: i * 0.11,
+      attack: 0.006,
+      decay: 0.08,
+      stop: 0.2,
+      peak: 0.16,
+    });
+  });
+}
+
+export function playCrateTaken(sfx: SfxContext): void {
+  [392, 523.25, 659.25, 1046.5].forEach((freq, i) => {
+    tone(sfx, {
+      type: 'triangle',
+      freq,
+      delay: i * 0.06,
+      attack: 0.005,
+      decay: i === 3 ? 0.2 : 0.06,
+      stop: i === 3 ? 0.6 : 0.25,
+      peak: 0.3,
+    });
+  });
+}
+
+export function playCrateLost(sfx: SfxContext): void {
+  [392, 329.63, 261.63].forEach((freq, i) => {
+    tone(sfx, {
+      type: 'sawtooth',
+      freq,
+      delay: i * 0.14,
+      attack: 0.01,
+      decay: 0.12,
+      stop: 0.3,
+      peak: 0.14,
+    });
+  });
+}
+
 export function playPhoneAnswer(sfx: SfxContext): void {
   tone(sfx, { type: 'triangle', freq: 392, attack: 0.004, decay: 0.05, stop: 0.2, peak: 0.3 });
   tone(sfx, {

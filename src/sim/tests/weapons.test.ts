@@ -5,7 +5,8 @@ import { applyUpgradesById, findUpgradeIndex } from '../upgrades';
 import { updateWeapons } from '../systems/weapons';
 import { ShotKind, WeaponFxKind } from '../weaponState';
 import { validateGameData } from '../../data/validate';
-import { PUDDLE_TICK_SEC } from '../../data/weapons';
+import { MAX_WEAPONS, PUDDLE_TICK_SEC } from '../../data/weapons';
+import { openScratchCard } from '../scratchCard';
 import type { WeaponDef } from '../../data/weapons';
 import {
   cloneGameData,
@@ -106,7 +107,11 @@ describe('armas de run', () => {
 
   it('sem alvo no alcance a arma não dispara e a recarga não gasta', () => {
     const world = makeWorld();
-    applyUpgradesById(world, ['rojao', 'capotao', 'gatoluz', 'dende', 'chuvacoco']);
+    // Cinco armas de uma vez: mais que as vagas da run — o teste é do
+    // SISTEMA de armas, então equipa direto nos stacks, sem `applyUpgrade`.
+    for (const id of ['rojao', 'capotao', 'gatoluz', 'dende', 'chuvacoco']) {
+      world.upgradeStacks[findUpgradeIndex(world.data, id)] = 1;
+    }
     step(world, 5);
     expect(world.weapons.shots.count).toBe(0);
     expect(world.weapons.fx.total).toBe(0);
@@ -203,17 +208,47 @@ describe('armas de run', () => {
     expect(world.events.some((event) => event.type === 'enemyDied')).toBe(true);
   });
 
-  it('o sorteio do level-up oferece armas', () => {
-    const seen = new Set<string>();
+  it('o Panfleto nunca oferece arma nova, só nível de arma que o jogador já tem', () => {
+    let ownedOffers = 0;
     for (let seed = 1; seed <= 40; seed++) {
-      const world = makeTestWorld({ seed });
-      world.pendingLevelUps = 1;
-      runTicks(world, 1);
-      for (const index of world.upgradeChoice?.options ?? []) {
-        const def = world.data.upgrades[index]!;
-        if (def.weapon !== undefined) seen.add(def.id);
+      const fresh = makeTestWorld({ seed });
+      fresh.pendingLevelUps = 1;
+      runTicks(fresh, 1);
+      for (const index of fresh.upgradeChoice!.options) {
+        expect(fresh.data.upgrades[index]!.weapon).toBeUndefined();
+      }
+
+      const armed = makeTestWorld({ seed });
+      applyUpgradesById(armed, ['peao']);
+      armed.pendingLevelUps = 1;
+      runTicks(armed, 1);
+      for (const index of armed.upgradeChoice!.options) {
+        const def = armed.data.upgrades[index]!;
+        if (def.weapon === undefined) continue;
+        expect(def.id).toBe('peao');
+        ownedOffers++;
       }
     }
-    expect(seen.size).toBeGreaterThanOrEqual(5);
+    expect(ownedOffers).toBeGreaterThan(0);
+  });
+
+  it(`a ${MAX_WEAPONS + 1}ª arma diferente não cabe; subir o nível de uma das ${MAX_WEAPONS} continua valendo`, () => {
+    const world = makeWorld();
+    applyUpgradesById(world, ['peao', 'rojao', 'capotao']);
+    expect(() => applyUpgradesById(world, ['gatoluz'])).toThrow(/limite/);
+    applyUpgradesById(world, ['peao']);
+    expect(world.upgradeStacks[findUpgradeIndex(world.data, 'peao')]).toBe(2);
+  });
+
+  it('a raspadinha nunca premia arma nova', () => {
+    for (let dropSeed = 1; dropSeed <= 40; dropSeed++) {
+      const world = makeTestWorld({ dropSeed, data: disableSpawn(cloneGameData()) });
+      applyUpgradesById(world, ['dende']);
+      openScratchCard(world);
+      for (const index of world.scratchCard!.prizes) {
+        const def = world.data.upgrades[index]!;
+        if (def.weapon !== undefined) expect(def.id).toBe('dende');
+      }
+    }
   });
 });

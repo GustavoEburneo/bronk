@@ -8,7 +8,7 @@
  *   sim), e aplicados no resgate — raspar é só revelar.
  */
 import type { World } from './world';
-import { applyUpgrade, openPendingUpgradeChoice } from './upgrades';
+import { applyUpgrade, isOfferable, openPendingUpgradeChoice } from './upgrades';
 
 /** Abre o cartão sorteando quantos e quais prêmios. Lança se já houver um. */
 export function openScratchCard(world: World): void {
@@ -29,10 +29,9 @@ export function openScratchCard(world: World): void {
     }
   }
 
-  // Quais: mesma elegibilidade do Panfleto (não-fallback, abaixo do teto,
-  // sem filtro de outro personagem), contando os stacks JÁ prometidos por
-  // este cartão — dois prêmios não podem estourar o teto juntos.
-  const equippedId = data.characters[world.characterIndex]!.id;
+  // Quais: mesma elegibilidade do Panfleto (`isOfferable` — nunca arma
+  // nova), contando os stacks JÁ prometidos por este cartão — dois prêmios
+  // não podem estourar o teto juntos.
   const promised = world.upgradeStacks.slice();
   let fallbackIndex = -1;
   for (let i = 0; i < data.upgrades.length; i++) {
@@ -44,11 +43,7 @@ export function openScratchCard(world: World): void {
   for (let n = 0; n < count; n++) {
     eligible.length = 0;
     for (let i = 0; i < data.upgrades.length; i++) {
-      const def = data.upgrades[i]!;
-      if (def.isFallback === true) continue;
-      if (promised[i]! >= def.maxStacks) continue;
-      if (def.characterId !== undefined && def.characterId !== equippedId) continue;
-      eligible.push(i);
+      if (isOfferable(world, i, promised)) eligible.push(i);
     }
     // Sorteia SEMPRE (mesmo com pool esgotado): o consumo do eventRng por
     // cartão depende só de `count`, não do build.

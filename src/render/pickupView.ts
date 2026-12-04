@@ -8,14 +8,21 @@ import type { GroundHeightFn } from './terrain';
  * bilhete dourado da raspadinha, girando e flutuando sobre um disco de luz — precisa ser lido de longe no meio da horda,
  * porque é o prêmio do elite. Grupos pré-criados e reciclados por estado
  * (`world.pickups`); zero alocação por frame.
+ *
+ * CAIXOTE do "Caiu do Caminhão" (2026-12-04): caixote de feira aberto sobre um
+ * disco verde; não gira (está no chão, caiu do caminhão) e pisca quando o
+ * prazo está acabando. O que tem dentro quem diz é o rótulo de
+ * `render/deliveryView.ts`.
  */
 export interface PickupView {
   readonly group: THREE.Group;
   update(world: World): void;
 }
 
-/** Folga sobre o nº de elites da run (um por horário; raro acumular). */
-const PICKUP_CAPACITY = 8;
+/** Folga sobre o nº de elites da run (um por horário; raro acumular) + os caixotes de uma entrega. */
+const PICKUP_CAPACITY = 12;
+/** O caixote pisca nos últimos segundos antes de "o povo levar". */
+const CRATE_BLINK_SEC = 5;
 
 export function createPickupView(ground: GroundHeightFn): PickupView {
   const group = new THREE.Group();
@@ -45,11 +52,28 @@ export function createPickupView(ground: GroundHeightFn): PickupView {
   const chestLidGeometry = new THREE.BoxGeometry(1.0, 0.24, 0.7);
   const chestBandGeometry = new THREE.BoxGeometry(0.2, 0.8, 0.72);
 
+  // Caixote de feira: fundo e quatro ripas, aberto em cima.
+  const crateMaterial = applyVertexSnap(
+    new THREE.MeshLambertMaterial({ color: 0xc9944a, emissive: 0x3a2408 }),
+  );
+  const crateGlowMaterial = new THREE.MeshBasicMaterial({
+    color: 0x8aff7a,
+    transparent: true,
+    opacity: 0.5,
+    depthWrite: false,
+  });
+  const crateFloorGeometry = new THREE.BoxGeometry(1.2, 0.1, 1.2);
+  const crateSideGeometry = new THREE.BoxGeometry(1.2, 0.6, 0.1);
+  const crateGlowGeometry = new THREE.CircleGeometry(1.5, 20);
+  crateGlowGeometry.rotateX(-Math.PI / 2);
+
   const slots: Array<{
     root: THREE.Group;
     ticket: THREE.Group;
     chest: THREE.Group;
+    crate: THREE.Group;
     glow: THREE.Mesh;
+    crateGlow: THREE.Mesh;
   }> = [];
   for (let i = 0; i < PICKUP_CAPACITY; i++) {
     const root = new THREE.Group();
@@ -65,10 +89,23 @@ export function createPickupView(ground: GroundHeightFn): PickupView {
     const band = new THREE.Mesh(chestBandGeometry, ticketMaterial);
     band.position.y = 0.1;
     chest.add(new THREE.Mesh(chestBodyGeometry, woodMaterial), lid, band);
-    root.add(ticket, chest, glow);
+    const crate = new THREE.Group();
+    const crateFloor = new THREE.Mesh(crateFloorGeometry, crateMaterial);
+    crateFloor.position.y = 0.05;
+    crate.add(crateFloor);
+    for (let side = 0; side < 4; side++) {
+      const plank = new THREE.Mesh(crateSideGeometry, crateMaterial);
+      const angle = (side * Math.PI) / 2;
+      plank.position.set(Math.sin(angle) * 0.55, 0.38, Math.cos(angle) * 0.55);
+      plank.rotation.y = angle;
+      crate.add(plank);
+    }
+    const crateGlow = new THREE.Mesh(crateGlowGeometry, crateGlowMaterial);
+    crateGlow.position.y = 0.06;
+    root.add(ticket, chest, crate, glow, crateGlow);
     root.visible = false;
     group.add(root);
-    slots.push({ root, ticket, chest, glow });
+    slots.push({ root, ticket, chest, crate, glow, crateGlow });
   }
 
   return {
@@ -83,6 +120,21 @@ export function createPickupView(ground: GroundHeightFn): PickupView {
         }
         slot.root.visible = true;
         slot.root.position.set(pickup.x, ground(pickup.x, pickup.z), pickup.z);
+        const isCrate = pickup.kind === 'caixote';
+        slot.crate.visible = isCrate;
+        slot.crateGlow.visible = isCrate;
+        slot.glow.visible = !isCrate;
+        if (isCrate) {
+          slot.ticket.visible = false;
+          slot.chest.visible = false;
+          const left = pickup.expiresAt - world.time;
+          // Prazo acabando: o caixote some e volta (forma, não só cor).
+          slot.crate.visible = left > CRATE_BLINK_SEC || Math.sin(world.time * 20) > -0.3;
+          slot.crate.rotation.y = i * 0.7;
+          const beat = 1 + Math.sin(world.time * 5 + i) * 0.12;
+          slot.crateGlow.scale.set(beat, 1, beat);
+          continue;
+        }
         const isChest = pickup.kind === 'bau';
         slot.ticket.visible = !isChest;
         slot.chest.visible = isChest;

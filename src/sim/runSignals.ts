@@ -41,6 +41,16 @@ export interface RunSignals {
   bossDefeated: boolean;
   /** Veículo da cidade: aviso (buzina) dado no frame. */
   hazardWarnings: number;
+  /** "Caiu do Caminhão": entregas anunciadas (buzina) no frame. */
+  deliveryWarnings: number;
+  /**
+   * Caixotes pegos no frame e o conteúdo do último (índice em
+   * `data.upgrades`; −1 = virou raspadinha).
+   */
+  cratesTaken: number;
+  crateContent: number;
+  /** Entregas que venceram sem ninguém pegar ("o povo levou"). */
+  deliveriesExpired: number;
   /** Raspadinhas recolhidas do chão no frame. */
   scratchCards: number;
   /** A run acabou neste frame (morte, desistência ou vitória). */
@@ -98,6 +108,10 @@ export function createRunSignalReader(): RunSignalReader {
     bossArrived: false,
     bossDefeated: false,
     hazardWarnings: 0,
+    deliveryWarnings: 0,
+    cratesTaken: 0,
+    crateContent: -1,
+    deliveriesExpired: 0,
     scratchCards: 0,
     runEnded: false,
     dashes: 0,
@@ -128,6 +142,9 @@ export function createRunSignalReader(): RunSignalReader {
   let bossState: World['boss']['state'] = 'pending';
   let pickupsCollected = 0;
   let hazardWarnings = 0;
+  let deliveriesStarted = 0;
+  let cratesTaken = 0;
+  let deliveriesExpired = 0;
   let running = true;
   let dashCount = 0;
   let miniBossState: World['miniBoss']['state'] = 'pending';
@@ -162,6 +179,9 @@ export function createRunSignalReader(): RunSignalReader {
     bossState = world.boss.state;
     pickupsCollected = world.pickupsCollected;
     hazardWarnings = world.hazard.warnings;
+    deliveriesStarted = world.delivery.started;
+    cratesTaken = world.delivery.taken;
+    deliveriesExpired = world.delivery.expired;
     running = world.status === 'running';
     dashCount = world.player.dashCount;
     miniBossState = world.miniBoss.state;
@@ -191,6 +211,10 @@ export function createRunSignalReader(): RunSignalReader {
       signals.bossDefeated = false;
       signals.scratchCards = 0;
       signals.hazardWarnings = 0;
+      signals.deliveryWarnings = 0;
+      signals.cratesTaken = 0;
+      signals.crateContent = -1;
+      signals.deliveriesExpired = 0;
       signals.runEnded = false;
       signals.dashes = 0;
       signals.miniBossArrived = false;
@@ -238,6 +262,10 @@ export function createRunSignalReader(): RunSignalReader {
       signals.bossDefeated = bossState !== 'defeated' && world.boss.state === 'defeated';
       signals.scratchCards = world.pickupsCollected - pickupsCollected;
       signals.hazardWarnings = world.hazard.warnings - hazardWarnings;
+      signals.deliveryWarnings = world.delivery.started - deliveriesStarted;
+      signals.cratesTaken = world.delivery.taken - cratesTaken;
+      signals.crateContent = world.delivery.lastTaken;
+      signals.deliveriesExpired = world.delivery.expired - deliveriesExpired;
       signals.runEnded = running && world.status !== 'running';
       signals.dashes = world.player.dashCount - dashCount;
       signals.miniBossArrived = miniBossState === 'pending' && world.miniBoss.state !== 'pending';

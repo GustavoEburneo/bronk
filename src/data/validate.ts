@@ -407,6 +407,42 @@ function validateMaps(data: GameData): void {
         `${path}.hazard.laneHalfWidth não cabe na arena`,
       );
     }
+    if (def.delivery !== undefined) {
+      const delivery = def.delivery;
+      for (const field of [
+        'warnSec',
+        'speed',
+        'length',
+        'laneHalfWidth',
+        'runway',
+        'laneOffset',
+        'crateSpacing',
+        'crateLifeSec',
+      ] as const) {
+        assertFinitePositive(delivery[field], `${path}.delivery.${field}`);
+      }
+      assertPositiveInteger(delivery.crateCount, `${path}.delivery.crateCount`);
+      assert(delivery.atSec.length > 0, `${path}.delivery.atSec não pode ser vazio`);
+      for (let t = 0; t < delivery.atSec.length; t++) {
+        assertFinitePositive(delivery.atSec[t]!, `${path}.delivery.atSec[${t}]`);
+        if (t > 0) {
+          assert(
+            delivery.atSec[t]! > delivery.atSec[t - 1]!,
+            `${path}.delivery.atSec deve ser estritamente crescente`,
+          );
+        }
+        if (def.boss !== undefined) {
+          assert(
+            delivery.atSec[t]! < def.boss.atSec,
+            `${path}.delivery.atSec[${t}] precisa ser antes do chefe`,
+          );
+        }
+      }
+      assert(
+        delivery.laneOffset + delivery.crateSpacing * delivery.crateCount < def.arena.halfSize,
+        `${path}.delivery não cabe na arena`,
+      );
+    }
     if (def.boss !== undefined) {
       const boss = def.boss;
       assert(typeIds.has(boss.typeId), `${path}.boss.typeId desconhecido (${boss.typeId})`);

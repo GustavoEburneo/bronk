@@ -3,7 +3,7 @@ import type { InputFrame } from '../tick';
 import { pushOutOfObstacles, pushed } from '../obstacles';
 
 /** Velocidade inicial do pulo (u/s). Ápice = SPEED²/(2·GRAVITY) ≈ 2,1 u. */
-const JUMP_SPEED = 9;
+export const JUMP_SPEED = 9;
 /** Gravidade do pulo (u/s²). */
 const JUMP_GRAVITY = 19;
 /**

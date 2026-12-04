@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- Escudo do BRonk: painel azul-petróleo chanfrado, fita BR e o "B" canário
+       (cores de src/theme/tokens.ts). -->
+  <defs>
+    <clipPath id="shield">
+      <polygon points="4,4 50,4 60,14 60,40 32,62 4,40" />
+    </clipPath>
+  </defs>
+  <polygon points="4,4 50,4 60,14 60,40 32,62 4,40" fill="#16233a" />
+  <g clip-path="url(#shield)">
+    <rect x="0" y="4" width="64" height="5" fill="#009b3a" />
+    <rect x="0" y="9" width="64" height="4" fill="#ffd400" />
+    <rect x="0" y="13" width="64" height="2" fill="#0b4ea2" />
+  </g>
+  <polygon points="4,4 50,4 60,14 60,40 32,62 4,40" fill="none" stroke="#2e4668" stroke-width="2" />
+  <text x="31" y="45" text-anchor="middle" font-family="'Arial Narrow', Arial, sans-serif"
+        font-size="34" font-weight="700" font-style="italic" fill="#ffd400">B</text>
+</svg>

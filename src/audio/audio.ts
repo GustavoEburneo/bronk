@@ -17,6 +17,9 @@ import {
   playEnemyDeath,
   playExplosion,
   playHorn,
+  playDeliveryHorn,
+  playCrateTaken,
+  playCrateLost,
   playLevelUp,
   playOrb,
   playPhoneAnswer,
@@ -388,6 +391,9 @@ export function createAudio(): GameAudio {
       if (signals.orelhoesRinging > 0) safely(() => playPhoneRing(sfx));
       if (signals.orelhoesAnswered > 0) safely(() => playPhoneAnswer(sfx));
       if (signals.hazardWarnings > 0) safely(() => playHorn(sfx));
+      if (signals.deliveryWarnings > 0) safely(() => playDeliveryHorn(sfx));
+      if (signals.cratesTaken > 0) safely(() => playCrateTaken(sfx));
+      if (signals.deliveriesExpired > 0) safely(() => playCrateLost(sfx));
       if (signals.scratchCards > 0) safely(() => playCardDrop(sfx));
       if (signals.contractsWon > 0) safely(() => playContractWon(sfx));
       if (signals.contractsLost > 0) safely(() => playContractLost(sfx));

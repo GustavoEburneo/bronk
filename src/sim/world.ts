@@ -8,7 +8,7 @@ import type { Rng } from './rng';
 import { mulberry32 } from './rng';
 import { albumDamageBonus } from '../data/album';
 import type { SpawnPhase } from '../data/enemies';
-import type { HazardDef } from '../data/maps';
+import type { DeliveryDef, HazardDef } from '../data/maps';
 import type { CardPool, EnemyPool, OrbPool } from './pool';
 import { createCardPool, createEnemyPool, createOrbPool } from './pool';
 import type { EffectiveStats } from './stats';
@@ -69,10 +69,50 @@ export interface OrelhaoState {
  * Item no chão (2026-12-03): o BAÚ de elite/mini-chefe (escolha de relíquia,
  * ver `sim/relics.ts`) ou uma raspadinha avulsa.
  */
-export interface PickupState {
+export type PickupState =
+  | { x: number; z: number; kind: 'bau' | 'raspadinha' }
+  | CratePickup;
+
+/**
+ * Caixote do "Caiu do Caminhão" (2026-12-04): encostar leva o conteúdo na
+ * hora (sem modal) e os irmãos da mesma entrega somem.
+ */
+export interface CratePickup {
   x: number;
   z: number;
-  kind: 'bau' | 'raspadinha';
+  kind: 'caixote';
+  /** Índice em `data.upgrades` da arma (nova ou +1 nível); −1 = raspadinha. */
+  upgradeIndex: number;
+  /** Entrega de origem (0, 1, 2…): os caixotes de uma entrega são irmãos. */
+  deliveryId: number;
+  /** Relógio da run em que "o povo leva" (s). */
+  expiresAt: number;
+}
+
+/** "Caiu do Caminhão" na run; ver `sim/systems/delivery.ts`. */
+export interface DeliveryState {
+  state: 'idle' | 'warning' | 'passing';
+  /** Entregas já iniciadas (índice da próxima em `deliveryConfig.atSec`). */
+  started: number;
+  /** Contagem regressiva do aviso (vale em `warning`). */
+  timer: number;
+  /** Eixo do movimento (0 = X, 1 = Z), sentido e coordenada fixa da faixa. */
+  axis: 0 | 1;
+  dir: 1 | -1;
+  lane: number;
+  /** Ponto central da entrega no eixo do movimento. */
+  center: number;
+  /** FRENTE do caminhão no eixo do movimento (e a do tick anterior, p/ render). */
+  pos: number;
+  prevPos: number;
+  /** Conteúdo sorteado no aviso (um por caixote) e quantos já caíram. */
+  contents: number[];
+  dropped: number;
+  /** Caixotes pegos e entregas perdidas (a apresentação lê por diferença). */
+  taken: number;
+  expired: number;
+  /** Último conteúdo pego (índice em `data.upgrades`, −1 = raspadinha). */
+  lastTaken: number;
 }
 
 /** Baú aberto: relíquias oferecidas (índices em `data.relics`). */
@@ -390,6 +430,11 @@ export interface World {
   /** Veículo do mapa (dado), ou null em mapa sem ele; e o estado na run. */
   readonly hazardConfig: HazardDef | null;
   hazard: HazardState;
+  /** "Caiu do Caminhão" do mapa (dado), ou null; e o estado na run. */
+  readonly deliveryConfig: DeliveryDef | null;
+  delivery: DeliveryState;
+  /** RNG PRÓPRIO das entregas (lado da faixa e conteúdo dos caixotes). */
+  readonly deliveryRng: Rng;
   /** Mini-chefe do mapa compilado, ou null; e a situação dele na run. */
   readonly miniBossConfig: CompiledMiniBoss | null;
   miniBoss: MiniBossState;
@@ -660,6 +705,24 @@ export function createWorld(data: GameData, rng: Rng, selection: MatchSelection)
       warnings: 0,
       passes: 0,
     },
+    deliveryConfig: map.delivery ?? null,
+    delivery: {
+      state: 'idle',
+      started: 0,
+      timer: 0,
+      axis: 0,
+      dir: 1,
+      lane: 0,
+      center: 0,
+      pos: 0,
+      prevPos: 0,
+      contents: [],
+      dropped: 0,
+      taken: 0,
+      expired: 0,
+      lastTaken: -1,
+    },
+    deliveryRng: mulberry32((baseDropSeed ^ 0x0ca1c07e) >>> 0),
     miniBossConfig,
     miniBoss: { state: 'pending', hp: 0, maxHp: 0 },
     relicChoice: null,

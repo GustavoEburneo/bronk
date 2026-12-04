@@ -57,7 +57,54 @@ export interface MapDef {
   explosives?: { x: number; z: number }[];
   /** Veículo que atravessa a arena (2026-12-03, "a cidade participa"). */
   hazard?: HazardDef;
+  /** "Caiu do Caminhão" (2026-12-04): a ÚNICA fonte de arma nova da run. */
+  delivery?: DeliveryDef;
 }
+
+/**
+ * "Caiu do Caminhão" (2026-12-04): nos horários `atSec` um caminhão passa
+ * perto do jogador (sem ferir ninguém) e derruba `crateCount` caixotes
+ * abertos. Encostar num leva o conteúdo e os outros somem; ninguém pegou em
+ * `crateLifeSec`, "o povo levou". Regras em `sim/systems/delivery.ts`.
+ */
+export interface DeliveryDef {
+  /** Horários das entregas (s), crescentes e antes do chefe. */
+  atSec: number[];
+  /** Aviso antes de o caminhão entrar (s): faixa no chão e buzina. */
+  warnSec: number;
+  /** Velocidade (u/s) e comprimento (u) do caminhão. */
+  speed: number;
+  length: number;
+  /** Meia-largura da faixa pintada no aviso (u; só apresentação). */
+  laneHalfWidth: number;
+  /** Quanto o caminhão corre antes e depois do ponto de entrega (u). */
+  runway: number;
+  /** Distância da faixa ao jogador no momento do aviso (u): é preciso ir buscar. */
+  laneOffset: number;
+  /** Caixotes por entrega e o espaço entre eles ao longo da faixa (u). */
+  crateCount: number;
+  crateSpacing: number;
+  /** Tempo que os caixotes ficam no chão (s). */
+  crateLifeSec: number;
+}
+
+/**
+ * Entregas em 1:15, 3:30 e 6:45 — longe dos elites (2/4/6/8 min), do
+ * mini-chefe (5:00) e do chefe (10:00). Três entregas = três vagas de arma.
+ * Hipótese: calibrar por playtest.
+ */
+const DELIVERY_BASE: DeliveryDef = {
+  atSec: [75, 210, 405],
+  warnSec: 2,
+  speed: 30,
+  length: 7,
+  laneHalfWidth: 1.5,
+  runway: 45,
+  laneOffset: 6,
+  crateCount: 3,
+  crateSpacing: 5,
+  crateLifeSec: 25,
+};
 
 export interface HazardDef {
   /** Visual do veículo (ramo em `render/hazardView.ts`). */
@@ -164,6 +211,7 @@ export const mapTable: MapDef[] = [
     spawnSchedule: cidadeSpawnSchedule,
     elite: { typeId: 'britadeira', atSec: ELITE_TIMES },
     hazard: { vehicle: 'onibus', name: 'Ônibus Lotado', icon: '🚌', ...HAZARD_BASE },
+    delivery: { ...DELIVERY_BASE, atSec: [...DELIVERY_BASE.atSec] },
     boss: {
       typeId: 'betoneira',
       atSec: BOSS_AT_SEC,
@@ -191,6 +239,7 @@ export const mapTable: MapDef[] = [
     spawnSchedule: feiraSpawnSchedule,
     elite: { typeId: 'abacaxi', atSec: ELITE_TIMES },
     hazard: { vehicle: 'frutas', name: 'Caminhão de Frutas', icon: '🚚', ...HAZARD_BASE },
+    delivery: { ...DELIVERY_BASE, atSec: [...DELIVERY_BASE.atSec] },
     boss: {
       typeId: 'carroovo',
       atSec: BOSS_AT_SEC,
@@ -222,6 +271,7 @@ export const mapTable: MapDef[] = [
     spawnSchedule: rioSpawnSchedule,
     elite: { typeId: 'coco', atSec: ELITE_TIMES },
     hazard: { vehicle: 'mudanca', name: 'Caminhão de Mudança', icon: '🚛', ...HAZARD_BASE },
+    delivery: { ...DELIVERY_BASE, atSec: [...DELIVERY_BASE.atSec] },
     boss: {
       typeId: 'trio',
       atSec: BOSS_AT_SEC,

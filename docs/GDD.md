@@ -21,7 +21,7 @@ Megabonk e PokéBonk, como referência de gênero e de ritmo. Elenco, nomes e ar
 ## Plataforma e público
 
 - Navegador, desktop primeiro. Celular: **jogável por toque** desde 2026-11-26 (joystick virtual, arrasto de câmera, botões de pulo e pausa — DECISIONS 2026-11-26).
-- 3D, tosco de propósito (referência: Megabonk): primitivas low-poly com proporções exageradas, texturas de canvas desenhadas "mal", render interno em baixa resolução com upscale pixelado, vertex snapping estilo PS1 e animação dura sem easing. O humor vem do tema brasileiro, não de memes de terceiros. *(decidido)*
+- 3D, tosco de propósito (referência: Megabonk): primitivas low-poly com proporções exageradas, texturas de canvas desenhadas "mal", render interno em baixa resolução com upscale pixelado, vertex snapping estilo PS1. A ANIMAÇÃO é fluida e legível desde 2026-12-04 (o tosco fica na forma, não no movimento): andar, pular, atacar, levar dano e morrer têm pose própria em personagens e inimigos. O humor vem do tema brasileiro, não de memes de terceiros. *(decidido)*
 - Público inicial (Brasil ou global) e idioma: *em aberto*.
 
 ## Loop principal
@@ -61,8 +61,32 @@ Casos de borda:
 - Morte e level-up no mesmo tick → a morte vence; nenhuma tela abre.
 
 Alternativas descartadas para a v1 (registro em DECISIONS): "Caiu do Caminhão" (escolha espacial sem
-pausa — candidata a drop de elite no futuro) e "Pega ou Passa" (raspadinha sequencial — candidata a
+pausa — **adotada em 2026-12-04 como a fonte das armas**, ver "Armas de run") e "Pega ou Passa" (raspadinha sequencial — candidata a
 evento especial no futuro).
+
+### Armas de run *(novo em 2026-12-04; comportamento: decidido; números: hipótese)*
+
+Seis armas que disparam sozinhas, em paralelo à habilidade do personagem: Pião de Madeira, Rojão de
+São João, Chute de Capotão, Gato de Luz, Dendê Fervendo e Chuva de Coco. Cada uma tem 5 níveis.
+
+- **Arma nova só vem do "Caiu do Caminhão".** Em **1:15, 3:30 e 6:45** toca uma buzina alegre, uma
+  faixa verde aparece a ~6 u do jogador e um caminhão de carga mal amarrada passa por ela **sem
+  ferir ninguém**, derrubando **3 caixotes abertos**. Cada caixote mostra o que tem dentro.
+- **A escolha é no espaço, sem pausa:** encostar em um caixote leva a arma (nível 1) e os outros
+  dois somem. Ninguém pegou em **25 s** → "o povo levou"; a entrega seguinte acontece normalmente.
+- **Cabem 3 armas por run** ("só cabe 3 na pochete"). As vagas ficam sempre visíveis na HUD.
+- **Vagas cheias:** os caixotes passam a trazer **+1 nível** de uma arma em mãos. Sem nada que
+  caiba, o caixote traz uma raspadinha.
+- **Subir de nível** continua no Panfleto (tarja "ARMA · NÍVEL n"), mas **só das armas que o
+  jogador já tem**. A raspadinha segue a mesma regra: nunca dá arma nova.
+
+Por quê: com as armas no sorteio o Panfleto tinha 18 opções para 3 cartas, a arma saía no 1º
+level-up e dava para ter as seis. Agora o Panfleto tem 12 passivas mais até 3 reforços, e cada arma
+é um momento da partida em que a cidade participa.
+
+Como saber se funcionou: o jogador para o que está fazendo para ir buscar o caixote; a escolha
+entre os três gera hesitação (não é sempre o mais próximo); ninguém reclama de "opção demais" no
+Panfleto; quem morre entre 4 e 6 min chegou a ter pelo menos 1 arma.
 
 ### Melhorias iniciais
 

@@ -1,8 +1,9 @@
 /**
- * ARMAS DE RUN (2026-12-03): armas extras que o jogador contrata no level-up,
- * no mesmo sorteio do "Panfleto na Esquina". Cada arma é uma melhoria comum
- * (`UpgradeDef` com o campo `weapon`): o stack É o nível da arma — o 1º lance
- * equipa, os seguintes sobem de nível. Elas atiram sozinhas, em paralelo à
+ * ARMAS DE RUN (2026-12-03): armas extras da partida. Cada arma é uma
+ * melhoria comum (`UpgradeDef` com o campo `weapon`): o stack É o nível da
+ * arma. Desde 2026-12-04 a arma NOVA só vem do "Caiu do Caminhão"
+ * (`sim/systems/delivery.ts`); o "Panfleto na Esquina" só oferece NÍVEL de
+ * arma que o jogador já tem, e cabem `MAX_WEAPONS` por run. Elas atiram sozinhas, em paralelo à
  * habilidade do personagem, e nenhuma repete o desenho das três habilidades
  * base (mordida em leque, carta bumerangue, pulso de fumaça).
  *
@@ -79,6 +80,9 @@ export interface WeaponDef {
   /** Um item por nível; o tamanho é o `maxStacks` da melhoria. */
   levels: WeaponLevel[];
 }
+
+/** Quantas armas diferentes cabem numa run ("só cabe 3 na pochete"). */
+export const MAX_WEAPONS = 3;
 
 /** Intervalo entre pulsos de dano da poça (s). */
 export const PUDDLE_TICK_SEC = 0.5;
