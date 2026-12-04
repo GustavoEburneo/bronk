@@ -15,8 +15,11 @@ export interface FollowCamera {
   ): void;
 }
 
-/** Distância da câmera ao player. */
-const DISTANCE = 6;
+/**
+ * Distância da câmera ao player. 6 → 9,5 em 2026-12-03: de perto, os bichos
+ * que chegavam por trás batiam sem nunca entrar no quadro.
+ */
+const DISTANCE = 9.5;
 /** Altura do ponto que a câmera olha (aprox. a cabeça da capivara). */
 const LOOK_Y = 0.8;
 /** Rigidez do amortecimento da posição (independente da taxa de quadros). */

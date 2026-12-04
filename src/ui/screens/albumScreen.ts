@@ -398,7 +398,11 @@ const ALBUM_CSS = `
    coluna (página esquerda em cima da direita, vinco escondido, emenda das
    folhas no encontro das duas). */
 @media (max-width: 900px) {
-  .album-book { flex-direction: column; }
+  /* flex-shrink 0 + páginas na altura do conteúdo (2026-12-03): em coluna, o
+     "flex: 1 1 0" das páginas zerava a altura delas e o livro murchava numa
+     tira — a tela é que rola, não o livro que encolhe. */
+  .album-book { flex-direction: column; flex-shrink: 0; }
+  .album-page { flex: 0 0 auto; }
   .album-book::before { display: none; }
   .album-page-left {
     border-radius: 3px 3px 0 0;

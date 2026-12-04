@@ -321,3 +321,62 @@ export function playVictory(sfx: SfxContext): void {
     });
   });
 }
+
+// ---------------------------------------------------------------------------
+// Armas de run (2026-12-03) e explosões: um som curto por tipo de efeito.
+// ---------------------------------------------------------------------------
+
+/** Rojão saindo: assobio que sobe + chiado do pavio. */
+export function playRocketFire(sfx: SfxContext): void {
+  tone(sfx, { type: 'sawtooth', freq: 520, freqEnd: 1900, attack: 0.01, decay: 0.09, stop: 0.26, peak: 0.07 });
+  noiseBurst(sfx, { freq: 5200, q: 1.2, decay: 0.07, stop: 0.22, peak: 0.07 });
+}
+
+/**
+ * Explosão (rojão, coco não — botijão sim): baque grave + estouro de ruído e,
+ * no rojão, o pipocar de fogos por cima (`festive`).
+ */
+export function playExplosion(sfx: SfxContext, festive: boolean): void {
+  tone(sfx, { type: 'sine', freq: 150, freqEnd: 38, attack: 0.004, decay: 0.12, stop: 0.42, peak: 0.42 });
+  noiseBurst(sfx, { freq: 420, q: 0.7, decay: 0.11, stop: 0.4, peak: 0.34 });
+  if (!festive) return;
+  for (let n = 0; n < 3; n++) {
+    noiseBurst(sfx, { delay: 0.07 + n * 0.055, freq: 3600 + n * 900, q: 2.5, decay: 0.022, stop: 0.09, peak: 0.12 });
+  }
+}
+
+/** Chute no capotão: baque de couro, seco. */
+export function playBallKick(sfx: SfxContext): void {
+  tone(sfx, { type: 'sine', freq: 210, freqEnd: 70, attack: 0.003, decay: 0.05, stop: 0.16, peak: 0.34 });
+  noiseBurst(sfx, { freq: 1100, q: 1.4, decay: 0.018, stop: 0.07, peak: 0.16 });
+}
+
+/** Gato de Luz: estalo elétrico descendo, com zumbido em dois tempos. */
+export function playZap(sfx: SfxContext): void {
+  tone(sfx, { type: 'square', freq: 1700, freqEnd: 180, attack: 0.002, decay: 0.05, stop: 0.16, peak: 0.07 });
+  tone(sfx, { type: 'sawtooth', delay: 0.05, freq: 2300, freqEnd: 400, attack: 0.002, decay: 0.035, stop: 0.12, peak: 0.05 });
+  noiseBurst(sfx, { freq: 6200, q: 3, decay: 0.03, stop: 0.12, peak: 0.12 });
+}
+
+/** Dendê caindo na brasa: chiado de fritura + bolha. */
+export function playSizzle(sfx: SfxContext): void {
+  noiseBurst(sfx, { freq: 5200, q: 0.9, decay: 0.16, stop: 0.55, peak: 0.1 });
+  tone(sfx, { type: 'sine', delay: 0.05, freq: 210, freqEnd: 380, attack: 0.01, decay: 0.05, stop: 0.16, peak: 0.1 });
+}
+
+/** Coco despencando: assobio que desce. */
+export function playCocoFall(sfx: SfxContext): void {
+  tone(sfx, { type: 'sine', freq: 1500, freqEnd: 420, attack: 0.02, decay: 0.3, stop: 0.6, peak: 0.05 });
+}
+
+/** Coco rachando no chão: "toc" oco de madeira + baque. */
+export function playCocoImpact(sfx: SfxContext): void {
+  tone(sfx, { type: 'triangle', freq: 330, freqEnd: 150, attack: 0.002, decay: 0.045, stop: 0.16, peak: 0.34 });
+  tone(sfx, { type: 'sine', freq: 110, freqEnd: 50, attack: 0.004, decay: 0.08, stop: 0.26, peak: 0.26 });
+  noiseBurst(sfx, { freq: 800, q: 1.1, decay: 0.035, stop: 0.14, peak: 0.2 });
+}
+
+/** Pião ralando alguém: tique de madeira bem curto. */
+export function playTopHit(sfx: SfxContext): void {
+  tone(sfx, { type: 'triangle', freq: 980, freqEnd: 620, attack: 0.002, decay: 0.02, stop: 0.07, peak: 0.1 });
+}

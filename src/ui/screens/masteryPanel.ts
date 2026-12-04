@@ -271,5 +271,16 @@ const MASTERY_CSS = `
   .mastery-node-icon { display: none; }
   .mastery-node-name { font-size: 13px; }
   .mastery-node-effect, .mastery-node-rank { font-size: 11.5px; }
+  /* Tela baixa (celular deitado): a árvore rola, mas "Fechar" fica à vista. */
+  .mastery-backdrop { padding: 8px; }
+  .mastery-actions {
+    position: sticky;
+    bottom: -12px;
+    margin: 0 -12px -12px;
+    padding: 6px 12px 10px;
+    background: var(--ui-panel);
+    border-top: 1px solid var(--ui-edge);
+  }
+  .mastery-btn { padding: 6px 12px; font-size: 13.5px; }
 }
 `;

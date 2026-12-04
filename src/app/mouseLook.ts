@@ -36,7 +36,8 @@ const BASE_SENSITIVITY = 0.0025;
 /** Levemente negativo: a câmera desce um pouco abaixo da cabeça e enquadra o céu. */
 const MIN_PITCH = -0.05;
 const MAX_PITCH = 1.3;
-const INITIAL_PITCH = 0.4;
+/** 0,4 → 0,6 em 2026-12-03: câmera mais alta, mostra o chão atrás do player. */
+const INITIAL_PITCH = 0.6;
 
 /**
  * Eventos de mousemove DESCARTADOS logo após adquirir o pointer lock: o

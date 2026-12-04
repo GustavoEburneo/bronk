@@ -15,6 +15,8 @@
  */
 import type { GameData } from './tables';
 import type { CharacterDef } from './characters';
+import type { WeaponDef } from './weapons';
+import { weaponUpgrades } from './weapons';
 
 /**
  * Stats modificáveis por melhoria. `xp.gainMultiplier` é derivado (base 1);
@@ -108,6 +110,11 @@ export interface UpgradeDef {
    * `?melhorias=`) para aquele personagem. Sem uso na v1 (pool único genérico).
    */
   characterId?: string;
+  /**
+   * ARMA DE RUN (2026-12-03): quando presente, a melhoria equipa/sobe de
+   * nível uma arma (`data/weapons.ts`) — o stack é o nível. Não tem `effect`.
+   */
+  weapon?: WeaponDef;
 }
 
 /** Panfletos oferecidos por escolha de level-up. */
@@ -234,6 +241,8 @@ export const upgradeTable: UpgradeDef[] = [
     maxStacks: 3,
     effect: { stat: 'ability.knockback', percentPerStack: 0, flatPerStack: 0.5 },
   },
+  // Armas de run (2026-12-03): entram no mesmo sorteio; ver `data/weapons.ts`.
+  ...weaponUpgrades,
   {
     id: 'trocado',
     icon: '🪙',

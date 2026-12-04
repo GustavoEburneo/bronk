@@ -4,7 +4,7 @@ import type { InputFrame } from '../tick';
 import type { World } from '../world';
 import { EnemyState } from '../enemyState';
 import { chooseUpgrade } from '../upgrades';
-import { cloneGameData, disableScheduledEvents, makeTestWorld } from './helpers';
+import { cloneGameData, disableScheduledEvents, makeTestWorld, removeWeapons } from './helpers';
 
 /**
  * Cenário da CURVA de dificuldade (GDD "Curva de dificuldade" — "Veredito
@@ -173,7 +173,7 @@ function runImmortal(bot: 'idle' | 'orbit'): ImmortalReport {
   const world = makeTestWorld({
     seed: DIFFICULTY_SEED,
     characterId: 'capivara',
-    data: disableScheduledEvents(cloneGameData()),
+    data: removeWeapons(disableScheduledEvents(cloneGameData())),
   });
   const pomboTypeIndex = world.data.enemyTypes.findIndex((type) => type.id === 'pombo');
   const pomboRadius = world.data.enemyTypes[pomboTypeIndex]!.radius;

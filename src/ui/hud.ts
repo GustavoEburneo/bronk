@@ -377,14 +377,15 @@ export function createHud(element: HTMLElement): Hud {
       const def = world.data.upgrades[i]!;
       // Só efeito contínuo vira adesivo: cura instantânea (fallback Trocado)
       // não é estado de build — mostrá-la mentiria uma passiva ativa.
-      if (def.effect === undefined) continue;
+      // Arma de run também é estado de build (o número é o nível dela).
+      if (def.effect === undefined && def.weapon === undefined) continue;
 
       let node = passiveNodes[i];
       if (node === null || node === undefined) {
         const icon = el('span', 'hud-passive-icon', def.icon);
         const count = el('span', 'hud-passive-count', '');
         count.hidden = true;
-        const root = el('div', 'hud-passive', null);
+        const root = el('div', def.weapon === undefined ? 'hud-passive' : 'hud-passive hud-passive-weapon', null);
         // Exibível completo para leitores/depuração (pointer-events none: sem tooltip).
         root.title = `${def.name} — ${def.effectLine}`;
         root.setAttribute('aria-label', root.title);
@@ -1002,6 +1003,8 @@ const HUD_CSS = `
 #hud .hud-curse { border-left-color: #8e44ad; white-space: normal; max-width: 300px; }
 #hud .hud-curse .hud-contract-fill { background: #b56fe0; }
 #hud .hud-dash .hud-skill-icon { font-size: 26px; }
+/* Arma de run: topo vermelho (as passivas têm topo amarelo). */
+#hud .hud-passive-weapon { border-top-color: #d62828; }
 .hud-passive-relic { box-shadow: inset 0 -3px 0 var(--ui-yellow); }
 .hud-passive-evolution { box-shadow: inset 0 -3px 0 var(--ui-crit); }
 .hud-contract-bar { margin-top: 4px; height: 4px; background: rgba(0, 0, 0, 0.45); }
@@ -1258,5 +1261,13 @@ const HUD_CSS = `
   #hud .hud-boss, .hud-combo { top: calc(var(--hud-top) + 74px + var(--hud-under-timer)); }
   #hud.hud-boss-on .hud-combo { top: calc(var(--hud-top) + 104px + var(--hud-under-timer)); }
   .hud-shout { top: max(36%, 250px); }
+}
+/* Celular em pé COM botões de dedo (2026-12-03): a fileira de passivas
+   crescia para a direita e entrava embaixo de ESQUIVA/PULO. Ela sobe para a
+   linha de cima (wrap invertido) e usa a largura inteira; o vão vertical
+   livra o topo do botão de pulo (24 + 76 px). */
+@media (pointer: coarse) and (max-width: 520px) {
+  .hud-kit { right: var(--hud-r); flex-wrap: wrap-reverse; row-gap: 26px; }
+  .hud-passives { flex-basis: 100%; max-width: none; }
 }
 `;

@@ -32,6 +32,8 @@ import type { BlobShadows } from './blobShadows';
 import { createBlobShadows } from './blobShadows';
 import type { JuiceFx } from './juiceFx';
 import { createJuiceFx } from './juiceFx';
+import type { WeaponView } from './weaponView';
+import { createWeaponView } from './weaponView';
 import { setSnapResolution } from './retro';
 import { setCrudeTextureAnisotropy } from './jankTextures';
 import { batchStaticScenery } from './staticBatch';
@@ -151,6 +153,7 @@ interface MatchScene {
   shadows: BlobShadows;
   /** Poeira, poof, confete, brilhos e partículas de ambiente. */
   juice: JuiceFx;
+  weapons: WeaponView;
   /** Números de dano + vinheta (camada DOM; removida no endMatch). */
   damage: DamageNumbers;
   /** Faíscas de hit + explosão/anel de morte (partículas instanciadas). */
@@ -306,6 +309,8 @@ export function createRenderer(canvas: HTMLCanvasElement, options: RendererOptio
     root.add(pickups.group);
     const hazard = createHazardView(ground);
     root.add(hazard.group);
+    const weapons = createWeaponView(ground);
+    root.add(weapons.group);
 
     const sparks = createHitSparks(ground);
     for (const sparkMesh of sparks.meshes) root.add(sparkMesh);
@@ -322,6 +327,7 @@ export function createRenderer(canvas: HTMLCanvasElement, options: RendererOptio
       clouds: sky.getObjectByName(SKY_CLOUDS_NAME) ?? null,
       shadows,
       juice,
+      weapons,
       damage: createDamageNumbers(ground),
       sparks,
       orelhoes,
@@ -408,6 +414,7 @@ export function createRenderer(canvas: HTMLCanvasElement, options: RendererOptio
       endStage();
       match.orbs.update(world, alpha);
       match.cards?.update(world, alpha, frameDt);
+      match.weapons.update(world, alpha, frameDt);
       endStage();
       match.sparks.update(world, frameDt);
       endStage();

@@ -145,18 +145,32 @@ export function createUpgradeOverlay(actions: UpgradeOverlayActions): UpgradeOve
     button.style.setProperty('--flyer-slot', String(slot));
     button.addEventListener('click', () => guardedChoose(slot));
 
+    // ARMA DE RUN (2026-12-03): a faixa diz se é arma nova ou subida de nível,
+    // e a linha de efeito é a do nível que este lance entrega.
+    const weapon = def.weapon;
+    const isWeapon = weapon !== undefined;
+    if (isWeapon) button.classList.add('flyer-weapon');
+    const banner = !isWeapon
+      ? BANNERS[slot % BANNERS.length]!
+      : stacks === 0
+        ? 'ARMA NOVA!'
+        : `ARMA · NÍVEL ${stacks + 1}`;
+    const effectLine = weapon?.levels[stacks]?.line ?? def.effectLine;
+
     // Sempre textContent: texto vindo de dados nunca entra como HTML.
     button.append(
-      el('span', 'flyer-banner', BANNERS[slot % BANNERS.length]!),
+      el('span', 'flyer-banner', banner),
       // O mesmo ícone do escudinho da HUD: o jogador reconhece o que pegou.
       el('span', 'flyer-icon', def.icon),
       el('span', 'flyer-name', def.name),
-      el('span', 'flyer-effect', def.effectLine),
+      el('span', 'flyer-effect', effectLine),
       el(
         'span',
         'flyer-stacks',
-        Number.isFinite(def.maxStacks)
-          ? `no elenco ${stacks}/${def.maxStacks}`
+        isWeapon
+          ? `nível ${stacks}/${def.maxStacks}`
+          : Number.isFinite(def.maxStacks)
+            ? `no elenco ${stacks}/${def.maxStacks}`
           : 'contrata quantas vezes aparecer',
       ),
     );
@@ -349,6 +363,9 @@ const OVERLAY_CSS = `
   text-transform: uppercase;
   letter-spacing: 0.08em;
 }
+/* Arma de run: faixa vermelha — lê diferente de melhoria de atributo. */
+.flyer-weapon .flyer-banner { background: var(--ui-red, #d62828); }
+.flyer-weapon { border-top: 3px solid var(--ui-red, #d62828); }
 /* O ícone é o que o jogador reconhece primeiro (é o mesmo do escudinho da HUD). */
 .flyer-icon { font-size: 46px; line-height: 1.1; }
 .flyer-name {

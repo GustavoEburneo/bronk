@@ -4,7 +4,7 @@ import type { World } from '../world';
 import { EnemyState } from '../enemyState';
 import { PROJECTILE_HIT_COOLDOWN } from '../../data/characters';
 import { chooseUpgrade } from '../upgrades';
-import { baseEnemyType, cloneGameData, disableScheduledEvents, makeTestWorld } from './helpers';
+import { baseEnemyType, cloneGameData, disableScheduledEvents, makeTestWorld, removeWeapons } from './helpers';
 
 /**
  * Simulação de balanceamento sem tela, pelas métricas do GDD ("Balanceamento
@@ -169,7 +169,7 @@ class CardThrowTracker {
 
 function simulateRun(characterId: string, spawnRatePerSec?: number): RunReport {
   // Sem elites/chefe: as métricas do GDD medem o kit contra a horda comum.
-  const data = disableScheduledEvents(cloneGameData());
+  const data = removeWeapons(disableScheduledEvents(cloneGameData()));
   // Cenário congelado: mix fixo de 100% Cone + curva antiga (ver constantes).
   // A curva é dado do mapa (2026-11-19): congela no mapa padrão dos testes.
   data.maps.find((map) => map.id === 'cidade')!.spawnSchedule = [

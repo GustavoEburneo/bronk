@@ -14,6 +14,9 @@ import { createCardPool, createEnemyPool, createOrbPool } from './pool';
 import type { EffectiveStats } from './stats';
 import { createEffectiveStats } from './stats';
 
+import type { WeaponsState } from './weaponState';
+import { createWeaponsState } from './weaponState';
+
 /** Eventos efêmeros de um tick: o array é esvaziado no início do tick seguinte. */
 export type SimEvent =
   | { type: 'biteFired' }
@@ -419,6 +422,10 @@ export interface World {
    * relíquias): não toca nem o RNG da sim nem o `eventRng`.
    */
   readonly lootRng: Rng;
+  /** Armas de run (2026-12-03): estado de `systems/weapons` (ver `WeaponsState`). */
+  weapons: WeaponsState;
+  /** RNG PRÓPRIO das armas (alvo da chuva de coco): não toca os demais. */
+  readonly weaponRng: Rng;
   /** Proposta do orelhão aberta, ou null. Bloqueia a sim como o Panfleto. */
   orelhaoOffer: OrelhaoOfferState | null;
   /** Contrato em andamento (um por vez), ou null. */
@@ -671,6 +678,8 @@ export function createWorld(data: GameData, rng: Rng, selection: MatchSelection)
     curses: [],
     shrineChannel: { index: -1, progress: 0 },
     lootRng,
+    weapons: createWeaponsState(data),
+    weaponRng: mulberry32((baseDropSeed ^ 0x77ea9015) >>> 0),
     pickups: [],
     pickupsCollected: 0,
     scratchCard: null,

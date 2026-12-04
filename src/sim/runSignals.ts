@@ -1,3 +1,4 @@
+import { WEAPON_FX_CAPACITY } from './weaponState';
 import type { World } from './world';
 
 /**
@@ -56,6 +57,11 @@ export interface RunSignals {
   relics: number[];
   /** Botijões que explodiram no frame. */
   explosions: number;
+  /**
+   * Efeitos das armas de run desde o último frame (`WeaponFxKind`, na ordem
+   * em que saíram): o áudio toca um som por tipo, a câmera treme nas explosões.
+   */
+  weaponFx: number[];
   /** Maldições aceitas no frame (índices em `data.curses`). */
   curses: number[];
   /** Santinho em que o jogador ACABOU de pisar (índice em `world.shrines`), ou -1. */
@@ -100,6 +106,7 @@ export function createRunSignalReader(): RunSignalReader {
     evolutions: [],
     relics: [],
     explosions: 0,
+    weaponFx: [],
     curses: [],
     shrineEntered: -1,
   };
@@ -127,6 +134,7 @@ export function createRunSignalReader(): RunSignalReader {
   let evolutions = 0;
   let relics = 0;
   let explosions = 0;
+  let weaponFxTotal = 0;
   let curses = 0;
   let shrineIndex = -1;
 
@@ -160,6 +168,7 @@ export function createRunSignalReader(): RunSignalReader {
     evolutions = world.evolutions.length;
     relics = world.relics.length;
     explosions = world.explosions;
+    weaponFxTotal = world.weapons.fx.total;
     curses = world.curses.length;
     shrineIndex = world.shrineChannel.index;
   }
@@ -189,6 +198,7 @@ export function createRunSignalReader(): RunSignalReader {
       signals.evolutions.length = 0;
       signals.relics.length = 0;
       signals.explosions = 0;
+      signals.weaponFx.length = 0;
       signals.curses.length = 0;
       signals.shrineEntered = -1;
 
@@ -238,6 +248,14 @@ export function createRunSignalReader(): RunSignalReader {
       }
       for (let n = relics; n < world.relics.length; n++) signals.relics.push(world.relics[n]!);
       signals.explosions = world.explosions - explosions;
+      {
+        // Anel de capacidade fixa: se saiu mais do que cabe, valem os últimos.
+        const fx = world.weapons.fx;
+        const from = Math.max(weaponFxTotal, fx.total - WEAPON_FX_CAPACITY);
+        for (let n = from; n < fx.total; n++) {
+          signals.weaponFx.push(fx.kind[n % WEAPON_FX_CAPACITY]!);
+        }
+      }
       for (let n = curses; n < world.curses.length; n++) signals.curses.push(world.curses[n]!);
       if (world.shrineChannel.index !== shrineIndex && world.shrineChannel.index >= 0) {
         signals.shrineEntered = world.shrineChannel.index;

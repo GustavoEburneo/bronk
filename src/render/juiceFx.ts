@@ -4,6 +4,7 @@ import { EnemyState } from '../sim/enemyState';
 import { EnemyRank, enemyRadius } from '../sim/enemyRank';
 import { makeRng } from './jankTextures';
 import type { GroundHeightFn } from './terrain';
+import { ShotKind, WEAPON_FX_CAPACITY, WeaponFxKind } from '../sim/weaponState';
 
 /**
  * "Suco" visual da partida (passe gráfico de 2026-12-03): tudo que não é
@@ -424,6 +425,7 @@ export function createJuiceFx(mapId: string, ground: GroundHeightFn): JuiceFx {
   let orbsSeen = 0;
   let lastStepTime = 0;
   let wasAirborne = false;
+  let weaponFxSeen = 0;
 
   function levelUp(x: number, z: number): void {
     const base = ground(x, z);
@@ -612,6 +614,158 @@ export function createJuiceFx(mapId: string, ground: GroundHeightFn): JuiceFx {
     wasAirborne = airborne;
   }
 
+  /** Cores de fogos de São João (lineares, aditivas): vermelho, ouro, verde, azul. */
+  const FIREWORK_COLORS: ReadonlyArray<readonly [number, number, number]> = [
+    [2.6, 0.5, 0.3],
+    [2.6, 1.9, 0.3],
+    [0.4, 2.4, 0.6],
+    [0.5, 1.1, 2.8],
+  ];
+
+  /** Estouro radial de brilhos com gravidade (fagulha de explosão). */
+  function sparkBurst(
+    x: number,
+    y: number,
+    z: number,
+    count: number,
+    speed: number,
+    size: number,
+    r: number,
+    g: number,
+    b: number,
+  ): void {
+    for (let n = 0; n < count; n++) {
+      const angle = rnd() * Math.PI * 2;
+      const out = (0.4 + rnd() * 0.6) * speed;
+      spawnGlow(
+        x,
+        y,
+        z,
+        Math.cos(angle) * out,
+        1.5 + rnd() * speed * 0.7,
+        Math.sin(angle) * out,
+        size * (0.7 + rnd() * 0.6),
+        0.35 + rnd() * 0.35,
+        9,
+        r,
+        g,
+        b,
+      );
+    }
+  }
+
+  /**
+   * ARMAS DE RUN (2026-12-03): partículas dos efeitos que a sim publicou no
+   * anel `world.weapons.fx` desde o último frame + os rastros contínuos
+   * (fagulha do rojão, bolha do dendê). A geometria das armas em si mora em
+   * `weaponView.ts`.
+   */
+  function emitWeaponFx(world: World, frameDt: number): void {
+    const state = world.weapons;
+    const fx = state.fx;
+    const from = Math.max(weaponFxSeen, fx.total - WEAPON_FX_CAPACITY);
+    for (let n = from; n < fx.total; n++) {
+      const slot = n % WEAPON_FX_CAPACITY;
+      const x = fx.x[slot]!;
+      const z = fx.z[slot]!;
+      const size = fx.size[slot]!;
+      const base = ground(x, z);
+      switch (fx.kind[slot]) {
+        case WeaponFxKind.RocketFire:
+          // Faísca do pavio no jogador + fumacinha.
+          sparkBurst(x, base + 0.9, z, 6, 2.2, 0.3, 2.6, 1.5, 0.3);
+          spawnPuff(x, base + 0.8, z, 0, 0.9, 0, 0.7, 0.4, 0.85, 0.85, 0.85);
+          break;
+        case WeaponFxKind.RocketBlast: {
+          // Clarão + fogos coloridos + anel de fumaça.
+          spawnGlow(x, base + 0.9, z, 0, 0, 0, size * 3.4, 0.2, 0, 2.8, 1.7, 0.5);
+          const color = FIREWORK_COLORS[n % FIREWORK_COLORS.length]!;
+          sparkBurst(x, base + 0.9, z, 16, size * 2.6, 0.42, color[0], color[1], color[2]);
+          sparkBurst(x, base + 0.9, z, 6, size * 1.6, 0.3, 2.8, 2.6, 2.2);
+          spawnPuffRing(x, z, 7, size * 1.5, 0.9);
+          break;
+        }
+        case WeaponFxKind.BallKick:
+          // Poeira do chute e um estalo branco na chuteira.
+          spawnPuffRing(x, z, 5, 2.4, 0.55);
+          spawnGlow(x, base + 0.6, z, 0, 0, 0, 2.2, 0.1, 0, 2.2, 2.2, 2.0);
+          break;
+        case WeaponFxKind.ChainZap: {
+          // Faísca azul em cada inimigo do raio (os pontos estão em `chain`).
+          const chain = state.chain;
+          for (let hop = 1; hop <= chain.count; hop++) {
+            const hx = chain.x[hop]!;
+            const hz = chain.z[hop]!;
+            const hy = ground(hx, hz) + 1;
+            spawnGlow(hx, hy, hz, 0, 0, 0, 2.6, 0.14, 0, 1.2, 1.9, 3.0);
+            sparkBurst(hx, hy, hz, 4, 3.2, 0.24, 1.3, 2.0, 3.0);
+          }
+          break;
+        }
+        case WeaponFxKind.PuddleDrop:
+          // Respingo de azeite quente subindo + vapor.
+          sparkBurst(x, base + 0.2, z, 12, size * 1.3, 0.34, 2.8, 1.3, 0.2);
+          spawnPuff(x, base + 0.5, z, 0, 1.4, 0, 1.1, 0.5, 0.95, 0.9, 0.8);
+          break;
+        case WeaponFxKind.CocoFall:
+          break; // o alvo no chão e o coco são do weaponView
+        case WeaponFxKind.CocoImpact:
+          // Racha: lascas marrons e brancas, água de coco e poeira em anel.
+          spawnGlow(x, base + 0.6, z, 0, 0, 0, size * 2.6, 0.14, 0, 2.4, 2.3, 2.0);
+          for (let c = 0; c < 12; c++) {
+            const white = c % 3 === 0;
+            spawnConfetti(x, base + 0.5, z, size * 1.3, 6.5, white ? 0.92 : 0.3, white ? 0.9 : 0.17, white ? 0.85 : 0.07);
+          }
+          sparkBurst(x, base + 0.4, z, 6, size * 1.6, 0.26, 1.6, 2.2, 2.4);
+          spawnPuffRing(x, z, 8, size * 1.7, 0.85);
+          break;
+        case WeaponFxKind.TopHit:
+          // Lasquinha de madeira onde o pião ralou.
+          sparkBurst(x, base + 0.6, z, 3, 2.4, 0.22, 2.6, 2.0, 0.6);
+          break;
+        default:
+          break;
+      }
+    }
+    weaponFxSeen = fx.total;
+
+    // Rastros contínuos (taxa por segundo de FRAME; parado o mundo, param).
+    if (world.status !== 'running') return;
+    const shots = state.shots;
+    for (let n = 0; n < shots.count; n++) {
+      const kind = shots.kind[n]!;
+      const x = shots.x[n]!;
+      const z = shots.z[n]!;
+      if (kind === ShotKind.Rocket) {
+        // Rabo de fagulhas atrás do rojão.
+        spawnGlow(
+          x - shots.dirX[n]! * 0.5,
+          ground(x, z) + 0.9,
+          z - shots.dirZ[n]! * 0.5,
+          -shots.dirX[n]! * 2 + (rnd() - 0.5) * 1.5,
+          (rnd() - 0.3) * 1.5,
+          -shots.dirZ[n]! * 2 + (rnd() - 0.5) * 1.5,
+          0.3 + rnd() * 0.2,
+          0.22 + rnd() * 0.12,
+          3,
+          2.8,
+          1.5,
+          0.3,
+        );
+      } else if (kind === ShotKind.Puddle && rnd() < frameDt * 9) {
+        // Bolha estourando em algum ponto da poça.
+        const angle = rnd() * Math.PI * 2;
+        const reach = Math.sqrt(rnd()) * shots.area[n]! * 0.9;
+        const bx = x + Math.cos(angle) * reach;
+        const bz = z + Math.sin(angle) * reach;
+        spawnGlow(bx, ground(bx, bz) + 0.12, bz, 0, 1.6 + rnd() * 1.2, 0, 0.24 + rnd() * 0.16, 0.32, 3, 2.8, 1.4, 0.2);
+      } else if (kind === ShotKind.Ball && rnd() < frameDt * 30) {
+        // Poeira levantada pelo bolão.
+        spawnPuff(x, ground(x, z) + 0.2, z, 0, 0.6, 0, 0.5, 0.3, look.dust[0], look.dust[1], look.dust[2]);
+      }
+    }
+  }
+
   return {
     meshes: [ambientMesh, puffMesh, confettiMesh, glowMesh],
     levelUp,
@@ -625,10 +779,12 @@ export function createJuiceFx(mapId: string, ground: GroundHeightFn): JuiceFx {
         orbsSeen = world.orbsCollected;
         lastStepTime = world.time;
         wasAirborne = false;
+        weaponFxSeen = world.weapons.fx.total;
       }
       glowSpawned = 0;
       puffSpawned = 0;
       emitWorldEvents(world);
+      emitWeaponFx(world, frameDt);
       nextTick = world.tickCount;
 
       // Base do billboard: eixos direita/cima da câmera (matriz já atualizada

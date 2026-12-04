@@ -74,6 +74,17 @@ export function disableScheduledEvents(data: GameData): GameData {
   return data;
 }
 
+/**
+ * Tira as ARMAS DE RUN do sorteio (2026-12-03): os cenários congelados de
+ * balanceamento medem a habilidade base de cada personagem com o pool de
+ * melhorias de sempre — o bot de "sempre a 1ª opção" não pode virar um
+ * arsenal por sorte. Sem arma na tabela o sistema é no-op exato.
+ */
+export function removeWeapons(data: GameData): GameData {
+  data.upgrades = data.upgrades.filter((def) => def.weapon === undefined);
+  return data;
+}
+
 /** Congela os inimigos no lugar (moveSpeed 0) para asserções de posição exata. */
 export function freezeEnemies(data: GameData): GameData {
   for (const type of data.enemyTypes) type.moveSpeed = 0;

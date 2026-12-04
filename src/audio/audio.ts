@@ -6,21 +6,30 @@ import type { Music } from './music';
 import { createMusic } from './music';
 import type { SfxContext, Voice } from './sfx';
 import {
+  playBallKick,
   playCardDrop,
+  playCocoFall,
+  playCocoImpact,
   playComboMilestone,
   playContractLost,
   playContractWon,
   playDefeat,
   playEnemyDeath,
+  playExplosion,
   playHorn,
   playLevelUp,
   playOrb,
   playPhoneAnswer,
   playPhoneRing,
   playPlayerHurt,
+  playRocketFire,
+  playSizzle,
+  playTopHit,
   playUiClick,
   playVictory,
+  playZap,
 } from './sfx';
+import { WeaponFxKind } from '../sim/weaponState';
 
 /**
  * O que a apresentação sabe do frame além do world (2026-12-03): os sinais
@@ -128,6 +137,43 @@ const MUSIC_FULL_HORDE = 220;
 /** Combo que satura a parcela de "combo" da intensidade da batida. */
 const MUSIC_FULL_COMBO = 60;
 
+/** Intervalo mínimo entre dois sons da MESMA arma (s reais). */
+const WEAPON_MIN_INTERVAL = 0.09;
+/** O pião acerta o tempo todo: o tique dele é bem mais espaçado. */
+const WEAPON_TOP_MIN_INTERVAL = 0.22;
+
+/** Som de um efeito de arma de run (`WeaponFxKind`). */
+function playWeaponFx(sfx: SfxContext, kind: number): void {
+  switch (kind) {
+    case WeaponFxKind.RocketFire:
+      playRocketFire(sfx);
+      break;
+    case WeaponFxKind.RocketBlast:
+      playExplosion(sfx, true);
+      break;
+    case WeaponFxKind.BallKick:
+      playBallKick(sfx);
+      break;
+    case WeaponFxKind.ChainZap:
+      playZap(sfx);
+      break;
+    case WeaponFxKind.PuddleDrop:
+      playSizzle(sfx);
+      break;
+    case WeaponFxKind.CocoFall:
+      playCocoFall(sfx);
+      break;
+    case WeaponFxKind.CocoImpact:
+      playCocoImpact(sfx);
+      break;
+    case WeaponFxKind.TopHit:
+      playTopHit(sfx);
+      break;
+    default:
+      break;
+  }
+}
+
 export function createAudio(): GameAudio {
   const gate = createHitGate();
   const voices = new Set<Voice>();
@@ -143,6 +189,8 @@ export function createAudio(): GameAudio {
   let orbStep = 0;
   let lastOrbAt = Number.NEGATIVE_INFINITY;
   let lastDeathAt = Number.NEGATIVE_INFINITY;
+  /** Último toque de cada som de arma (índice = `WeaponFxKind`), em s reais. */
+  const lastWeaponAt = new Float64Array(8).fill(Number.NEGATIVE_INFINITY);
   let disposed = false;
   let lastBaseFreq = 0;
 
@@ -204,6 +252,7 @@ export function createAudio(): GameAudio {
     orbStep = 0;
     lastOrbAt = Number.NEGATIVE_INFINITY;
     lastDeathAt = Number.NEGATIVE_INFINITY;
+    lastWeaponAt.fill(Number.NEGATIVE_INFINITY);
   }
 
   function stopVoice(voice: Voice): void {
@@ -342,6 +391,17 @@ export function createAudio(): GameAudio {
       if (signals.scratchCards > 0) safely(() => playCardDrop(sfx));
       if (signals.contractsWon > 0) safely(() => playContractWon(sfx));
       if (signals.contractsLost > 0) safely(() => playContractLost(sfx));
+      // Botijão do mapa: mesma explosão do rojão, sem o pipocar de fogos.
+      if (signals.explosions > 0) safely(() => playExplosion(sfx, false));
+      // Armas de run: no máximo um som por tipo a cada intervalo (vários
+      // disparos no mesmo frame viram um som só) e respeitando o teto de vozes.
+      for (let n = 0; n < signals.weaponFx.length; n++) {
+        const kind = signals.weaponFx[n]!;
+        const gap = kind === WeaponFxKind.TopHit ? WEAPON_TOP_MIN_INTERVAL : WEAPON_MIN_INTERVAL;
+        if (now - lastWeaponAt[kind]! < gap || voices.size >= MAX_SFX_VOICES) continue;
+        lastWeaponAt[kind] = now;
+        safely(() => playWeaponFx(sfx, kind));
+      }
       if (frame.comboMilestone >= 0) {
         const tier = frame.comboMilestone;
         safely(() => playComboMilestone(sfx, tier));

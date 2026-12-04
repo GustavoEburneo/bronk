@@ -1,6 +1,7 @@
 import type { GameData } from './tables';
 import { SIM_DT } from './tables';
-import type { UpgradeEffect, UpgradeStatId } from './upgrades';
+import type { UpgradeDef, UpgradeEffect, UpgradeStatId } from './upgrades';
+import { WEAPON_KINDS } from './weapons';
 import { ALL_UPGRADE_STATS, baseStatValue, effectiveStatValue } from './upgrades';
 import { CARD_POOL_CAPACITY } from './characters';
 import type { SpawnPhase } from './enemies';
@@ -469,9 +470,10 @@ function validateUpgrades(data: GameData): void {
     assert(def.name.length > 0, `${path}: name vazio`);
     assert(def.effectLine.length > 0, `${path}: effectLine vazia`);
     assert(
-      def.effect !== undefined || def.healOnPick !== undefined,
-      `${path}: melhoria sem efeito contínuo nem cura instantânea`,
+      def.effect !== undefined || def.healOnPick !== undefined || def.weapon !== undefined,
+      `${path}: melhoria sem efeito contínuo, cura instantânea nem arma`,
     );
+    if (def.weapon !== undefined) validateWeapon(def, path);
 
     if (def.characterId !== undefined) {
       assert(
@@ -931,4 +933,37 @@ function assertFinitePositive(value: number, fieldPath: string): void {
 
 function assert(condition: boolean, message: string): void {
   if (!condition) throw new Error(message);
+}
+
+/**
+ * Arma de run (2026-12-03): um nível por stack, números finitos e positivos,
+ * e os campos que cada desenho realmente usa preenchidos.
+ */
+function validateWeapon(def: UpgradeDef, path: string): void {
+  const weapon = def.weapon!;
+  assert(WEAPON_KINDS.includes(weapon.kind), `${path}: desenho de arma desconhecido (${weapon.kind})`);
+  assert(def.effect === undefined, `${path}: arma não pode ter efeito contínuo de stat`);
+  assert(def.isFallback !== true, `${path}: arma não pode ser o fallback`);
+  assert(
+    weapon.levels.length === def.maxStacks,
+    `${path}: arma precisa de um nível por stack (${weapon.levels.length} níveis, ${def.maxStacks} stacks)`,
+  );
+  if (weapon.kind !== 'orbit') assertFinitePositive(weapon.range, `${path}.weapon.range`);
+  if (weapon.kind === 'orbit' || weapon.kind === 'rocket' || weapon.kind === 'ball') {
+    assertFinitePositive(weapon.speed, `${path}.weapon.speed`);
+  }
+  if (weapon.kind !== 'orbit' && weapon.kind !== 'chain') {
+    assertFinitePositive(weapon.duration, `${path}.weapon.duration`);
+  }
+  if (weapon.kind === 'orbit' || weapon.kind === 'rocket') {
+    assertFinitePositive(weapon.hitRadius, `${path}.weapon.hitRadius`);
+  }
+  weapon.levels.forEach((level, n) => {
+    const levelPath = `${path}.weapon.levels[${n}]`;
+    assertFinitePositive(level.damage, `${levelPath}.damage`);
+    assertFinitePositive(level.cooldown, `${levelPath}.cooldown`);
+    assertFinitePositive(level.area, `${levelPath}.area`);
+    assert(Number.isInteger(level.count) && level.count >= 1, `${levelPath}.count deve ser inteiro >= 1`);
+    assert(level.line.length > 0, `${levelPath}.line vazia`);
+  });
 }

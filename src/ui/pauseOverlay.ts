@@ -174,7 +174,7 @@ export function createPauseOverlay(
     for (let i = 0; i < world.data.upgrades.length; i++) {
       const stacks = world.upgradeStacks[i] ?? 0;
       const def = world.data.upgrades[i]!;
-      if (stacks <= 0 || def.effect === undefined) continue;
+      if (stacks <= 0 || (def.effect === undefined && def.weapon === undefined)) continue;
       passiveCount++;
       const item = el('div', 'pause-passive', null);
       const stackLabel = Number.isFinite(def.maxStacks)

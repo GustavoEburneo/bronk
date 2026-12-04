@@ -565,22 +565,32 @@ const THEME_CSS = `
 /* Botão compacto: a placa sobe para o canto e não cobre o rótulo. */
 .menu-btn .card-stamp { top: -10px; right: -8px; font-size: 12px; }
 
-/* Placa de patrocínio da transmissão (a caixinha do Pix do dev): painel
-   pequeno no canto inferior direito, fora do caminho visual título → JOGAR.
-   Fixa: não rola junto e não cria scroll horizontal. */
+/* Placa de patrocínio da transmissão (a caixinha do Pix do dev): painel no
+   canto inferior direito. GRANDE e em destaque desde 2026-12-04 (pedido do
+   autor: "muito mais visível") — moldura amarela, botão largo e um pulso de
+   brilho. Fixa: não rola junto e não cria scroll horizontal. */
 .dev-box {
   position: fixed;
-  right: 14px;
-  bottom: 14px;
-  width: 182px;
-  padding: 16px 12px 10px;
+  right: 18px;
+  bottom: 18px;
+  box-sizing: border-box;
+  width: 340px;
+  padding: 22px 18px 14px;
   color: var(--ui-text);
   background: var(--ui-panel);
-  border: 1px solid var(--ui-edge);
-  border-left: 4px solid var(--ui-blue);
-  clip-path: ${SB_CHAMFER};
-  font-size: 13px;
+  border: 2px solid var(--ui-yellow);
+  border-left: 8px solid var(--ui-yellow);
+  font-size: 18px;
   line-height: 1.25;
+  text-align: center;
+  animation: dev-box-pulse 2.4s ease-in-out infinite;
+}
+@keyframes dev-box-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(255, 212, 0, 0), 0 6px 18px rgba(0, 0, 0, 0.5); }
+  50% { box-shadow: 0 0 22px 3px rgba(255, 212, 0, 0.45), 0 6px 18px rgba(0, 0, 0, 0.5); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dev-box { animation: none; box-shadow: 0 0 14px 2px rgba(255, 212, 0, 0.3); }
 }
 .dev-box::before { /* fita BR, como nos demais painéis */
   content: '';
@@ -588,19 +598,20 @@ const THEME_CSS = `
   top: 0;
   left: 0;
   right: 0;
-  height: 5px;
+  height: 7px;
   background: var(--ui-stripe);
   pointer-events: none;
 }
-.dev-invite { margin: 0 0 8px; font-weight: 600; }
+.dev-invite { margin: 0 0 12px; font-weight: 700; }
 /* Botão de copiar: verde de "contratação fechada". */
 .dev-copy {
   font: inherit;
-  font-size: 12.5px;
+  font-size: 19px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  padding: 7px 10px;
+  width: 100%;
+  padding: 13px 12px;
   background: var(--ui-green);
   color: var(--ui-text);
   border: 1px solid var(--ui-green-deep);
@@ -623,7 +634,7 @@ const THEME_CSS = `
   background: var(--ui-led-bg);
   border: 1px solid var(--ui-edge);
 }
-.dev-caption { margin: 8px 0 0; font-size: 11.5px; min-height: 1.2em; color: var(--ui-text-dim); }
+.dev-caption { margin: 10px 0 0; font-size: 15px; min-height: 1.2em; color: var(--ui-text-dim); }
 
 /* Janela estreita ou baixa (ex.: 800×500): conteúdo encolhe e ancora no topo. */
 @media ${MEDIA_COMPACT} {
@@ -637,7 +648,7 @@ const THEME_CSS = `
      cobrir os botões — mesma decisão do GDD (reduzir, não mover). */
   .start-poster { padding: 8px 28px 26px; }
   /* padding-right: desloca a grade para a esquerda, livrando a placa do Pix. */
-  .menu-column { gap: 8px; padding-right: 90px; }
+  .menu-column { gap: 8px; padding-right: 150px; }
   .menu-btn { width: clamp(170px, 28vw, 208px); min-height: 44px; padding: 11px 12px 6px; }
   .menu-btn .card-name { font-size: 16px; }
   .menu-btn .card-key { font-size: 11px; padding-top: 3px; }
@@ -645,8 +656,27 @@ const THEME_CSS = `
   .menu-play .card-name { font-size: 24px; }
   /* Celular deitado: JOGAR e DESAFIO lado a lado (a altura é o recurso raro). */
   .menu-play, .menu-daily { grid-column: auto; justify-self: stretch; }
-  .dev-box { right: 8px; bottom: 8px; width: 148px; font-size: 11px; }
-  .dev-copy { font-size: 11px; padding: 5px 8px; }
-  .dev-caption { font-size: 10px; }
+  .dev-box { right: 8px; bottom: 8px; width: 224px; padding: 16px 10px 8px; font-size: 13.5px; }
+  .dev-invite { margin-bottom: 8px; }
+  .dev-copy { font-size: 13.5px; padding: 9px 8px; }
+  .dev-caption { font-size: 11.5px; margin-top: 6px; }
+}
+/* Celular EM PÉ (2026-12-03): a grade de dois botões de largura fixa vazava
+   pela esquerda. Aqui ela ocupa a largura da tela (colunas iguais), JOGAR e
+   DESAFIO voltam a ser linhas inteiras e o título desce para o "Voltar" do
+   canto não cobri-lo. */
+@media (max-width: 520px) {
+  #screens .screen { padding-left: 12px; padding-right: 12px; }
+  .menu-column {
+    width: 100%;
+    max-width: 380px;
+    padding-right: 0;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .menu-btn { width: auto; }
+  .menu-play, .menu-daily { grid-column: 1 / -1; justify-self: stretch; }
+  .screen-back + .screen-title { margin-top: 34px; }
+  /* Em pé a placa do Pix sai do canto e vira uma faixa no fim da coluna. */
+  .dev-box { position: static; width: 100%; max-width: 380px; margin-top: 14px; flex-shrink: 0; }
 }
 `;

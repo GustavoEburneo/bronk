@@ -44,6 +44,13 @@ export interface EnemyPool {
    * raio/HP/dano/XP do tipo; chefe é tipo próprio, imune a empurrão.
    */
   rank: Uint8Array;
+  /**
+   * Janelas pós-acerto das ARMAS DE RUN (s; 2026-12-03): enquanto > 0 o
+   * inimigo não leva outro acerto do pião (`orbit`) / da bola (`ball`). Só
+   * `systems/weapons` escreve e decrementa — e só com a arma equipada.
+   */
+  orbitHitCooldown: Float32Array;
+  ballHitCooldown: Float32Array;
 }
 
 export interface OrbPool {
@@ -105,6 +112,8 @@ export function createEnemyPool(capacity: number): EnemyPool {
     hitDamage: new Float32Array(capacity),
     hitCrit: new Uint8Array(capacity),
     rank: new Uint8Array(capacity),
+    orbitHitCooldown: new Float32Array(capacity),
+    ballHitCooldown: new Float32Array(capacity),
   };
 }
 
@@ -120,6 +129,8 @@ export function allocEnemy(pool: EnemyPool): number {
   pool.hitDamage[i] = 0;
   pool.hitCrit[i] = 0;
   pool.rank[i] = 0;
+  pool.orbitHitCooldown[i] = 0;
+  pool.ballHitCooldown[i] = 0;
   return i;
 }
 
@@ -142,6 +153,8 @@ export function freeEnemy(pool: EnemyPool, index: number): void {
     pool.hitDamage[index] = pool.hitDamage[last]!;
     pool.rank[index] = pool.rank[last]!;
     pool.hitCrit[index] = pool.hitCrit[last]!;
+    pool.orbitHitCooldown[index] = pool.orbitHitCooldown[last]!;
+    pool.ballHitCooldown[index] = pool.ballHitCooldown[last]!;
   }
   pool.count = last;
 }

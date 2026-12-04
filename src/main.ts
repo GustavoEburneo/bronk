@@ -46,6 +46,8 @@ import { createUpgradeOverlay } from './ui/upgradeOverlay';
 import { createPauseOverlay } from './ui/pauseOverlay';
 import { createOrelhaoOverlay } from './ui/orelhaoOverlay';
 import { createScratchOverlay } from './ui/scratchOverlay';
+import { WeaponFxKind } from './sim/weaponState';
+import { requestMobileFullscreen } from './app/fullscreen';
 import { createTouchControls } from './ui/touchControls';
 import type { ScreenFlowEntry } from './ui/screens/screenFlow';
 import { createScreenFlow } from './ui/screens/screenFlow';
@@ -227,6 +229,7 @@ const TRAUMA_ELITE_KILL = 0.6;
 const TRAUMA_LEVEL_UP = 0.22;
 const TRAUMA_COMBO_MILESTONE = 0.18;
 const TRAUMA_EXPLOSION = 0.45;
+const TRAUMA_WEAPON_BLAST = 0.14;
 
 // Clique de UI: um ouvinte só para TODO botão de tela/overlay (o som é mudo
 // até o áudio destravar; o próprio clique de JOGAR é o gesto que destrava).
@@ -462,6 +465,8 @@ if (characterOverride !== null) {
 function startMatch(picked: MatchSelection, daily: DailyChallenge | null = null): void {
   if (appState !== 'menu') throw new Error(`startMatch em estado ${appState}`);
   activeDaily = daily;
+  // Celular: a partida ocupa a tela inteira (melhor esforço; ver o módulo).
+  requestMobileFullscreen();
 
   flow.hide();
   // Cena antes do world: id inválido falha aqui ou no createWorld — nos dois
@@ -515,6 +520,13 @@ function startMatch(picked: MatchSelection, daily: DailyChallenge | null = null)
         }
         if (signals.levelUps > 0) renderer.addTrauma(TRAUMA_LEVEL_UP);
         if (signals.explosions > 0) renderer.addTrauma(TRAUMA_EXPLOSION);
+        // Rojão e coco: tremor menor que o do botijão (acontecem toda hora).
+        for (const kind of signals.weaponFx) {
+          if (kind === WeaponFxKind.RocketBlast || kind === WeaponFxKind.CocoImpact) {
+            renderer.addTrauma(TRAUMA_WEAPON_BLAST);
+            break;
+          }
+        }
         if (combo.milestone >= 0) renderer.addTrauma(TRAUMA_COMBO_MILESTONE);
       }
       if (signals.levelUps > 0) renderer.levelUpBurst(currentWorld);
