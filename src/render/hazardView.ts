@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import type { World } from '../sim/world';
 import type { HazardDef } from '../data/maps';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { applyVertexSnap } from './retro';
 import type { GroundHeightFn } from './terrain';
+import { createVehicleSideTexture } from './worldTextures';
 
 /**
  * Vista do veículo da cidade (2026-12-03): a FAIXA de aviso no chão (setas
@@ -20,9 +22,10 @@ const VEHICLE_WIDTH = 2.6;
 const VEHICLE_HEIGHT = 2.7;
 
 const PALETTE: Record<HazardDef['vehicle'], { body: number; stripe: number }> = {
-  onibus: { body: 0xd8a51e, stripe: 0x2a4f9c },
-  frutas: { body: 0x3f8f4a, stripe: 0xe8862a },
-  mudanca: { body: 0xb9b2a4, stripe: 0xc0392b },
+  // Tintas de cartaz (as mesmas da lateral pintada em worldTextures.ts).
+  onibus: { body: 0xffd21f, stripe: 0x2447d6 },
+  frutas: { body: 0x12a150, stripe: 0xff7a1a },
+  mudanca: { body: 0xe9e2cf, stripe: 0xe4202a },
 };
 
 export function createHazardView(ground: GroundHeightFn): HazardView {
@@ -46,42 +49,87 @@ export function createHazardView(ground: GroundHeightFn): HazardView {
     marks.push(mark);
   }
 
-  // --- Veículo: caixa comprida com faixa, para-brisa, olhos e rodas. Modelado
-  // com a frente em +X e o comprimento unitário (escala X = `config.length`).
+  // --- Veículo: caixa comprida com olhos e rodas. Modelado com a frente em
+  // +X e o comprimento unitário (escala X = `config.length`).
+  // Repaginado em 2026-12-07: as LATERAIS ganham pintura de cartazista por
+  // tipo (ônibus lotado, caminhão de melancia, baú de mudança), criada quando
+  // o mapa diz qual é o veículo; teto com bagageiro na cor da faixa (é o que a
+  // câmera de cima vê). Peças de mesma tinta fundidas: menos draw calls.
   const vehicle = new THREE.Group();
   vehicle.visible = false;
   const bodyMaterial = applyVertexSnap(new THREE.MeshLambertMaterial({ color: 0xffffff }));
   const stripeMaterial = applyVertexSnap(new THREE.MeshLambertMaterial({ color: 0xffffff }));
-  const glassMaterial = applyVertexSnap(new THREE.MeshLambertMaterial({ color: 0x8fc6d8 }));
-  const darkMaterial = applyVertexSnap(new THREE.MeshLambertMaterial({ color: 0x1c1d22 }));
-  const eyeMaterial = applyVertexSnap(new THREE.MeshLambertMaterial({ color: 0xf4f0e6 }));
-
-  const body = new THREE.Mesh(new THREE.BoxGeometry(1, VEHICLE_HEIGHT, VEHICLE_WIDTH), bodyMaterial);
-  body.position.set(-0.5, VEHICLE_HEIGHT / 2 + 0.5, 0);
-  const stripe = new THREE.Mesh(
-    new THREE.BoxGeometry(1.004, 0.45, VEHICLE_WIDTH + 0.04),
-    stripeMaterial,
+  // Nasce com um pixel branco no lugar da pintura: trocar SÓ a textura depois
+  // não recompila o shader no meio da partida.
+  const blank = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+  blank.needsUpdate = true;
+  const sideMaterial = applyVertexSnap(
+    new THREE.MeshLambertMaterial({
+      map: blank,
+      emissive: 0xffffff,
+      emissiveMap: blank,
+      emissiveIntensity: 0.22,
+    }),
   );
-  stripe.position.set(-0.5, 1.3, 0);
+  const glassMaterial = applyVertexSnap(
+    new THREE.MeshLambertMaterial({ color: 0x9fd4e6, emissive: 0x1a3038 }),
+  );
+  const darkMaterial = applyVertexSnap(new THREE.MeshLambertMaterial({ color: 0x1c1d22 }));
+  const eyeMaterial = applyVertexSnap(
+    new THREE.MeshLambertMaterial({ color: 0xf7f0dd, emissive: 0x5a564a }),
+  );
+
+  const body = new THREE.Mesh(new THREE.BoxGeometry(1, VEHICLE_HEIGHT, VEHICLE_WIDTH), [
+    bodyMaterial,
+    bodyMaterial,
+    bodyMaterial,
+    bodyMaterial,
+    sideMaterial,
+    sideMaterial,
+  ]);
+  body.position.set(-0.5, VEHICLE_HEIGHT / 2 + 0.5, 0);
+  // Bagageiro/claraboia torta no teto.
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.22, VEHICLE_WIDTH * 0.62), stripeMaterial);
+  roof.position.set(-0.55, VEHICLE_HEIGHT + 0.6, 0.1);
+  roof.rotation.y = 0.012;
+  const bumper = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.4, VEHICLE_WIDTH + 0.1), stripeMaterial);
+  bumper.position.set(0.004, 0.75, 0);
   const glass = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.9, VEHICLE_WIDTH * 0.84), glassMaterial);
   glass.position.set(0.002, 2.35, 0);
-  vehicle.add(body, stripe, glass);
+  const eyeParts: THREE.BufferGeometry[] = [];
+  const darkParts: THREE.BufferGeometry[] = [];
   for (const side of [-1, 1]) {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.3, 8, 6), eyeMaterial);
-    eye.scale.set(0.14, 1, 1); // o grupo é esticado em X: achata para compensar
-    eye.position.set(0.01, 1.05, side * 0.75);
-    const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.12, 6, 5), darkMaterial);
-    pupil.scale.set(0.14, 1, 1);
-    pupil.position.set(0.03, 1.05, side * 0.78);
-    vehicle.add(eye, pupil);
+    // Olhos esbugalhados e desiguais (regra da casa): o grupo é esticado em X,
+    // então tudo aqui é achatado para compensar.
+    const eye = new THREE.SphereGeometry(side < 0 ? 0.42 : 0.34, 8, 6);
+    eye.scale(0.14, 1, 1);
+    eye.translate(0.01, 1.5, side * 0.72);
+    eyeParts.push(eye);
+    const pupil = new THREE.SphereGeometry(0.15, 6, 5);
+    pupil.scale(0.14, 1, 1);
+    pupil.translate(0.05, 1.46, side * 0.66);
+    darkParts.push(pupil);
+    // Sobrancelha de bravo.
+    const brow = new THREE.BoxGeometry(0.012, 0.12, 0.8);
+    brow.rotateX(side * 0.42);
+    brow.translate(0.02, 1.98, side * 0.72);
+    darkParts.push(brow);
     for (const along of [-0.2, -0.8]) {
-      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.3, 8), darkMaterial);
-      wheel.rotation.x = Math.PI / 2;
-      wheel.scale.x = 0.16; // idem: roda redonda depois da escala do grupo
-      wheel.position.set(along, 0.55, side * (VEHICLE_WIDTH / 2));
-      vehicle.add(wheel);
+      const wheel = new THREE.CylinderGeometry(0.58, 0.58, 0.34, 8);
+      wheel.rotateX(Math.PI / 2);
+      wheel.scale(0.16, 1, 1);
+      wheel.translate(along, 0.58, side * (VEHICLE_WIDTH / 2));
+      darkParts.push(wheel);
     }
   }
+  vehicle.add(
+    body,
+    roof,
+    bumper,
+    glass,
+    new THREE.Mesh(mergeGeometries(eyeParts), eyeMaterial),
+    new THREE.Mesh(mergeGeometries(darkParts), darkMaterial),
+  );
   group.add(vehicle);
 
   let paintedFor: HazardDef | null = null;
@@ -100,6 +148,11 @@ export function createHazardView(ground: GroundHeightFn): HazardView {
         paintedFor = config;
         bodyMaterial.color.setHex(PALETTE[config.vehicle].body);
         stripeMaterial.color.setHex(PALETTE[config.vehicle].stripe);
+        // Um veículo por mapa: a pintura da lateral nasce aqui, uma vez.
+        sideMaterial.map?.dispose();
+        const side = createVehicleSideTexture(config.vehicle);
+        sideMaterial.map = side;
+        sideMaterial.emissiveMap = side;
         vehicle.scale.set(config.length, 1, 1);
       }
 
@@ -134,7 +187,8 @@ export function createHazardView(ground: GroundHeightFn): HazardView {
       // Altura pelo meio do veículo (no relevo do Rio ele "sobe o morro").
       const midAlong = front - hazard.dir * config.length * 0.5;
       const groundY = alongX ? ground(midAlong, hazard.lane) : ground(hazard.lane, midAlong);
-      vehicle.position.set(x, groundY, z);
+      // Sacoleja: suspensão vencida.
+      vehicle.position.set(x, groundY + Math.abs(Math.sin(world.time * 26)) * 0.07, z);
       // Frente do modelo é +X: gira para o eixo/sentido da travessia.
       vehicle.rotation.y = alongX ? (hazard.dir > 0 ? 0 : Math.PI) : hazard.dir > 0 ? -Math.PI / 2 : Math.PI / 2;
     },

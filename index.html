@@ -13,7 +13,7 @@
       name="description"
       content="Survivors-like 3D grátis, direto no navegador: escolha a capivara, o carteiro ou o churrasqueiro e sobreviva às hordas da cidade. Sem download, joga no PC e no celular."
     />
-    <meta name="theme-color" content="#0c1118" />
+    <meta name="theme-color" content="#d9a441" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <!-- Preview do link (WhatsApp, Discord, X, Telegram). A imagem precisa de
@@ -97,10 +97,132 @@
       #menu-btn[hidden] {
         display: none;
       }
+
+      /* SPLASH DE BOOT (2026-12-07): o cartaz que segura a tela enquanto o JS
+         (three + jogo) baixa e sobe. Tudo inline e estático — precisa pintar
+         ANTES de qualquer módulo; o main.ts o arranca no fim do boot. As cores
+         repetem os tokens de src/theme/tokens.ts (que ainda não carregaram). */
+      #boot {
+        position: fixed;
+        inset: 0;
+        z-index: 50;
+        display: grid;
+        place-items: center;
+        padding: 18px;
+        box-sizing: border-box;
+        overflow: hidden;
+        color: #15120f;
+        background:
+          radial-gradient(rgba(21, 18, 15, 0.16) 1.1px, transparent 1.4px) 0 0 / 9px 9px,
+          linear-gradient(160deg, #f0c14b, #d9a441 55%, #c98c2c);
+        transition: opacity 0.3s ease-in;
+        -webkit-user-select: none;
+        user-select: none;
+      }
+      #boot.is-leaving {
+        opacity: 0;
+        pointer-events: none;
+      }
+      .boot-poster {
+        position: relative;
+        box-sizing: border-box;
+        width: min(460px, 100%);
+        padding: 30px 28px 22px;
+        text-align: center;
+        background: #f7f0dd;
+        border: 3px solid #15120f;
+        border-radius: 14px 4px 12px 5px / 5px 13px 4px 12px;
+        box-shadow: 8px 8px 0 0 #15120f;
+        transform: rotate(-1.6deg);
+      }
+      .boot-poster::before {
+        content: "";
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 6px;
+        background: repeating-linear-gradient(135deg, #15120f 0 9px, #ffd21f 9px 18px);
+      }
+      .boot-title {
+        margin: 0;
+        /* Bangers entra como o peso 700 da família (theme/cartaz.css) assim que
+           o CSS do jogo chega; até lá, a condensada de sistema em itálico. */
+        font-family: "Barlow Condensed", Impact, "Arial Narrow", sans-serif;
+        font-size: clamp(56px, 15vw, 104px);
+        font-weight: 700;
+        font-style: italic;
+        line-height: 1;
+        letter-spacing: 0.03em;
+        color: #e4202a;
+        -webkit-text-stroke: 3px #15120f;
+        paint-order: stroke fill;
+        text-shadow: 6px 6px 0 #15120f;
+      }
+      .boot-sub {
+        display: inline-block;
+        margin: 12px 0 18px;
+        padding: 3px 12px 2px;
+        font-size: 15px;
+        font-weight: 600;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: #ffd21f;
+        background: #15120f;
+        border-radius: 3px 8px 4px 9px / 8px 3px 9px 4px;
+        transform: rotate(1.2deg);
+      }
+      .boot-tape {
+        height: 20px;
+        border: 3px solid #15120f;
+        border-radius: 4px 9px 5px 8px / 8px 4px 9px 5px;
+        background: repeating-linear-gradient(135deg, #15120f 0 14px, #ffd21f 14px 28px);
+        background-size: 39.6px 100%;
+        animation: boot-march 0.55s linear infinite;
+      }
+      @keyframes boot-march {
+        to {
+          background-position: 39.6px 0;
+        }
+      }
+      .boot-status {
+        margin: 8px 0 0;
+        font-size: 15px;
+        font-weight: 600;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+      }
+      @media (max-height: 460px) {
+        .boot-poster {
+          padding: 18px 24px 12px;
+        }
+        .boot-title {
+          font-size: clamp(48px, 24vh, 84px);
+        }
+        .boot-sub {
+          margin: 6px 0 10px;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #boot,
+        .boot-tape {
+          animation: none;
+          transition: none;
+        }
+      }
     </style>
   </head>
   <body>
     <canvas id="game"></canvas>
+    <div id="boot" role="status">
+      <div class="boot-poster">
+        <p class="boot-title">BRonk</p>
+        <span class="boot-sub">sobreviva ao caos brasileiro</span>
+        <div class="boot-tape"></div>
+        <p class="boot-status">abrindo a banca…</p>
+        <noscript><p class="boot-status">O jogo precisa de JavaScript ligado.</p></noscript>
+      </div>
+    </div>
     <div id="hud">carregando…</div>
     <div id="death-overlay" hidden>
       <h1>Fim de jogo</h1>

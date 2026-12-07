@@ -1,7 +1,10 @@
 import * as THREE from 'three';
 import type { World } from '../sim/world';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { createLoft } from './loft';
 import { applyVertexSnap } from './retro';
 import type { GroundHeightFn } from './terrain';
+import { createDropCrateTexture, createTruckBackTexture, createTruckSideTexture } from './worldTextures';
 import { paintArt, setRichText } from '../ui/itemArt';
 
 /**
@@ -28,6 +31,8 @@ const LABEL_CAPACITY = 6;
 /** Distância da seta ao centro da tela, em NDC (1 = borda). */
 const ARROW_EDGE = 0.8;
 const TRUCK_WIDTH = 2.4;
+/** Espalhamento da carga ao longo da carroceria, em unidades reais (u). */
+const CARGO_SPREAD = 6.2;
 
 export function createDeliveryView(ground: GroundHeightFn): DeliveryView {
   if (document.getElementById(STYLE_ID) === null) {
@@ -61,42 +66,113 @@ export function createDeliveryView(ground: GroundHeightFn): DeliveryView {
   }
 
   // --- Caminhão: frente em +X, comprimento unitário (escala X = `length`).
+  // Repaginado em 2026-12-07: caminhão BICUDO de feira — cabine azul-bic em
+  // casca de loft com capô de nariz, carroceria de tábua verde com letreiro de
+  // cartazista nas laterais e frase de para-choque atrás. Peças de mesma tinta
+  // fundidas numa geometria (menos draw calls que as caixas de antes).
   const truck = new THREE.Group();
   truck.visible = false;
-  const cabMaterial = applyVertexSnap(new THREE.MeshLambertMaterial({ color: 0x2f6fd0 }));
-  const bedMaterial = applyVertexSnap(new THREE.MeshLambertMaterial({ color: 0x7a5a3a }));
-  const cargoMaterial = applyVertexSnap(new THREE.MeshLambertMaterial({ color: 0xc9944a }));
-  const glassMaterial = applyVertexSnap(new THREE.MeshLambertMaterial({ color: 0x8fc6d8 }));
-  const darkMaterial = applyVertexSnap(new THREE.MeshLambertMaterial({ color: 0x1c1d22 }));
-  const cab = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1.9, TRUCK_WIDTH), cabMaterial);
-  cab.position.set(-0.14, 1.45, 0);
-  const glass = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.7, TRUCK_WIDTH * 0.84), glassMaterial);
-  glass.position.set(0.002, 1.85, 0);
-  const bed = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.5, TRUCK_WIDTH), bedMaterial);
-  bed.position.set(-0.64, 0.85, 0);
-  truck.add(cab, glass, bed);
-  // Carga mal amarrada: caixotes empilhados tortos.
-  const cargoSpots: [number, number, number, number][] = [
-    [-0.42, 1.45, -0.5, 0.2],
-    [-0.62, 1.45, 0.45, -0.3],
-    [-0.84, 1.45, -0.2, 0.5],
-    [-0.55, 2.15, 0.1, 0.9],
-  ];
-  for (const [x, y, z, turn] of cargoSpots) {
-    const box = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.7, 0.9), cargoMaterial);
-    box.position.set(x, y, z);
-    box.rotation.y = turn;
-    truck.add(box);
-  }
+  const flat = (color: number, emissive = 0x000000): THREE.MeshLambertMaterial =>
+    applyVertexSnap(new THREE.MeshLambertMaterial({ color, emissive, flatShading: true }));
+  const painted = (texture: THREE.Texture): THREE.MeshLambertMaterial =>
+    applyVertexSnap(
+      new THREE.MeshLambertMaterial({
+        map: texture,
+        emissive: 0xffffff,
+        emissiveMap: texture,
+        emissiveIntensity: 0.25,
+      }),
+    );
+  const cabMaterial = flat(0x2447d6, 0x0a1440);
+  const woodMaterial = flat(0x0b6b34);
+  const glassMaterial = flat(0x9fd4e6, 0x1a3038);
+  const darkMaterial = flat(0x1c1d22);
+  const chromeMaterial = flat(0xf7f0dd, 0x3a3830);
+  const lightMaterial = new THREE.MeshBasicMaterial({ color: 0xffe27a });
+  const sideMaterial = painted(createTruckSideTexture());
+  const backMaterial = painted(createTruckBackTexture());
+  const cargoMaterial = painted(createDropCrateTexture());
+
+  // Cabine: o loft nasce ao longo do Z; gira para o nariz apontar em +X.
+  const cabGeometry = createLoft(
+    [
+      { z: -0.3, w: TRUCK_WIDTH * 0.92, h: 2.0, y: 1.6 },
+      { z: -0.17, w: TRUCK_WIDTH, h: 2.15, y: 1.65 },
+      { z: -0.155, w: TRUCK_WIDTH * 0.92, h: 1.1, y: 1.12 }, // degrau do para-brisa
+      { z: -0.03, w: TRUCK_WIDTH * 0.84, h: 1.0, y: 1.05 },
+      { z: 0, w: TRUCK_WIDTH * 0.66, h: 0.7, y: 1.0 },
+    ],
+    8,
+    0.45,
+  );
+  cabGeometry.rotateY(Math.PI / 2);
+  const cab = new THREE.Mesh(cabGeometry, cabMaterial);
+  const glass = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.8, TRUCK_WIDTH * 0.8), glassMaterial);
+  glass.position.set(-0.158, 2.1, 0);
+  // Carroceria: laterais com o letreiro, traseira com a frase de para-choque.
+  const bed = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.95, TRUCK_WIDTH), [
+    woodMaterial,
+    backMaterial,
+    woodMaterial,
+    woodMaterial,
+    sideMaterial,
+    sideMaterial,
+  ]);
+  bed.position.set(-0.65, 1.1, 0);
+
+  // Tudo que é preto (chassi + rodas) numa peça; idem faróis + giroflex.
+  const darkParts: THREE.BufferGeometry[] = [];
+  const chassis = new THREE.BoxGeometry(0.94, 0.26, TRUCK_WIDTH * 0.7);
+  chassis.translate(-0.5, 0.55, 0);
+  darkParts.push(chassis);
   for (const side of [-1, 1]) {
-    for (const along of [-0.15, -0.8]) {
-      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.3, 8), darkMaterial);
-      wheel.rotation.x = Math.PI / 2;
-      wheel.scale.x = 0.16; // o grupo é esticado em X: roda redonda depois da escala
-      wheel.position.set(along, 0.5, side * (TRUCK_WIDTH / 2));
-      truck.add(wheel);
+    for (const along of [-0.14, -0.8]) {
+      const wheel = new THREE.CylinderGeometry(0.56, 0.56, 0.34, 8);
+      wheel.rotateX(Math.PI / 2);
+      wheel.scale(0.16, 1, 1); // o grupo é esticado em X: roda redonda depois da escala
+      wheel.translate(along, 0.56, side * (TRUCK_WIDTH / 2));
+      darkParts.push(wheel);
     }
   }
+  const lightParts: THREE.BufferGeometry[] = [];
+  for (const side of [-1, 1]) {
+    const lamp = new THREE.SphereGeometry(0.24, 6, 4);
+    lamp.scale(0.14, 1, 1);
+    lamp.translate(-0.006, 1.02, side * 0.62);
+    lightParts.push(lamp);
+  }
+  const beacon = new THREE.BoxGeometry(0.05, 0.22, 0.9);
+  beacon.translate(-0.24, 2.76, 0);
+  lightParts.push(beacon);
+  const bumper = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.3, TRUCK_WIDTH * 0.98), chromeMaterial);
+  bumper.position.set(-0.005, 0.62, 0);
+
+  // Carga mal amarrada: caixotes empilhados tortos, sacudindo juntos.
+  const cargoSpots: [number, number, number, number][] = [
+    [-0.42, 1.92, -0.5, 0.2],
+    [-0.62, 1.92, 0.45, -0.3],
+    [-0.84, 1.92, -0.2, 0.5],
+    [-0.55, 2.62, 0.1, 0.9],
+  ];
+  // Geometria em unidades REAIS (o Mesh desfaz a escala X do grupo em
+  // `scaledFor`): girar caixa dentro do grupo esticado a entortava em tábua.
+  const cargoParts = cargoSpots.map(([x, y, z, turn]) => {
+    const box = new THREE.BoxGeometry(0.95, 0.7, 0.9);
+    box.rotateY(turn);
+    box.translate((x + 0.6) * CARGO_SPREAD, y - 1.57, z);
+    return box;
+  });
+  const cargo = new THREE.Mesh(mergeGeometries(cargoParts), cargoMaterial);
+  cargo.position.set(-0.6, 1.57, 0); // pivô no piso da carroceria
+  truck.add(
+    cab,
+    glass,
+    bed,
+    new THREE.Mesh(mergeGeometries(darkParts), darkMaterial),
+    new THREE.Mesh(mergeGeometries(lightParts), lightMaterial),
+    bumper,
+    cargo,
+  );
   group.add(truck);
 
   interface LabelSlot {
@@ -147,6 +223,7 @@ export function createDeliveryView(ground: GroundHeightFn): DeliveryView {
         if (scaledFor !== config.length) {
           scaledFor = config.length;
           truck.scale.set(config.length, 1, 1);
+          cargo.scale.x = 1 / config.length;
         }
         const alongX = delivery.axis === 0;
         const spacing = (config.runway * 2) / MARK_COUNT;
@@ -176,6 +253,9 @@ export function createDeliveryView(ground: GroundHeightFn): DeliveryView {
           const groundY = alongX ? ground(mid, delivery.lane) : ground(delivery.lane, mid);
           // Sacoleja: é por isso que a carga cai.
           truck.position.set(x, groundY + Math.abs(Math.sin(world.time * 30)) * 0.08, z);
+          // A carga balança fora de fase com o caminhão (mal amarrada).
+          cargo.rotation.x = Math.sin(world.time * 17) * 0.09;
+          cargo.rotation.z = Math.sin(world.time * 23 + 1) * 0.012;
           truck.rotation.y = alongX
             ? delivery.dir > 0
               ? 0

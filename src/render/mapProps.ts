@@ -11,8 +11,16 @@ import {
   makeRng,
 } from './jankTextures';
 import { applyVertexSnap } from './retro';
+import { createLoft } from './loft';
 import { createNatureProps } from './props';
 import type { GroundHeightFn } from './terrain';
+import {
+  SIGN_RECTS,
+  ZEBRA_RECT,
+  createWorldAtlasTexture,
+  type AtlasRect,
+  type SignId,
+} from './worldTextures';
 
 /**
  * Desenho do RECHEIO dos mapas (2026-12-03): um grupo de primitivas toscas
@@ -62,6 +70,76 @@ export function buildMapProps(props: readonly MapProp[], ground: GroundHeightFn)
   const favelaWall = lazy(FAVELA_VARIANTS, (v) => textured(createFavelaTexture(v)));
   const awning = lazy(AWNING_VARIANTS, (v) => textured(createAwningTexture(v)));
   const crate = lazy(1, () => textured(createCrateTexture()));
+
+  // PLACAS PINTADAS À MÃO (2026-12-07, passe de arte do mundo): todas saem de
+  // UM atlas e UM material — no lote estático isso custa um draw call por
+  // célula visível, não importa quantas placas o mapa tenha. Emissivo leve
+  // (o próprio desenho) para a tinta ler no entardecer.
+  let atlasMaterial: THREE.MeshLambertMaterial | null = null;
+  const atlas = (): THREE.MeshLambertMaterial => {
+    if (atlasMaterial === null) {
+      const texture = createWorldAtlasTexture();
+      atlasMaterial = applyVertexSnap(
+        new THREE.MeshLambertMaterial({
+          map: texture,
+          emissive: 0xffffff,
+          emissiveMap: texture,
+          emissiveIntensity: 0.3,
+        }),
+      );
+    }
+    return atlasMaterial;
+  };
+  /** Plano unitário com o UV recortado numa região do atlas (cache por região). */
+  const atlasPlanes = new Map<string, THREE.PlaneGeometry>();
+  const atlasPlane = (rect: AtlasRect, share = 1): THREE.PlaneGeometry => {
+    const key = `${rect[0]}|${rect[1]}|${share}`;
+    let plane = atlasPlanes.get(key);
+    if (plane === undefined) {
+      plane = new THREE.PlaneGeometry(1, 1);
+      const uv = plane.getAttribute('uv') as THREE.BufferAttribute;
+      const u1 = rect[0] + (rect[2] - rect[0]) * share;
+      for (let i = 0; i < uv.count; i++) {
+        uv.setXY(i, uv.getX(i) < 0.5 ? rect[0] : u1, uv.getY(i) < 0.5 ? rect[1] : rect[3]);
+      }
+      atlasPlanes.set(key, plane);
+    }
+    return plane;
+  };
+  /**
+   * Tabuleta de duas faces (lê de qualquer lado da câmera): tábua escura +
+   * um plano pintado de cada lado. Devolve o grupo para quem quiser entortar.
+   */
+  const board = (
+    parent: THREE.Group,
+    rect: AtlasRect,
+    w: number,
+    h: number,
+    x: number,
+    y: number,
+    z: number,
+    share = 1,
+  ): THREE.Group => {
+    const plaque = new THREE.Group();
+    plaque.position.set(x, y, z);
+    box(plaque, flat(0x2a2420), w + 0.08, h + 0.08, 0.06, 0, 0, 0);
+    const geometry = atlasPlane(rect, share);
+    part(plaque, geometry, atlas(), w, h, 1, 0, 0, 0.04);
+    const back = part(plaque, geometry, atlas(), w, h, 1, 0, 0, -0.04);
+    back.rotation.y = Math.PI;
+    parent.add(plaque);
+    return plaque;
+  };
+  const sign = (
+    parent: THREE.Group,
+    id: SignId,
+    w: number,
+    x: number,
+    y: number,
+    z: number,
+  ): THREE.Group => board(parent, SIGN_RECTS[id], w, w * 0.3125, x, y, z);
+  const FEIRA_SIGNS: readonly SignId[] = ['pastel', 'caldo', 'gelo', 'tresPorDez', 'panela'];
+  const KITE_COLORS = [0xe4202a, 0xffd21f, 0x2447d6, 0x12a150, 0xff7a1a];
 
   const lampGlow = glow(0xffd98a);
   const waterGlow = glow(0x3f8ab8);
@@ -120,8 +198,33 @@ export function buildMapProps(props: readonly MapProp[], ground: GroundHeightFn)
     z: number,
   ): THREE.Mesh => part(parent, unitBox, material, w, h, d, x, y, z);
 
+  // Carro: duas cascas compartilhadas (o loft nasce no Z; gira para o +X).
+  const carBody = createLoft(
+    [
+      { z: -1.85, w: 1.4, h: 0.45, y: 0.74 },
+      { z: -1.65, w: 1.7, h: 0.8, y: 0.74 },
+      { z: 0.9, w: 1.7, h: 0.82, y: 0.74 },
+      { z: 1.6, w: 1.62, h: 0.62, y: 0.68 },
+      { z: 1.85, w: 1.4, h: 0.4, y: 0.64 },
+    ],
+    6,
+    0.5,
+  );
+  carBody.rotateY(Math.PI / 2);
+  const carCabin = createLoft(
+    [
+      { z: -1.35, w: 1.3, h: 0.2, y: 1.16 },
+      { z: -0.95, w: 1.5, h: 0.72, y: 1.4 },
+      { z: 0.25, w: 1.5, h: 0.72, y: 1.4 },
+      { z: 0.85, w: 1.3, h: 0.2, y: 1.16 },
+    ],
+    6,
+    0.5,
+  );
+  carCabin.rotateY(Math.PI / 2);
+
   const WALL_COLORS = [0xe8e2d4, 0xe6c86a, 0x8fb7d9, 0xe09a8a, 0xa8cf9a, 0xd9d0c0];
-  const CAR_COLORS = [0xc23a32, 0x2f5fb0, 0xd8d8d8, 0x2b2b30, 0xe0b020, 0x3a8a5a, 0x8a8f96];
+  const CAR_COLORS = [0xe4202a, 0x2447d6, 0xf7f0dd, 0x2b2b30, 0xffd21f, 0x12a150, 0xff7a1a];
   const ROOF_TILE = 0xa05238;
   const WOOD = 0x8a6a44;
   const DARK = 0x2a2420;
@@ -211,15 +314,48 @@ export function buildMapProps(props: readonly MapProp[], ground: GroundHeightFn)
         break;
       }
       case 'carro': {
-        box(node, flat(CAR_COLORS[v % CAR_COLORS.length]!), 3.6, 0.8, 1.6, 0, 0.72, 0);
-        box(node, flat(0x2a3038), 1.9, 0.62, 1.44, -0.2, 1.42, 0);
-        wheels(node, 0.34, 1.15, 0.82);
+        // Carro popular em casca de loft (lataria bojuda + capota de vidro
+        // escuro), faróis acesos e, em um a cada três, o colchão amarrado no
+        // teto. Cor chapada: tudo cai no lote único do cenário.
+        part(node, carBody, flat(CAR_COLORS[v % CAR_COLORS.length]!), 1, 1, 1, 0, 0, 0);
+        part(node, carCabin, flat(0x1c2630), 1, 1, 1, 0, 0, 0);
+        for (const sz of [-0.5, 0.5]) box(node, lampGlow, 0.06, 0.2, 0.3, 1.83, 0.78, sz);
+        box(node, flat(0x15120f), 0.1, 0.16, 1.7, 1.84, 0.46, 0);
+        wheels(node, 0.38, 1.15, 0.84);
+        if (v % 3 === 0) {
+          const mattress = box(node, flat(0xf7f0dd), 2.1, 0.24, 1.3, -0.25, 1.9, 0);
+          mattress.rotation.set(0, (rnd() - 0.5) * 0.3, 0.05);
+          for (const sx of [-0.8, 0.3]) box(node, flat(0x2447d6), 0.12, 0.28, 1.36, sx, 1.9, 0);
+        }
         break;
       }
       case 'cacamba': {
-        box(node, flat(0xb0582a), 2.6, 1.0, 1.3, 0, 0.55, 0);
-        for (let i = 0; i < 2; i++) {
-          part(node, unitSphere, flat(0x8a8a90), 0.4, 0.4, 0.4, (rnd() - 0.5) * 1.6, 1.1, (rnd() - 0.5) * 0.6);
+        // Caçamba de entulho: boca mais larga que o fundo, letreiro de
+        // disk-entulho nos dois lados e — em metade delas — o sofá que a
+        // placa pediu para não jogar.
+        box(node, flat(0xb4501f), 2.5, 0.9, 1.2, 0, 0.5, 0);
+        box(node, flat(0x7a3410), 2.9, 0.16, 1.55, 0, 1.0, 0);
+        for (const sx of [-1, 1]) {
+          const lug = box(node, flat(0x7a3410), 0.18, 0.5, 0.5, sx * 1.36, 0.62, 0);
+          lug.rotation.z = sx * 0.3;
+        }
+        for (const sz of [-1, 1]) {
+          const plaque = sign(node, 'entulho', 2.1, 0, 0.5, sz * 0.63);
+          plaque.rotation.z = (rnd() - 0.5) * 0.08;
+        }
+        if (v % 2 === 0) {
+          const sofa = new THREE.Group();
+          box(sofa, flat(0xe4202a), 1.5, 0.4, 0.75, 0, 0, 0);
+          box(sofa, flat(0xb3161e), 1.5, 0.7, 0.22, 0, 0.35, -0.3);
+          for (const sx of [-0.72, 0.72]) box(sofa, flat(0xb3161e), 0.2, 0.34, 0.75, sx, 0.3, 0);
+          box(sofa, flat(0xffd21f), 0.5, 0.12, 0.45, 0.25, 0.24, 0.05); // almofada sobrevivente
+          sofa.position.set((rnd() - 0.5) * 0.5, 1.35, 0);
+          sofa.rotation.set(0.25, (rnd() - 0.5) * 0.8, 0.55);
+          node.add(sofa);
+        } else {
+          for (let i = 0; i < 3; i++) {
+            part(node, unitSphere, flat(i === 1 ? 0xd9a441 : 0x8a8a90), 0.42, 0.36, 0.42, (rnd() - 0.5) * 1.7, 1.12, (rnd() - 0.5) * 0.6);
+          }
         }
         break;
       }
@@ -227,6 +363,9 @@ export function buildMapProps(props: readonly MapProp[], ground: GroundHeightFn)
         box(node, flat(0x2f6a4a), 2.4, 2.2, 1.8, 0, 1.1, 0);
         const toldo = box(node, awning(v), 2.8, 0.08, 1.1, 0, 2.2, 1.2);
         toldo.rotation.x = 0.3;
+        // Letreiro em cima do teto: é o que a câmera de cima lê.
+        const letreiro = sign(node, 'jornal', 2.5, 0, 2.62, 0.2);
+        letreiro.rotation.z = ((v % 5) - 2) * 0.025;
         // Revistas na frente: tirinhas coloridas.
         for (let i = 0; i < 4; i++) {
           box(node, flat([0xd94f4f, 0x3f7ad9, 0xe8c23a, 0x4da84a][i]!), 0.45, 0.5, 0.06, -0.8 + i * 0.53, 1.3, 0.93);
@@ -238,8 +377,23 @@ export function buildMapProps(props: readonly MapProp[], ground: GroundHeightFn)
         break;
       }
       case 'barreira': {
-        box(node, flat(0xe8742a), 1.8, 0.9, 0.45, 0, 0.45, 0);
-        box(node, flat(0xf0ece0), 1.82, 0.24, 0.47, 0, 0.55, 0);
+        // Cavalete de obra: pés em A, travessa de fita zebrada e, em um a
+        // cada três, a placa que explica a avenida.
+        for (const sx of [-0.78, 0.78]) {
+          for (const lean of [-1, 1]) {
+            const leg = box(node, flat(0x4a4a52), 0.1, 1.05, 0.1, sx, 0.5, lean * 0.16);
+            leg.rotation.x = -lean * 0.3;
+          }
+        }
+        const tape = board(node, ZEBRA_RECT, 1.9, 0.3, 0, 0.86, 0, 0.42);
+        tape.rotation.z = ((v % 5) - 2) * 0.03;
+        if (v % 3 === 0) {
+          const plaque = sign(node, 'obra', 1.7, 0, 0.42, 0);
+          plaque.rotation.z = ((v % 7) - 3) * 0.02;
+        } else {
+          const low = board(node, ZEBRA_RECT, 1.9, 0.26, 0, 0.45, 0, 0.42);
+          low.rotation.z = ((v % 4) - 1.5) * -0.04;
+        }
         break;
       }
       case 'ponto': {
@@ -247,6 +401,9 @@ export function buildMapProps(props: readonly MapProp[], ground: GroundHeightFn)
         box(node, flat(0x3f7ad9), 3.2, 0.1, 1.5, 0, 2.45, 0);
         box(node, flat(0x6a8a9a), 3.0, 1.3, 0.06, 0, 1.4, -0.55);
         box(node, flat(WOOD), 2.2, 0.12, 0.5, 0, 0.5, -0.2);
+        // Testeira do abrigo: o horário oficial da linha.
+        const testeira = sign(node, 'onibus', 2.4, 0, 2.9, 0.1);
+        testeira.rotation.z = ((v % 5) - 2) * 0.02;
         break;
       }
       case 'poste': {
@@ -256,6 +413,26 @@ export function buildMapProps(props: readonly MapProp[], ground: GroundHeightFn)
         // Mancha de luz no asfalto, sob a lâmpada.
         const pool = part(node, unitCylinder, lightPool, 2.6, 0.01, 2.6, -1.05, 0.04, 0);
         pool.userData['decal'] = true;
+        // "Gato" de luz: o nó de fio preto no alto de todo poste.
+        for (let i = 0; i < 3; i++) {
+          const wire = box(node, flat(0x15120f), 0.7 + rnd() * 0.5, 0.05, 0.05, 0.1, 3.75 + i * 0.14, 0);
+          wire.rotation.set(0, rnd() * Math.PI, (rnd() - 0.5) * 0.9);
+        }
+        if (v % 3 === 0) {
+          // Tênis pendurado pelo cadarço no braço da lâmpada.
+          box(node, flat(0xf7f0dd), 0.03, 0.7, 0.03, -0.5, 3.9, 0);
+          for (const sz of [-0.09, 0.09]) {
+            const shoe = box(node, flat(sz < 0 ? 0xe4202a : 0xf7f0dd), 0.32, 0.16, 0.14, -0.46, 3.5 + sz, sz);
+            shoe.rotation.z = 0.5 + sz * 3;
+          }
+        }
+        // (Sem lambe-lambe do atlas aqui: poste tem em TODA célula do mapa, e
+        // cada célula com placa custa um draw call a mais.)
+        if (v % 2 === 0) {
+          const paper = box(node, flat(v % 4 === 0 ? 0xffd21f : 0xf7f0dd), 0.34, 0.46, 0.03, 0, 1.55, 0.11);
+          paper.rotation.z = (rnd() - 0.5) * 0.3;
+          box(node, flat(0xe4202a), 0.26, 0.1, 0.035, 0, 1.64, 0.112).rotation.z = paper.rotation.z;
+        }
         node.rotation.z = ((v % 9) - 4) * 0.006;
         break;
       }
@@ -273,8 +450,11 @@ export function buildMapProps(props: readonly MapProp[], ground: GroundHeightFn)
         break;
       }
       case 'cone': {
-        part(node, unitCone, flat(0xe8742a), 0.22, 0.7, 0.22, 0, 0.38, 0);
-        box(node, flat(0xe8742a), 0.5, 0.06, 0.5, 0, 0.03, 0);
+        // Cone de obra gordo, com as duas faixas brancas (lê de longe).
+        part(node, unitCone, flat(0xff7a1a), 0.27, 0.8, 0.27, 0, 0.43, 0);
+        part(node, unitCylinder, flat(0xf7f0dd), 0.19, 0.11, 0.19, 0, 0.3, 0);
+        part(node, unitCylinder, flat(0xf7f0dd), 0.115, 0.09, 0.115, 0, 0.52, 0);
+        box(node, flat(0xe4560c), 0.58, 0.06, 0.58, 0, 0.03, 0);
         node.rotation.z = ((v % 5) - 2) * 0.05;
         break;
       }
@@ -328,6 +508,10 @@ export function buildMapProps(props: readonly MapProp[], ground: GroundHeightFn)
         for (let i = 0; i < 5; i++) {
           part(node, unitSphere, flat([0xe8862a, 0x9ac23a, 0xd9b02a, 0xc23a32][(v + i) % 4]!), 0.2, 0.2, 0.2, -1.6 + i * 0.8, 1.2, 0.4);
         }
+        // Tabuleta do feirante na cumeeira da lona: lê de cima e de longe.
+        const tabuleta = sign(node, FEIRA_SIGNS[v % FEIRA_SIGNS.length]!, 3.3, 0, roofH + 1.42, 0);
+        tabuleta.rotation.z = ((v % 5) - 2) * 0.03;
+        for (const sx of [-1.2, 1.2]) box(node, flat(WOOD), 0.1, 0.9, 0.1, sx, roofH + 0.75, 0);
         node.rotation.z = ((v % 7) - 3) * 0.008;
         break;
       }
@@ -362,6 +546,14 @@ export function buildMapProps(props: readonly MapProp[], ground: GroundHeightFn)
           const shaft = box(node, flat(WOOD), 1.8, 0.08, 0.08, 1.9, 0.7, sz);
           shaft.rotation.z = -0.25;
         }
+        // Carga: melancias empilhadas (uma já rachada) e a placa do preço.
+        for (let i = 0; i < 5; i++) {
+          const melon = part(node, unitSphere, flat(i === 3 ? 0xe4202a : i % 2 === 0 ? 0x12a150 : 0x0b6b34), 0.36, 0.3, 0.3, -0.7 + (i % 3) * 0.7, 1.42 + (i > 2 ? 0.42 : 0), i > 2 ? 0 : (rnd() - 0.5) * 0.5);
+          melon.rotation.y = rnd() * Math.PI;
+        }
+        const preco = sign(node, 'tresPorDez', 1.7, -0.1, 2.45, -0.5);
+        preco.rotation.z = -0.06;
+        box(node, flat(WOOD), 0.08, 1.3, 0.08, -0.1, 1.75, -0.5);
         break;
       }
       case 'poco': {
@@ -420,7 +612,10 @@ export function buildMapProps(props: readonly MapProp[], ground: GroundHeightFn)
       case 'espantalho': {
         part(node, unitCylinder, flat(WOOD), 0.08, 2.2, 0.08, 0, 1.1, 0);
         box(node, flat(WOOD), 1.8, 0.1, 0.1, 0, 1.65, 0);
-        box(node, flat(0xb04038), 0.7, 0.8, 0.4, 0, 1.4, 0);
+        // Camisa amarela com faixa verde (de time nenhum) e remendo.
+        box(node, flat(0xffd21f), 0.74, 0.82, 0.4, 0, 1.4, 0);
+        box(node, flat(0x12a150), 0.76, 0.2, 0.42, 0, 1.5, 0);
+        box(node, flat(0xe4202a), 0.2, 0.2, 0.02, 0.18, 1.2, 0.21);
         part(node, unitSphere, flat(STRAW), 0.28, 0.28, 0.28, 0, 2.1, 0);
         part(node, unitCone, flat(STRAW), 0.45, 0.35, 0.45, 0, 2.42, 0);
         node.rotation.z = 0.06;
@@ -440,7 +635,33 @@ export function buildMapProps(props: readonly MapProp[], ground: GroundHeightFn)
           box(node, flat(0x9a938a), w * 0.75, 0.12, w * 0.8, w * 0.1, h + 2.0, -w * 0.08);
         } else if (v % 3 === 1) {
           // Caixa d'água azul na laje.
-          part(node, unitCylinder, flat(0x3f7ad9), 0.45, 0.7, 0.45, w * 0.2, h + 0.5, w * 0.15);
+          part(node, unitCylinder, flat(0x2447d6), 0.5, 0.75, 0.5, w * 0.2, h + 0.52, w * 0.15);
+          part(node, unitCylinder, flat(0x4a6cf0), 0.54, 0.08, 0.54, w * 0.2, h + 0.92, w * 0.15);
+        } else {
+          // Laje para alugar: a placa, a churrasqueira de tambor e a cadeira de praia.
+          const placa = sign(node, 'laje', Math.min(2.6, w * 0.9), 0, h + 0.62, -w * 0.3);
+          placa.rotation.z = ((v % 5) - 2) * 0.03;
+          part(node, unitCylinder, flat(0x2a2420), 0.26, 0.5, 0.26, w * 0.25, h + 0.4, w * 0.2);
+          part(node, unitCylinder, glow(0xff7a1a), 0.22, 0.04, 0.22, w * 0.25, h + 0.67, w * 0.2);
+          const chair = box(node, flat(0xffd21f), 0.5, 0.06, 0.5, -w * 0.22, h + 0.36, w * 0.22);
+          chair.rotation.y = 0.5;
+          const chairBack = box(node, flat(0x12a150), 0.5, 0.5, 0.06, -w * 0.3, h + 0.6, w * 0.08);
+          chairBack.rotation.set(-0.3, 0.5, 0);
+        }
+        if (v % 4 === 0) {
+          // Pipa enroscada na antena: o losango de duas cores e a rabiola.
+          const kite = new THREE.Group();
+          box(kite, flat(0x4a4a52), 0.05, 2.0, 0.05, 0, 1.0, 0);
+          const sail = box(kite, flat(KITE_COLORS[v % KITE_COLORS.length]!), 0.8, 0.8, 0.04, 0.15, 2.2, 0);
+          sail.rotation.z = Math.PI / 4;
+          const half = box(kite, flat(KITE_COLORS[(v + 2) % KITE_COLORS.length]!), 0.4, 0.4, 0.05, 0.15, 2.48, 0);
+          half.rotation.z = Math.PI / 4;
+          for (let i = 0; i < 4; i++) {
+            box(kite, flat(i % 2 === 0 ? 0xf7f0dd : 0xe4202a), 0.14, 0.1, 0.03, 0.3 + i * 0.16, 1.55 - i * 0.2, 0);
+          }
+          kite.position.set(-w * 0.32, h, -w * 0.3);
+          kite.rotation.set(0, rnd() * Math.PI, 0.12);
+          node.add(kite);
         }
         node.rotation.z = ((v % 7) - 3) * 0.01;
         foot = 1.6;
@@ -450,7 +671,18 @@ export function buildMapProps(props: readonly MapProp[], ground: GroundHeightFn)
       case 'quiosque': {
         part(node, unitCylinder, flat(0xd8d4c8), 1.5, 1.1, 1.5, 0, 0.55, 0);
         part(node, unitCylinder, flat(0x5a3c22), 0.1, 1.6, 0.1, 0, 1.6, 0);
-        part(node, unitCone, flat(0xc2a95a), 2.4, 1.3, 2.4, 0, 2.7, 0);
+        part(node, unitCone, flat(0xd9a441), 2.4, 1.3, 2.4, 0, 2.7, 0);
+        // Totem no bico do chapéu de palha: o que o quiosque vende (ou grita).
+        // Duas tabuletas em cruz: lê de qualquer lado que a câmera vier.
+        const totem = sign(node, v % 2 === 0 ? 'coco' : 'mate', 2.5, 0, 3.75, 0);
+        totem.rotation.z = ((v % 5) - 2) * 0.03;
+        const cross = sign(node, v % 2 === 0 ? 'mate' : 'coco', 2.5, 0, 3.75, 0);
+        cross.rotation.set(0, Math.PI / 2, ((v % 3) - 1) * 0.04);
+        // Cocos verdes empilhados no balcão.
+        for (let i = 0; i < 4; i++) {
+          const a = v + i * 0.7;
+          part(node, unitSphere, flat(i % 2 === 0 ? 0x3fae3a : 0x2a8a2c), 0.22, 0.26, 0.22, Math.cos(a) * 1.15, 1.3 + (i === 3 ? 0.3 : 0), Math.sin(a) * 1.15);
+        }
         node.rotation.z = ((v % 5) - 2) * 0.015;
         break;
       }

@@ -1,0 +1,437 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <title>BRonk — close de objetos do mundo (dev)</title>
+    <style>
+      html, body { margin: 0; background: #1b1820; overflow: hidden; }
+      canvas { display: block; }
+      /* Os rótulos DOM das vistas (orelhão, caixote) não interessam ao close. */
+      .orelhao-layer, .delivery-layer { display: none; }
+    </style>
+  </head>
+  <body>
+    <!--
+      Página de DEV (não entra no build), irmã da modelo.html: monta as vistas
+      de OBJETOS DO MUNDO (coletáveis, armas, veículos, orelhão, botijão,
+      oratório, props de mapa) fora da partida, com um mundo de mentira, e
+      fotografa em grade — colunas = objetos, linhas = câmeras (perto / jogo).
+      Query: ?set=coletaveis|armas|interativos|veiculos|cidade|feira|rio
+             &fundo=asfalto|claro   &atlas=1 (mostra o atlas de placas em 2D)
+             ?cena=cidade|feira|rio (o mapa de verdade, câmera do jogo, com custo)
+    -->
+    <script type="module">
+      import * as THREE from 'three';
+      import { setSnapEnabled } from '/src/render/retro.ts';
+      import { createPickupView } from '/src/render/pickupView.ts';
+      import { createOrbInstances } from '/src/render/orbInstances.ts';
+      import { createWeaponView } from '/src/render/weaponView.ts';
+      import { createWorldObjectsView } from '/src/render/worldObjectsView.ts';
+      import { createOrelhaoView } from '/src/render/orelhaoView.ts';
+      import { createDeliveryView } from '/src/render/deliveryView.ts';
+      import { createHazardView } from '/src/render/hazardView.ts';
+      import { buildMapProps } from '/src/render/mapProps.ts';
+      import { batchStaticScenery } from '/src/render/staticBatch.ts';
+      import { createWorldAtlasTexture } from '/src/render/worldTextures.ts';
+
+      const params = new URLSearchParams(location.search);
+      const set = params.get('set') ?? 'coletaveis';
+      const dark = (params.get('fundo') ?? 'asfalto') === 'asfalto';
+      setSnapEnabled(false);
+
+      if (params.get('atlas') === '1') {
+        const canvas = createWorldAtlasTexture().image;
+        canvas.style.cssText = 'width:1024px;height:1024px;image-rendering:pixelated';
+        document.body.append(canvas);
+        window.__modelo = { pronto: true, falhas: [], poses: ['atlas'], cameras: ['2d'] };
+        throw new Error('__atlas__');
+      }
+
+      // --- ?cena=cidade|feira|rio: o MAPA DE VERDADE (arena + recheio pelo
+      // lote estático, luz e céu do mapa) fotografado com a câmera do jogo
+      // parada ao lado dos props-assinatura, com botijões, orelhão e
+      // coletáveis no enquadramento. Também conta o custo: lotes do atlas de
+      // placas e draw calls/triângulos por enquadramento.
+      const cena = params.get('cena');
+      if (cena !== null) {
+        const { createArena, createFeiraArena, createRioArena } = await import('/src/render/arena.ts');
+        const { groundHeightForMap } = await import('/src/render/terrain.ts');
+        const { skyForMap, createSky } = await import('/src/render/sky.ts');
+        const mapProps = await import('/src/data/mapProps.ts');
+        const relief = await import('/src/data/relief.ts');
+        const { setSnapResolution } = await import('/src/render/retro.ts');
+        const MAPS = {
+          cidade: { make: createArena, half: relief.CIDADE_HALF, props: mapProps.cidadeProps, explosives: mapProps.cidadeExplosives, kinds: ['cacamba', 'barreira', 'banca', 'ponto', 'carro', 'poste'] },
+          feira: { make: createFeiraArena, half: relief.FEIRA_HALF, props: mapProps.feiraProps, explosives: mapProps.feiraExplosives, kinds: ['barraca', 'carroca', 'espantalho', 'barraca', 'poco', 'barraca'] },
+          rio: { make: createRioArena, half: relief.RIO_HALF, props: mapProps.rioProps, explosives: mapProps.rioExplosives, kinds: ['quiosque', 'barraco', 'barraco', 'quiosque', 'coqueiro', 'barraco'] },
+        };
+        const map = MAPS[cena];
+        const ground = groundHeightForMap(cena);
+        const W = 640;
+        const H = 360;
+        const renderer = new THREE.WebGLRenderer({ antialias: false, preserveDrawingBuffer: true });
+        renderer.setSize(W * 3, H * 2);
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.setScissorTest(true);
+        document.body.append(renderer.domElement);
+        setSnapEnabled(true);
+        setSnapResolution(W, H);
+        const scene = new THREE.Scene();
+        const sky = skyForMap(cena);
+        scene.background = new THREE.Color(sky.horizon);
+        scene.fog = new THREE.Fog(sky.horizon, 60, 170);
+        const hemi = new THREE.HemisphereLight(sky.light.skyTint, sky.light.groundTint, sky.light.hemisphereIntensity);
+        const sun = new THREE.DirectionalLight(sky.light.sun, sky.light.sunIntensity);
+        const dir = new THREE.Vector3(...sky.sunDirection).normalize();
+        dir.y = Math.max(dir.y, 0.45);
+        sun.position.copy(dir.normalize()).multiplyScalar(30);
+        scene.add(hemi, sun, createSky(sky));
+        const arena = batchStaticScenery(map.make(map.half, ground, map.props));
+        scene.add(arena);
+        let atlasBatches = 0;
+        let batches = 0;
+        const atlasMeshes = [];
+        const frustum = new THREE.Frustum();
+        const matrix = new THREE.Matrix4();
+        arena.traverse((object) => {
+          if (!object.isMesh) return;
+          batches++;
+          const image = object.material.map?.image;
+          if (image && image.width === 512 && image.height === 512 && object.material.emissiveMap) { atlasBatches++; atlasMeshes.push(object); }
+        });
+
+        // Enquadramentos: o prop mais perto do centro de cada `kind` pedido
+        // (sem repetir), com a câmera do jogo a ~10 u, de um lado sorteado.
+        const used = new Set();
+        const spots = map.kinds.map((kind, n) => {
+          let best = null;
+          for (const prop of map.props) {
+            if (prop.kind !== kind || used.has(prop)) continue;
+            if (best === null || Math.hypot(prop.x, prop.z) < Math.hypot(best.x, best.z)) best = prop;
+          }
+          if (best !== null) used.add(best);
+          return best ?? { x: 0, z: 0, rot: 0 };
+        });
+        const world = fakeWorld({
+          time: 2.2,
+          explosives: map.explosives.map((e) => ({ ...e, state: 'ready', timer: 0, blastTick: -1 })),
+          shrines: [],
+          orelhoes: spots.slice(0, 3).map((s, n) => ({ x: s.x + 3.5, z: s.z + 4.5, requirement: 5, answered: n === 2 })),
+          pickups: [
+            { x: spots[0].x - 3, z: spots[0].z + 5, kind: 'bau' },
+            { x: spots[1].x - 3, z: spots[1].z + 5, kind: 'raspadinha' },
+            { x: spots[3].x - 3, z: spots[3].z + 5, kind: 'caixote', upgradeIndex: -1, deliveryId: 0, expiresAt: 99 },
+            { x: spots[3].x - 0.5, z: spots[3].z + 6, kind: 'caixote', upgradeIndex: -1, deliveryId: 0, expiresAt: 99 },
+          ],
+        });
+        const orbXs = [];
+        const orbZs = [];
+        const orbValues = [];
+        spots.forEach((s, n) => {
+          for (let i = 0; i < 10; i++) {
+            orbXs.push(s.x + Math.cos(i * 2.4 + n) * (2 + i * 0.45));
+            orbZs.push(s.z + 5 + Math.sin(i * 2.4 + n) * (2 + i * 0.3));
+            orbValues.push([1, 1, 1, 4, 1, 9, 1, 4, 1, 1][i]);
+          }
+        });
+        world.data.xp.maxOrbs = orbXs.length;
+        world.orbs = { count: orbXs.length, posX: orbXs, prevX: orbXs, posZ: orbZs, prevZ: orbZs, xpValue: orbValues };
+        const orbs = createOrbInstances(world.data, ground);
+        const pickups = createPickupView(ground);
+        const objects = createWorldObjectsView(world, ground);
+        const orelhoes = createOrelhaoView(3, ground);
+        scene.add(...orbs.meshes, pickups.group, objects.group, orelhoes.group);
+
+        const gameCamera = new THREE.PerspectiveCamera(90, W / H, 0.5, 400);
+        const stats = [];
+        spots.forEach((spot, n) => {
+          // Câmera do jogo (FOV 90, atrás e de cima) com o "jogador" a 2,5 u
+          // do prop, de frente para a face dele.
+          const yaw = spot.rot + (n % 2 === 0 ? 0.45 : -0.45);
+          const targetX = spot.x + Math.sin(yaw) * 2.5;
+          const targetZ = spot.z + Math.cos(yaw) * 2.5;
+          const baseY = ground(targetX, targetZ);
+          gameCamera.position.set(targetX + Math.sin(yaw) * 5.6, baseY + 0.8 + 3.6, targetZ + Math.cos(yaw) * 5.6);
+          gameCamera.lookAt(targetX, baseY + 0.8, targetZ);
+          gameCamera.updateMatrixWorld();
+          orbs.update(world, 1);
+          pickups.update(world);
+          objects.update(world);
+          orelhoes.update(world, gameCamera);
+          const left = (n % 3) * W;
+          const bottom = (1 - Math.floor(n / 3)) * H;
+          renderer.setViewport(left, bottom, W, H);
+          renderer.setScissor(left, bottom, W, H);
+          renderer.info.reset();
+          renderer.render(scene, gameCamera);
+          // Quantos lotes do atlas de placas entraram neste quadro (= draw calls a mais).
+          frustum.setFromProjectionMatrix(matrix.multiplyMatrices(gameCamera.projectionMatrix, gameCamera.matrixWorldInverse));
+          let atlasVisible = 0;
+          for (const mesh of atlasMeshes) if (frustum.intersectsObject(mesh)) atlasVisible++;
+          stats.push({ kind: spot.kind, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, atlasVisible });
+        });
+        window.__modelo = { pronto: true, falhas: [], poses: map.kinds, cameras: ['jogo'], draws: JSON.stringify({ batches, atlasBatches, stats }) };
+        throw new Error('__atlas__');
+      }
+
+      const SPACING = 40;
+      const ground = () => 0;
+      const camera = new THREE.PerspectiveCamera(32, 4 / 3, 0.1, 400);
+
+      /** Mundo de mentira com o mínimo que as vistas leem. */
+      function fakeWorld(extra) {
+        return {
+          time: 1.3,
+          tickCount: 80,
+          status: 'running',
+          kills: 10,
+          arenaHalfSize: 6,
+          pickups: [],
+          orelhoes: [],
+          explosives: [],
+          shrines: [],
+          shrineChannel: { index: -1, progress: 0 },
+          upgradeStacks: [],
+          hazardConfig: null,
+          hazard: { state: 'idle' },
+          deliveryConfig: null,
+          delivery: { state: 'idle' },
+          player: { x: 0, z: 0, prevX: 0, prevZ: 0 },
+          data: { upgrades: [], explosives: { blastRadius: 6.5, fuseSec: 1.1 }, shrines: { radius: 2.2 }, xp: { maxOrbs: 8 } },
+          weapons: {
+            orbitAngle: 0, orbitCount: 0, orbitRadius: 0,
+            shots: { count: 0, kind: [], x: [], z: [], prevX: [], prevZ: [], dirX: [], dirZ: [], area: [], life: [], maxLife: [] },
+            chain: { tick: -1, count: 0, x: [], z: [] },
+          },
+          orbs: { count: 0, posX: [], posZ: [], prevX: [], prevZ: [], xpValue: [] },
+          ...extra,
+        };
+      }
+      const shots = (x, list) => ({
+        count: list.length,
+        kind: list.map((s) => s.kind),
+        x: list.map((s) => x + (s.dx ?? 0)), prevX: list.map((s) => x + (s.dx ?? 0)),
+        z: list.map((s) => s.dz ?? 0), prevZ: list.map((s) => s.dz ?? 0),
+        dirX: list.map(() => 0.6), dirZ: list.map(() => 0.8),
+        area: list.map((s) => s.area ?? 1), life: list.map((s) => s.life ?? 0.5), maxLife: list.map(() => 1),
+      });
+      const prop = (kind, x, z, extra = {}) => ({ kind, x, z, radius: 1, height: 3, rot: 0, size: 1, variant: 0, ...extra });
+
+      /** Cada estação: (x) => { world, add: Object3D[], update(world), look: {y, dist} }. */
+      const SETS = {
+        coletaveis: [
+          ['balas de troco (XP)', (x) => {
+            const world = fakeWorld({ orbs: { count: 3, posX: [x - 0.9, x, x + 0.9], prevX: [x - 0.9, x, x + 0.9], posZ: [0, 0, 0], prevZ: [0, 0, 0], xpValue: [1, 4, 9] } });
+            const view = createOrbInstances(world.data, ground);
+            return { world, add: [...view.meshes], update: (w) => view.update(w, 1), look: { y: 0.4, dist: 4.2 } };
+          }],
+          ['raspadinha', (x) => {
+            const world = fakeWorld({ pickups: [{ x, z: 0, kind: 'raspadinha' }] });
+            const view = createPickupView(ground);
+            return { world, add: [view.group], update: (w) => view.update(w), look: { y: 0.9, dist: 4.6 } };
+          }],
+          ['baú', (x) => {
+            const world = fakeWorld({ time: 1.55, pickups: [{ x, z: 0, kind: 'bau' }] });
+            const view = createPickupView(ground);
+            return { world, add: [view.group], update: (w) => view.update(w), look: { y: 0.8, dist: 4.6 } };
+          }],
+          ['caixote', (x) => {
+            const world = fakeWorld({ pickups: [{ x, z: 0, kind: 'caixote', upgradeIndex: -1, deliveryId: 0, expiresAt: 99 }] });
+            const view = createPickupView(ground);
+            return { world, add: [view.group], update: (w) => view.update(w), look: { y: 0.4, dist: 5.4 } };
+          }],
+        ],
+        armas: [
+          ['pião', (x) => {
+            const world = fakeWorld({ player: { x, z: 0, prevX: x, prevZ: 0 } });
+            world.weapons.orbitCount = 1;
+            world.weapons.orbitRadius = 0.001;
+            const view = createWeaponView(ground);
+            return { world, add: [view.group], update: (w) => view.update(w, 1, 0.31), look: { y: 0.8, dist: 4.4 } };
+          }],
+          ['rojão', (x) => {
+            const world = fakeWorld();
+            world.weapons.shots = shots(x, [{ kind: 0 }]);
+            const view = createWeaponView(ground);
+            return { world, add: [view.group], update: (w) => view.update(w, 1, 0.05), look: { y: 0.9, dist: 3.6 } };
+          }],
+          ['capotão', (x) => {
+            const world = fakeWorld();
+            world.weapons.shots = shots(x, [{ kind: 1, area: 1.3 }]);
+            const view = createWeaponView(ground);
+            return { world, add: [view.group], update: (w) => view.update(w, 1, 0.07), look: { y: 0.9, dist: 5 } };
+          }],
+          ['poça de dendê', (x) => {
+            const world = fakeWorld();
+            world.weapons.shots = shots(x, [{ kind: 2, area: 2.2 }]);
+            const view = createWeaponView(ground);
+            return { world, add: [view.group], update: (w) => view.update(w, 1, 0.3), look: { y: 0, dist: 9 } };
+          }],
+          ['coco', (x) => {
+            const world = fakeWorld();
+            world.weapons.shots = shots(x, [{ kind: 3, area: 1.6, life: 0.12 }]);
+            const view = createWeaponView(ground);
+            return { world, add: [view.group], update: (w) => view.update(w, 1, 0.06), look: { y: 0.6, dist: 6 } };
+          }],
+        ],
+        interativos: [
+          ['orelhão tocando', (x) => {
+            const world = fakeWorld({ orelhoes: [{ x, z: 0, requirement: 5, answered: false }] });
+            const view = createOrelhaoView(1, ground);
+            return { world, add: [view.group], update: (w) => view.update(w, camera), look: { y: 1.4, dist: 7 } };
+          }],
+          ['orelhão atendido', (x) => {
+            const world = fakeWorld({ orelhoes: [{ x, z: 0, requirement: 5, answered: true }] });
+            const view = createOrelhaoView(1, ground);
+            return { world, add: [view.group], update: (w) => view.update(w, camera), look: { y: 1.4, dist: 7 } };
+          }],
+          ['botijão', (x) => {
+            const world = fakeWorld({ explosives: [{ x, z: 0, state: 'ready', timer: 0, blastTick: -1 }] });
+            const view = createWorldObjectsView(world, ground);
+            return { world, add: [view.group], update: (w) => view.update(w), look: { y: 0.8, dist: 5 } };
+          }],
+          ['botijão aceso', (x) => {
+            const world = fakeWorld({ time: 1.31, explosives: [{ x, z: 0, state: 'fuse', timer: 0.4, blastTick: -1 }] });
+            world.data.explosives.blastRadius = 1.4;
+            const view = createWorldObjectsView(world, ground);
+            return { world, add: [view.group], update: (w) => view.update(w), look: { y: 0.8, dist: 5 } };
+          }],
+          ['oratório', (x) => {
+            const world = fakeWorld({ shrines: [{ x, z: 3, curseIndex: 0, taken: false }] });
+            world.shrines[0].x = x;
+            const view = createWorldObjectsView(world, ground);
+            return { world, add: [view.group], update: (w) => view.update(w), look: { y: 1.3, dist: 8, z: 3 } };
+          }],
+        ],
+        veiculos: [
+          ['caminhão (entrega)', (x) => {
+            const world = fakeWorld({
+              deliveryConfig: { length: 7, runway: 4, laneHalfWidth: 1.5 },
+              delivery: { state: 'passing', axis: 0, dir: 1, lane: 0, center: x, pos: x + 3.5, prevPos: x + 3.5 },
+            });
+            const view = createDeliveryView(ground);
+            return { world, add: [view.group], update: (w) => view.update(w, camera, 1), look: { y: 1.4, dist: 16 } };
+          }],
+          ...['onibus', 'frutas', 'mudanca'].map((vehicle) => [vehicle, (x) => {
+            const world = fakeWorld({
+              hazardConfig: { vehicle, length: 7, laneHalfWidth: 1.5 },
+              hazard: { state: 'passing', axis: 0, dir: 1, lane: 0, pos: x + 3.5, prevPos: x + 3.5 },
+            });
+            const view = createHazardView(ground);
+            // A faixa de aviso cruzaria as estações vizinhas: fica só o veículo.
+            return { world, add: [view.group], update: (w) => { view.update(w, 1); for (const child of view.group.children) if (child.isMesh) child.visible = false; }, look: { y: 1.6, dist: 17 } };
+          }]),
+        ],
+        cidade: [
+          ['cone + barreira', (x) => propsStation([prop('cone', x - 1.6, 0.6, { variant: 1 }), prop('cone', x - 0.8, -0.5, { variant: 4 }), prop('barreira', x + 0.9, 0)], { y: 0.6, dist: 7 })],
+          ['caçamba', (x) => propsStation([prop('cacamba', x, 0, { variant: 3 })], { y: 0.7, dist: 7 })],
+          ['poste + banco', (x) => propsStation([prop('poste', x, 0, { variant: 2 }), prop('banco', x + 1.6, 0.6)], { y: 2.2, dist: 11 })],
+          ['banca', (x) => propsStation([prop('banca', x, 0, { variant: 1 })], { y: 1.3, dist: 8 })],
+          ['ponto', (x) => propsStation([prop('ponto', x, 0)], { y: 1.3, dist: 8 })],
+          ['carro', (x) => propsStation([prop('carro', x, -1.2, { variant: 0 }), prop('carro', x, 1.4, { variant: 4, rot: 0.4 })], { y: 0.8, dist: 10 })],
+        ],
+        feira: [
+          ['barraca 0', (x) => propsStation([prop('barraca', x, 0, { variant: 0 })], { y: 1.8, dist: 11 })],
+          ['barraca 1', (x) => propsStation([prop('barraca', x, 0, { variant: 1 })], { y: 1.8, dist: 11 })],
+          ['barraca 2', (x) => propsStation([prop('barraca', x, 0, { variant: 2 })], { y: 1.8, dist: 11 })],
+          ['carroça + fardo', (x) => propsStation([prop('carroca', x - 0.8, 0), prop('fardo', x + 2.4, 0.4)], { y: 0.9, dist: 9 })],
+          ['espantalho + poço', (x) => propsStation([prop('espantalho', x - 1.6, 0), prop('poco', x + 1.4, 0)], { y: 1.2, dist: 9 })],
+        ],
+        rio: [
+          ['quiosque 0', (x) => propsStation([prop('quiosque', x, 0, { variant: 0 })], { y: 1.6, dist: 10 })],
+          ['quiosque 1', (x) => propsStation([prop('quiosque', x, 0, { variant: 1 })], { y: 1.6, dist: 10 })],
+          ['barraco 0', (x) => propsStation([prop('barraco', x, 0, { variant: 0 })], { y: 2.2, dist: 12 })],
+          ['barraco 1', (x) => propsStation([prop('barraco', x, 0, { variant: 1 })], { y: 2.2, dist: 12 })],
+          ['barraco 2', (x) => propsStation([prop('barraco', x, 0, { variant: 2 })], { y: 2.2, dist: 12 })],
+          ['coqueiro + pedra', (x) => propsStation([prop('coqueiro', x - 1, 0), prop('pedra', x + 1.6, 0.5)], { y: 2.2, dist: 12 })],
+        ],
+      };
+
+      /** Props de mapa passam pelo MESMO lote estático do jogo. */
+      function propsStation(list, look) {
+        const batched = batchStaticScenery(buildMapProps(list, ground));
+        return { world: fakeWorld(), add: [batched], update: () => {}, look };
+      }
+
+      const stationsDef = SETS[set];
+      if (stationsDef === undefined) throw new Error(`set desconhecido: ${set}`);
+      const CAMERAS = [
+        { name: 'perto', dir: [0.55, 0.42, 1], scale: 1 },
+        { name: 'costas', dir: [-0.6, 0.5, -1], scale: 1 },
+        // A câmera do jogo: atrás e de cima, mais longe.
+        { name: 'jogo', dir: [0, 0.75, -1], scale: 2.1 },
+      ];
+      const CELL_W = 400;
+      const CELL_H = 300;
+
+      const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+      renderer.setSize(CELL_W * stationsDef.length, CELL_H * CAMERAS.length);
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.setClearColor(dark ? 0x241f2a : 0x9aa7b5);
+      renderer.setScissorTest(true);
+      document.body.append(renderer.domElement);
+
+      const scene = new THREE.Scene();
+      // Luz de entardecer, mais fraca que a do close de personagem: é onde o
+      // emissivo dos coletáveis tem de provar que funciona.
+      scene.add(new THREE.HemisphereLight(0xcfd8ff, 0x403429, 0.85));
+      const sun = new THREE.DirectionalLight(0xffd9a8, 1.3);
+      sun.position.set(6, 10, 4);
+      scene.add(sun);
+      const floor = new THREE.Mesh(
+        new THREE.PlaneGeometry(1200, 80),
+        new THREE.MeshLambertMaterial({ color: dark ? 0x3b3b41 : 0x8d8f86 }),
+      );
+      floor.rotation.x = -Math.PI / 2;
+      floor.position.y = -0.01;
+      scene.add(floor);
+
+      const failures = [];
+      const stations = stationsDef.map(([name, make], column) => {
+        const x = column * SPACING;
+        try {
+          const station = make(x);
+          for (const object of station.add) scene.add(object);
+          return { name, x, ...station };
+        } catch (error) {
+          failures.push(`${name}: ${error}`);
+          console.error(`estação ${name} falhou: ${error?.stack ?? error}`);
+          return null;
+        }
+      });
+
+      let draws = 0;
+      CAMERAS.forEach((cam, row) => {
+        stations.forEach((station, column) => {
+          if (station === null) return;
+          const target = new THREE.Vector3(station.x, station.look.y, station.look.z ?? 0);
+          const dir = new THREE.Vector3(...cam.dir).normalize().multiplyScalar(station.look.dist * cam.scale);
+          camera.position.copy(target).add(dir);
+          camera.lookAt(target);
+          camera.updateMatrixWorld();
+          try {
+            station.update(station.world);
+          } catch (error) {
+            failures.push(`${station.name}: ${error}`);
+            console.error(`update ${station.name} falhou: ${error?.stack ?? error}`);
+          }
+          const left = column * CELL_W;
+          const bottom = (CAMERAS.length - 1 - row) * CELL_H;
+          renderer.setViewport(left, bottom, CELL_W, CELL_H);
+          renderer.setScissor(left, bottom, CELL_W, CELL_H);
+          renderer.info.reset();
+          renderer.render(scene, camera);
+          if (row === 0) draws += renderer.info.render.calls;
+        });
+      });
+
+      window.__modelo = {
+        pronto: true,
+        falhas: failures,
+        poses: stationsDef.map(([name]) => name),
+        cameras: CAMERAS.map((c) => c.name),
+        draws,
+      };
+    </script>
+  </body>
+</html>

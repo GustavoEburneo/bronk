@@ -7,6 +7,8 @@
 // Uso:
 //   npm run verify:modelo -- [opções]
 //     --personagem capivara|carteiro|churrasqueiro   (padrão capivara)
+//     --inimigos todos|id,id,...                     prancha de INIMIGOS (1 linha por tipo;
+//                                                    página modelo-inimigos.html) em vez do personagem
 //     --fundo asfalto|claro                          (padrão asfalto)
 //     --shot caminho.png                             (padrão modelo-<id>.png no cwd)
 //     --port 5196   --budget 60
@@ -19,7 +21,7 @@ import path from 'node:path';
 import process from 'node:process';
 import { chromium } from 'playwright-core';
 
-const opts = { personagem: 'capivara', fundo: 'asfalto', shot: null, port: 5196, budget: 60 };
+const opts = { personagem: 'capivara', inimigos: null, fundo: 'asfalto', shot: null, port: 5196, budget: 60 };
 const argv = process.argv.slice(2);
 for (let i = 0; i < argv.length; i += 2) {
   const key = argv[i]?.replace(/^--/, '');
@@ -29,7 +31,7 @@ for (let i = 0; i < argv.length; i += 2) {
   }
   opts[key] = key === 'port' || key === 'budget' ? Number(argv[i + 1]) : argv[i + 1];
 }
-opts.shot ??= `modelo-${opts.personagem}.png`;
+opts.shot ??= opts.inimigos !== null ? 'modelo-inimigos.png' : `modelo-${opts.personagem}.png`;
 
 const budgetTimer = setTimeout(() => {
   console.error(`TIMEOUT: orçamento de ${opts.budget}s estourado — abortando.`);
@@ -109,8 +111,12 @@ async function run() {
   });
   page.on('pageerror', (e) => errors.push(`[pageerror] ${e}`));
 
-  const qs = new URLSearchParams({ personagem: opts.personagem, fundo: opts.fundo });
-  await page.goto(`${base}tools/verify/modelo.html?${qs}`, { waitUntil: 'networkidle' });
+  const qs =
+    opts.inimigos !== null
+      ? new URLSearchParams({ inimigos: opts.inimigos, fundo: opts.fundo })
+      : new URLSearchParams({ personagem: opts.personagem, fundo: opts.fundo });
+  const pageName = opts.inimigos !== null ? 'modelo-inimigos.html' : 'modelo.html';
+  await page.goto(`${base}tools/verify/${pageName}?${qs}`, { waitUntil: 'networkidle' });
   await page.waitForFunction(() => window.__modelo?.pronto === true, null, { timeout: 20_000 });
   const info = await page.evaluate(() => window.__modelo);
   await page.locator('canvas').screenshot({ path: opts.shot });

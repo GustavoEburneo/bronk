@@ -116,12 +116,27 @@
         return { world, view };
       });
 
+      // Enquadra pela altura do boneco: a capivara (baixa) dita o close-base e
+      // os bípedes afastam a câmera e sobem o alvo na mesma proporção.
+      const HEAD_PARTS = /smoke|ring|arc/i;
+      scene.updateMatrixWorld(true);
+      const bounds = new THREE.Box3();
+      const partBox = new THREE.Box3();
+      stages[0]?.view?.group.traverse((node) => {
+        if (node.isMesh !== true || !node.visible || node.material?.transparent === true) return;
+        if (HEAD_PARTS.test(node.name)) return;
+        node.geometry.computeBoundingBox();
+        partBox.copy(node.geometry.boundingBox).applyMatrix4(node.matrixWorld);
+        bounds.union(partBox);
+      });
+      const tall = bounds.isEmpty() ? 1.1 : Math.max(1.1, bounds.max.y);
+      const fit = tall / 1.1;
       const camera = new THREE.PerspectiveCamera(32, CELL_W / CELL_H, 0.1, 200);
       CAMERAS.forEach((cam, row) => {
         stages.forEach((stage, column) => {
           const p = stage.world.player;
-          const target = new THREE.Vector3(p.x, 0.5 + p.jumpOffset, p.z + 0.1);
-          const dir = new THREE.Vector3(...cam.dir).normalize().multiplyScalar(cam.dist);
+          const target = new THREE.Vector3(p.x, 0.5 * fit + p.jumpOffset, p.z + 0.1);
+          const dir = new THREE.Vector3(...cam.dir).normalize().multiplyScalar(cam.dist * fit);
           camera.position.copy(target).add(dir);
           camera.lookAt(target);
           const left = column * CELL_W;

@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <title>BRonk — close de inimigos (dev)</title>
+    <style>
+      html, body { margin: 0; background: #1b1820; overflow: hidden; }
+      canvas { display: block; }
+    </style>
+  </head>
+  <body>
+    <!--
+      Página de DEV (não entra no build): prancha de inimigos em close — uma
+      LINHA por tipo, uma COLUNA por (câmera, pose). Monta o mesmo InstancedMesh
+      da partida (geometria com rig de GPU + atributos por instância), com a
+      pose escrita à mão em `aAnim`. Existe porque na horda o bicho é minúsculo.
+      Uso: npm run verify:modelo -- --inimigos cone,rato --shot x.png
+      Query: ?inimigos=todos|id,id&fundo=asfalto|claro
+    -->
+    <script type="module">
+      import * as THREE from 'three';
+      import { enemyTypeTable } from '/src/data/enemies.ts';
+      import { createEnemyTypeModel, rigged } from '/src/render/enemyModels.ts';
+      import { addRigInstanceAttributes } from '/src/render/enemyRig.ts';
+      import { setSnapEnabled } from '/src/render/retro.ts';
+
+      const params = new URLSearchParams(location.search);
+      const wanted = params.get('inimigos') ?? 'todos';
+      const dark = (params.get('fundo') ?? 'asfalto') === 'asfalto';
+      setSnapEnabled(false);
+
+      const types = wanted === 'todos' ? enemyTypeTable : wanted.split(',').map((id) => {
+        const type = enemyTypeTable.find((t) => t.id === id);
+        if (type === undefined) throw new Error(`inimigo desconhecido: ${id}`);
+        return type;
+      });
+
+      // aAnim = (fase da passada, andando 0..1, pose de ataque, tranco de dano).
+      const SHOTS = [
+        { name: 'frente/parado', dir: [0.35, 0.35, 1], dist: 3.4, anim: [0, 0, 0, 0] },
+        { name: 'frente/ataque', dir: [-0.5, 0.3, 1], dist: 3.4, anim: [0.9, 1, 1, 0] },
+        { name: 'lado/andando', dir: [1, 0.2, 0.08], dist: 3.6, anim: [1.2, 1, 0, 0] },
+        { name: 'costas/dano', dir: [-0.3, 0.45, -1], dist: 3.6, anim: [2.6, 1, 0, 0.8] },
+        // A câmera do jogo: de cima, com o bicho vindo na direção dela.
+        { name: 'jogo/andando', dir: [0.25, 0.8, 1], dist: 6.0, anim: [2.0, 1, 0, 0] },
+      ];
+      const CELL_W = 360;
+      const CELL_H = 270;
+      const SPACING = 300;
+
+      const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+      renderer.setSize(CELL_W * SHOTS.length, CELL_H * types.length);
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.setClearColor(dark ? 0x241f2a : 0x9aa7b5);
+      renderer.setScissorTest(true);
+      document.body.append(renderer.domElement);
+
+      const scene = new THREE.Scene();
+      scene.add(new THREE.HemisphereLight(0xcfd8ff, 0x403429, 1.1));
+      const sun = new THREE.DirectionalLight(0xfff2d8, 1.6);
+      sun.position.set(6, 10, 4);
+      scene.add(sun);
+      const floor = new THREE.Mesh(
+        new THREE.PlaneGeometry(4000, 4000),
+        new THREE.MeshLambertMaterial({ color: dark ? 0x3b3b41 : 0x8d8f86 }),
+      );
+      floor.rotation.x = -Math.PI / 2;
+      scene.add(floor);
+
+      const eyeWhite = rigged(new THREE.MeshLambertMaterial({ color: 0xf4f0e6 }));
+      const eyeBlack = rigged(new THREE.MeshLambertMaterial({ color: 0x141414 }));
+
+      const failures = [];
+      const triangles = {};
+      // Caixa do modelo por tipo: o enquadramento sai dela (voador fica a 2r do chão).
+      const boxes = {};
+      const matrix = new THREE.Matrix4();
+      const white = new THREE.Color(1, 1, 1);
+      types.forEach((type, row) => {
+        try {
+          const model = createEnemyTypeModel(type, eyeWhite, eyeBlack);
+          const rigAttributes = addRigInstanceAttributes(model.geometry, SHOTS.length);
+          const mesh = new THREE.InstancedMesh(model.geometry, model.material, SHOTS.length);
+          mesh.frustumCulled = false;
+          SHOTS.forEach((shot, column) => {
+            matrix.makeTranslation(column * SPACING, 0, row * SPACING);
+            mesh.setMatrixAt(column, matrix);
+            mesh.setColorAt(column, white);
+            rigAttributes.anim.setXYZW(column, ...shot.anim);
+            rigAttributes.clock.setX(column, 1.3);
+          });
+          scene.add(mesh);
+          const index = model.geometry.getIndex();
+          model.geometry.computeBoundingBox();
+          boxes[type.id] = model.geometry.boundingBox.clone();
+          triangles[type.id] = Math.round((index ?? model.geometry.getAttribute('position')).count / 3);
+        } catch (error) {
+          failures.push(`${type.id}: ${error}`);
+          console.error(`${type.id} falhou: ${error?.stack ?? error}`);
+        }
+      });
+
+      const camera = new THREE.PerspectiveCamera(32, CELL_W / CELL_H, 0.1, 400);
+      types.forEach((type, row) => {
+        // Enquadra pela caixa do modelo: chefe, rato e voador cabem no mesmo quadro.
+        const box = boxes[type.id];
+        const size = box === undefined ? type.radius * 2.2 : Math.max(box.max.y - box.min.y, box.max.z - box.min.z, (box.max.x - box.min.x) * 0.7);
+        const fit = size / 1.25;
+        const centerY = box === undefined ? type.radius * 1.1 : (box.max.y + box.min.y) / 2;
+        SHOTS.forEach((shot, column) => {
+          const target = new THREE.Vector3(column * SPACING, centerY, row * SPACING);
+          const dir = new THREE.Vector3(...shot.dir).normalize().multiplyScalar(shot.dist * fit);
+          camera.position.copy(target).add(dir);
+          camera.lookAt(target);
+          const left = column * CELL_W;
+          const bottom = (types.length - 1 - row) * CELL_H;
+          renderer.setViewport(left, bottom, CELL_W, CELL_H);
+          renderer.setScissor(left, bottom, CELL_W, CELL_H);
+          renderer.render(scene, camera);
+        });
+      });
+
+      window.__modelo = {
+        pronto: true,
+        falhas: failures,
+        poses: SHOTS.map((s) => s.name),
+        cameras: types.map((t) => `${t.id} (${triangles[t.id] ?? '?'} tris)`),
+      };
+    </script>
+  </body>
+</html>

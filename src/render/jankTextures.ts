@@ -16,7 +16,7 @@ export function makeRng(seed: number): () => number {
   };
 }
 
-function makeCanvas(width: number, height: number): CanvasRenderingContext2D {
+export function makeCanvas(width: number, height: number): CanvasRenderingContext2D {
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
@@ -33,7 +33,7 @@ export function setCrudeTextureAnisotropy(value: number): void {
   textureAnisotropy = Math.max(1, value);
 }
 
-function toCrudeTexture(context: CanvasRenderingContext2D): THREE.CanvasTexture {
+export function toCrudeTexture(context: CanvasRenderingContext2D): THREE.CanvasTexture {
   const texture = new THREE.CanvasTexture(context.canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   // Linear na magnificação (passe gráfico 2026-11-24, era Nearest): o traço
@@ -298,32 +298,6 @@ export function createBleachedHairTexture(): THREE.CanvasTexture {
   return toCrudeTexture(ctx);
 }
 
-/** Cone de trânsito: laranja com faixas "refletivas" tortas e sujeira na base. */
-export function createConeTexture(): THREE.CanvasTexture {
-  const ctx = makeCanvas(64, 64);
-  const rnd = makeRng(77);
-
-  ctx.fillStyle = '#ff5a1f';
-  ctx.fillRect(0, 0, 64, 64);
-
-  ctx.fillStyle = '#f2ede2';
-  for (const band of [
-    { y: 18, h: 9 },
-    { y: 36, h: 7 },
-  ]) {
-    for (let x = 0; x < 64; x += 4) {
-      ctx.fillRect(x, band.y + (rnd() - 0.5) * 4, 4, band.h);
-    }
-  }
-
-  ctx.fillStyle = 'rgba(40, 36, 34, 0.5)';
-  for (let i = 0; i < 10; i++) {
-    ctx.fillRect(rnd() * 64, 52 + rnd() * 10, 3 + rnd() * 5, 2 + rnd() * 3);
-  }
-
-  return toCrudeTexture(ctx);
-}
-
 /**
  * Envelope mal desenhado (carta do carteiro): papel amarelado, borda tracejada
  * torta, selo quadrado, linhas de "endereço" rabiscadas e o V da aba atrás.
@@ -377,104 +351,6 @@ export function createEnvelopeTexture(): THREE.CanvasTexture {
 }
 
 /**
- * Uniforme do carteiro: camisa azul desbotada com bolso torto, botões
- * desalinhados e costuras rabiscadas.
- */
-export function createMailUniformTexture(): THREE.CanvasTexture {
-  const ctx = makeCanvas(64, 64);
-  const rnd = makeRng(1337);
-
-  ctx.fillStyle = '#3f6d9e';
-  ctx.fillRect(0, 0, 64, 64);
-
-  // Desbotado: manchas mais claras/escuras.
-  for (let i = 0; i < 22; i++) {
-    ctx.fillStyle = rnd() > 0.5 ? '#3a6592' : '#4677ab';
-    ctx.fillRect(rnd() * 64, rnd() * 64, 3 + rnd() * 7, 3 + rnd() * 6);
-  }
-
-  // Bolso torto com lapela.
-  ctx.strokeStyle = '#2c4e73';
-  ctx.lineWidth = 2;
-  ctx.strokeRect(10, 24, 18, 16);
-  ctx.beginPath();
-  ctx.moveTo(10, 29);
-  ctx.lineTo(28, 31);
-  ctx.stroke();
-
-  // Botões desalinhados descendo o meio.
-  ctx.fillStyle = '#e8e4da';
-  for (let y = 8; y < 60; y += 12) {
-    ctx.beginPath();
-    ctx.arc(42 + (rnd() - 0.5) * 5, y + (rnd() - 0.5) * 3, 2, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  return toCrudeTexture(ctx);
-}
-
-/**
- * Avental do churrasqueiro: pano claro encardido sobre camisa vermelha
- * desbotada, com manchas de gordura/molho, bolso torto e um espetinho
- * rabiscado de caneta.
- */
-export function createApronTexture(): THREE.CanvasTexture {
-  const ctx = makeCanvas(64, 64);
-  const rnd = makeRng(4242);
-
-  // Camisa vermelha desbotada por trás do avental.
-  ctx.fillStyle = '#a8392c';
-  ctx.fillRect(0, 0, 64, 64);
-  for (let i = 0; i < 14; i++) {
-    ctx.fillStyle = rnd() > 0.5 ? '#9c3328' : '#b24234';
-    ctx.fillRect(rnd() * 64, rnd() * 64, 3 + rnd() * 6, 3 + rnd() * 5);
-  }
-
-  // Avental claro, torto de propósito.
-  ctx.fillStyle = '#e8e0cc';
-  ctx.beginPath();
-  ctx.moveTo(15, 4);
-  ctx.lineTo(50, 6);
-  ctx.lineTo(53, 62);
-  ctx.lineTo(11, 60);
-  ctx.closePath();
-  ctx.fill();
-
-  // Manchas de gordura e de molho.
-  for (let i = 0; i < 9; i++) {
-    ctx.fillStyle = rnd() > 0.5 ? 'rgba(122, 90, 44, 0.55)' : 'rgba(150, 52, 38, 0.5)';
-    ctx.beginPath();
-    ctx.arc(16 + rnd() * 34, 10 + rnd() * 34, 2 + rnd() * 4, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  // Espetinho rabiscado: vareta inclinada com três naquinhos.
-  ctx.strokeStyle = '#5a4632';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(22, 40);
-  ctx.lineTo(42, 16);
-  ctx.stroke();
-  ctx.fillStyle = '#8a4a2e';
-  for (const t of [0.3, 0.55, 0.8]) {
-    ctx.beginPath();
-    ctx.arc(22 + 20 * t, 40 - 24 * t, 3, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  // Bolso costurado fora do esquadro.
-  ctx.strokeStyle = '#b8ae92';
-  ctx.lineWidth = 2;
-  ctx.strokeRect(20, 47, 15, 11);
-  ctx.beginPath();
-  ctx.moveTo(20, 50);
-  ctx.lineTo(35, 49);
-  ctx.stroke();
-
-  return toCrudeTexture(ctx);
-}
-
-/**
  * Fumaça de churrasco: cinza encardido com blobs mais claros e mais escuros,
  * como nuvem rabiscada de giz — vai nos tufos da nuvem do churrasqueiro.
  */
@@ -502,126 +378,6 @@ export function createSmokeTexture(): THREE.CanvasTexture {
     ctx.moveTo(x, y + 5);
     ctx.quadraticCurveTo(x + 3, y + 2, x, y);
     ctx.stroke();
-  }
-
-  return toCrudeTexture(ctx);
-}
-
-/**
- * Pelagem de rato de entulho: cinza-poeira com riscos curtos de pelo sujo e
- * remendos mais escuros — o bicho mora no caliça.
- */
-export function createRubbleFurTexture(): THREE.CanvasTexture {
-  const ctx = makeCanvas(64, 64);
-  const rnd = makeRng(1913);
-
-  ctx.fillStyle = '#8d8a84';
-  ctx.fillRect(0, 0, 64, 64);
-
-  // Remendos de poeira/entulho.
-  for (let i = 0; i < 16; i++) {
-    ctx.fillStyle = rnd() > 0.5 ? '#817e78' : '#99958e';
-    ctx.fillRect(rnd() * 64, rnd() * 64, 3 + rnd() * 7, 3 + rnd() * 6);
-  }
-
-  // Riscos de pelo, tortos como riscos de caneta (padrão da fur da capivara).
-  ctx.lineWidth = 1;
-  for (let i = 0; i < 70; i++) {
-    ctx.strokeStyle = rnd() > 0.4 ? '#6f6c66' : '#a6a29a';
-    const x = rnd() * 64;
-    const y = rnd() * 64;
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-    ctx.lineTo(x + (rnd() - 0.5) * 6, y + 2 + rnd() * 5);
-    ctx.stroke();
-  }
-
-  return toCrudeTexture(ctx);
-}
-
-/**
- * Carcaça de britadeira de obra: amarelo industrial com listras pretas tortas
- * (zebrado de advertência pintado sem capricho), arranhões e parafusos.
- */
-export function createHazardTexture(): THREE.CanvasTexture {
-  const ctx = makeCanvas(64, 64);
-  const rnd = makeRng(515);
-
-  ctx.fillStyle = '#e8b63a';
-  ctx.fillRect(0, 0, 64, 64);
-
-  // Manchas de amarelo desbotado/encardido.
-  for (let i = 0; i < 12; i++) {
-    ctx.fillStyle = rnd() > 0.5 ? '#ddab31' : '#f0c04a';
-    ctx.fillRect(rnd() * 64, rnd() * 64, 4 + rnd() * 8, 3 + rnd() * 6);
-  }
-
-  // Faixa zebrada diagonal no meio, cada listra fora do esquadro.
-  ctx.fillStyle = '#1c1a20';
-  for (let x = -16; x < 72; x += 14) {
-    const lean = 6 + rnd() * 5;
-    ctx.beginPath();
-    ctx.moveTo(x, 44);
-    ctx.lineTo(x + lean, 20);
-    ctx.lineTo(x + lean + 6, 20);
-    ctx.lineTo(x + 6, 44);
-    ctx.closePath();
-    ctx.fill();
-  }
-
-  // Arranhões de obra e dois parafusos tortos.
-  ctx.strokeStyle = '#8a6f24';
-  ctx.lineWidth = 1;
-  for (let i = 0; i < 5; i++) {
-    const x = rnd() * 64;
-    const y = rnd() * 64;
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-    ctx.lineTo(x + (rnd() - 0.5) * 14, y + (rnd() - 0.5) * 10);
-    ctx.stroke();
-  }
-  ctx.fillStyle = '#6e6861';
-  for (const [x, y] of [
-    [8, 8],
-    [54, 56],
-  ] as const) {
-    ctx.beginPath();
-    ctx.arc(x + (rnd() - 0.5) * 3, y + (rnd() - 0.5) * 3, 2.4, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  return toCrudeTexture(ctx);
-}
-
-/**
- * Pena de pombo urbano: cinza-chumbo com rabiscos de pena e a mancha
- * "furta-cor" verde/roxa do pescoço desenhada sem o menor capricho.
- */
-export function createPigeonTexture(): THREE.CanvasTexture {
-  const ctx = makeCanvas(64, 64);
-  const rnd = makeRng(737);
-
-  ctx.fillStyle = '#9da2a8';
-  ctx.fillRect(0, 0, 64, 64);
-
-  // Penas rabiscadas: arcos curtos tortos.
-  ctx.lineWidth = 1;
-  for (let i = 0; i < 46; i++) {
-    ctx.strokeStyle = rnd() > 0.45 ? '#83888f' : '#b3b8bd';
-    const x = rnd() * 64;
-    const y = rnd() * 64;
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-    ctx.quadraticCurveTo(x + 3, y + 3 + rnd() * 3, x + 6 + rnd() * 3, y + 2);
-    ctx.stroke();
-  }
-
-  // Mancha furta-cor do pescoço: blobs verde e roxo, mal colocados.
-  for (let i = 0; i < 7; i++) {
-    ctx.fillStyle = rnd() > 0.5 ? 'rgba(74, 134, 94, 0.55)' : 'rgba(116, 82, 136, 0.5)';
-    ctx.beginPath();
-    ctx.arc(18 + rnd() * 16, 12 + rnd() * 14, 2 + rnd() * 4, 0, Math.PI * 2);
-    ctx.fill();
   }
 
   return toCrudeTexture(ctx);
@@ -732,151 +488,6 @@ export function createCrateTexture(): THREE.CanvasTexture {
   ctx.beginPath();
   ctx.arc(14 + rnd() * 6, 6 + rnd() * 5, 1.4, 0, Math.PI * 2);
   ctx.fill();
-
-  return toCrudeTexture(ctx);
-}
-
-/**
- * Pena de galinha de quintal: branco encardido com riscos de pena e respingos
- * de terra do ciscado — mesma receita da fur da capivara, em clave clara.
- */
-export function createChickenTexture(): THREE.CanvasTexture {
-  const ctx = makeCanvas(64, 64);
-  const rnd = makeRng(1717);
-
-  ctx.fillStyle = '#ece6d6';
-  ctx.fillRect(0, 0, 64, 64);
-
-  ctx.lineWidth = 1;
-  for (let i = 0; i < 60; i++) {
-    ctx.strokeStyle = rnd() > 0.4 ? '#d3ccb8' : '#f8f4e8';
-    const x = rnd() * 64;
-    const y = rnd() * 64;
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-    ctx.quadraticCurveTo(x + 2, y + 3, x + 5 + rnd() * 3, y + 2);
-    ctx.stroke();
-  }
-
-  // Respingos de terra do ciscado.
-  ctx.fillStyle = 'rgba(122, 94, 58, 0.45)';
-  for (let i = 0; i < 6; i++) {
-    ctx.fillRect(rnd() * 64, 44 + rnd() * 18, 2 + rnd() * 4, 2 + rnd() * 3);
-  }
-
-  return toCrudeTexture(ctx);
-}
-
-/**
- * Casca de abacaxi: amarelo-queimado com a grade de losangos riscada torta e
- * um "olho" escuro dentro de cada losango.
- */
-export function createPineappleTexture(): THREE.CanvasTexture {
-  const ctx = makeCanvas(64, 64);
-  const rnd = makeRng(4545);
-
-  ctx.fillStyle = '#d9a62e';
-  ctx.fillRect(0, 0, 64, 64);
-
-  // Manchas de maturação desigual.
-  for (let i = 0; i < 12; i++) {
-    ctx.fillStyle = rnd() > 0.5 ? '#c9981f' : '#e5b545';
-    ctx.fillRect(rnd() * 64, rnd() * 64, 4 + rnd() * 8, 3 + rnd() * 6);
-  }
-
-  // Grade de losangos: diagonais nos dois sentidos, cada uma fora do prumo.
-  ctx.strokeStyle = '#8a6a18';
-  ctx.lineWidth = 2;
-  for (let d = -64; d < 128; d += 16) {
-    const wob = (rnd() - 0.5) * 5;
-    ctx.beginPath();
-    ctx.moveTo(d + wob, 0);
-    ctx.lineTo(d + 64 + wob, 64);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(d + 64 + wob, 0);
-    ctx.lineTo(d + wob, 64);
-    ctx.stroke();
-  }
-
-  // "Olhos" do abacaxi: um pontinho escuro por célula, mal centrado.
-  ctx.fillStyle = '#7a5a10';
-  for (let y = 8; y < 64; y += 16) {
-    for (let x = 8; x < 64; x += 16) {
-      ctx.beginPath();
-      ctx.arc(x + (rnd() - 0.5) * 6, y + (rnd() - 0.5) * 6, 1.6, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
-
-  return toCrudeTexture(ctx);
-}
-
-/**
- * Pena de maritaca: verde-bandeira rabiscado (mesma receita da pena do pombo,
- * em clave verde) com blobs amarelos da barriga mal posicionados.
- */
-export function createMaritacaTexture(): THREE.CanvasTexture {
-  const ctx = makeCanvas(64, 64);
-  const rnd = makeRng(9393);
-
-  ctx.fillStyle = '#4e9a44';
-  ctx.fillRect(0, 0, 64, 64);
-
-  // Penas rabiscadas: arcos curtos tortos (padrão do pombo).
-  ctx.lineWidth = 1;
-  for (let i = 0; i < 46; i++) {
-    ctx.strokeStyle = rnd() > 0.45 ? '#3d7f35' : '#66b25a';
-    const x = rnd() * 64;
-    const y = rnd() * 64;
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-    ctx.quadraticCurveTo(x + 3, y + 3 + rnd() * 3, x + 6 + rnd() * 3, y + 2);
-    ctx.stroke();
-  }
-
-  // Barriga amarelada: blobs mal colocados.
-  for (let i = 0; i < 6; i++) {
-    ctx.fillStyle = rnd() > 0.5 ? 'rgba(214, 196, 74, 0.5)' : 'rgba(170, 190, 70, 0.5)';
-    ctx.beginPath();
-    ctx.arc(20 + rnd() * 20, 34 + rnd() * 20, 2 + rnd() * 4, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  return toCrudeTexture(ctx);
-}
-
-/**
- * Grade de carrinho de feira: metal encardido com a malha de arame riscada
- * torta — vai na cesta do Carrinho Desembestado.
- */
-export function createCartGridTexture(): THREE.CanvasTexture {
-  const ctx = makeCanvas(64, 64);
-  const rnd = makeRng(3131);
-
-  ctx.fillStyle = '#9aa0a6';
-  ctx.fillRect(0, 0, 64, 64);
-
-  // Manchas de ferrugem e encardido.
-  for (let i = 0; i < 10; i++) {
-    ctx.fillStyle = rnd() > 0.5 ? 'rgba(140, 94, 52, 0.5)' : 'rgba(110, 116, 122, 0.6)';
-    ctx.fillRect(rnd() * 64, rnd() * 64, 3 + rnd() * 7, 3 + rnd() * 6);
-  }
-
-  // Malha de arame: grade com cada fio fora do prumo.
-  ctx.strokeStyle = '#5f646a';
-  ctx.lineWidth = 2;
-  for (let p = 4; p < 64; p += 12) {
-    const wob = (rnd() - 0.5) * 4;
-    ctx.beginPath();
-    ctx.moveTo(p + wob, 0);
-    ctx.lineTo(p - wob, 64);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(0, p + wob);
-    ctx.lineTo(64, p - wob);
-    ctx.stroke();
-  }
 
   return toCrudeTexture(ctx);
 }
@@ -1009,49 +620,6 @@ export function createSandTexture(): THREE.CanvasTexture {
   for (let i = 0; i < 24; i++) {
     ctx.fillStyle = rnd() > 0.7 ? '#f0e8d4' : '#b89f6a';
     ctx.fillRect(rnd() * 64, rnd() * 64, 1.5, 1.5);
-  }
-
-  return toCrudeTexture(ctx);
-}
-
-/**
- * Bola de futevôlei encardida: gomos amarelo/azul sobre branco sujo, costura
- * torta — mapeada numa esfera, as faixas viram os gomos.
- */
-export function createFutevoleiTexture(): THREE.CanvasTexture {
-  const ctx = makeCanvas(64, 32);
-  const rnd = makeRng(2170);
-
-  ctx.fillStyle = '#e8e0cc';
-  ctx.fillRect(0, 0, 64, 32);
-
-  // Gomos alternados (amarelo/azul), cada um saindo do prumo.
-  const colors = ['#d9a62e', '#3a5ba8'];
-  for (let i = 0; i < 4; i++) {
-    const x = i * 16 + 4;
-    const lean = (rnd() - 0.5) * 4;
-    ctx.fillStyle = colors[i % 2]!;
-    ctx.beginPath();
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x + 7, 0);
-    ctx.lineTo(x + 7 + lean, 32);
-    ctx.lineTo(x + lean, 32);
-    ctx.closePath();
-    ctx.fill();
-  }
-
-  // Costuras tortas e encardido de areia.
-  ctx.strokeStyle = 'rgba(60, 50, 40, 0.5)';
-  ctx.lineWidth = 1;
-  for (let x = 0; x <= 64; x += 16) {
-    ctx.beginPath();
-    ctx.moveTo(x + (rnd() - 0.5) * 2, 0);
-    ctx.lineTo(x + (rnd() - 0.5) * 3, 32);
-    ctx.stroke();
-  }
-  ctx.fillStyle = 'rgba(120, 100, 70, 0.3)';
-  for (let i = 0; i < 10; i++) {
-    ctx.fillRect(rnd() * 64, rnd() * 32, 3 + rnd() * 4, 2 + rnd() * 3);
   }
 
   return toCrudeTexture(ctx);

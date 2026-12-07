@@ -1,7 +1,10 @@
 import * as THREE from 'three';
 import type { World } from '../sim/world';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { createLoft } from './loft';
 import { applyVertexSnap } from './retro';
 import type { GroundHeightFn } from './terrain';
+import { createChestTexture, createDropCrateTexture, createTicketTexture } from './worldTextures';
 
 /**
  * Vista dos itens no chão (2026-12-03): o BAÚ de elite/mini-chefe ou o
@@ -27,34 +30,90 @@ const CRATE_BLINK_SEC = 5;
 export function createPickupView(ground: GroundHeightFn): PickupView {
   const group = new THREE.Group();
 
-  const ticketMaterial = applyVertexSnap(
-    new THREE.MeshLambertMaterial({ color: 0xf2c81e, emissive: 0x7a5a00 }),
+  // Repaginados em 2026-12-07 (passe de arte do mundo): tinta de cartaz,
+  // textura pintada à mão e emissivo — prêmio tem de saltar do chão no
+  // entardecer. Formas distintas entre si: bilhete chato que gira, baú
+  // barrigudo de tampa batendo, caixote aberto parado no chão.
+
+  // --- Raspadinha: bilhete amarelo-ovo, a face acesa pelo próprio desenho.
+  const ticketTexture = createTicketTexture();
+  const ticketFace = applyVertexSnap(
+    new THREE.MeshLambertMaterial({
+      map: ticketTexture,
+      emissive: 0xffffff,
+      emissiveMap: ticketTexture,
+      emissiveIntensity: 0.5,
+    }),
   );
-  const stripeMaterial = applyVertexSnap(
-    new THREE.MeshLambertMaterial({ color: 0xd03c2c, emissive: 0x400c08 }),
+  const ticketEdge = applyVertexSnap(
+    new THREE.MeshLambertMaterial({ color: 0xf0a800, emissive: 0x5a3c00 }),
   );
+  const ticketMaterials = [ticketEdge, ticketEdge, ticketEdge, ticketEdge, ticketFace, ticketFace];
+  const ticketGeometry = new THREE.BoxGeometry(1.2, 0.75, 0.07);
   const glowMaterial = new THREE.MeshBasicMaterial({
     color: 0xffe27a,
     transparent: true,
     opacity: 0.45,
     depthWrite: false,
   });
-  const ticketGeometry = new THREE.BoxGeometry(0.9, 0.55, 0.06);
-  const stripeGeometry = new THREE.BoxGeometry(0.92, 0.14, 0.08);
   const glowGeometry = new THREE.CircleGeometry(0.9, 16);
   glowGeometry.rotateX(-Math.PI / 2);
 
-  // Baú (elite/mini-chefe): caixa de madeira com tampa e cinta dourada.
-  const woodMaterial = applyVertexSnap(
-    new THREE.MeshLambertMaterial({ color: 0x8a4f22, emissive: 0x2a1404 }),
+  // --- Baú (elite/mini-chefe): caixa vermelho-oferta com tampa de barril
+  // (loft deitado), cintas e cadeadão de "ouro" de camelô. A tampa bate.
+  const chestTexture = createChestTexture();
+  const chestMaterial = applyVertexSnap(
+    new THREE.MeshLambertMaterial({
+      map: chestTexture,
+      emissive: 0xffffff,
+      emissiveMap: chestTexture,
+      emissiveIntensity: 0.28,
+      flatShading: true,
+    }),
   );
-  const chestBodyGeometry = new THREE.BoxGeometry(0.95, 0.5, 0.65);
-  const chestLidGeometry = new THREE.BoxGeometry(1.0, 0.24, 0.7);
-  const chestBandGeometry = new THREE.BoxGeometry(0.2, 0.8, 0.72);
+  const goldMaterial = applyVertexSnap(
+    new THREE.MeshLambertMaterial({ color: 0xffd21f, emissive: 0x7a5a00, flatShading: true }),
+  );
+  const lootGlowMaterial = new THREE.MeshBasicMaterial({ color: 0xfff6b8 });
+  const chestBodyGeometry = new THREE.BoxGeometry(1.1, 0.56, 0.74);
+  // Tampa: elipse gorda esticada no X (o loft nasce no Z; gira para deitar).
+  const chestLidGeometry = createLoft(
+    [
+      { z: -0.6, w: 0.66, h: 0.4, y: 0 },
+      { z: -0.56, w: 0.8, h: 0.56, y: 0 },
+      { z: 0.56, w: 0.8, h: 0.56, y: 0 },
+      { z: 0.6, w: 0.66, h: 0.4, y: 0 },
+    ],
+    8,
+    0.75,
+  );
+  chestLidGeometry.rotateY(Math.PI / 2);
+  // Cintas + cadeado numa geometria só (um draw call para todo o "ouro").
+  const goldParts: THREE.BufferGeometry[] = [];
+  for (const x of [-0.34, 0.34]) {
+    const band = new THREE.BoxGeometry(0.13, 0.62, 0.8);
+    band.translate(x, 0, 0);
+    goldParts.push(band);
+  }
+  const lock = new THREE.BoxGeometry(0.3, 0.34, 0.14);
+  lock.rotateZ(0.14); // pendurado torto
+  lock.translate(0, 0.08, 0.42);
+  goldParts.push(lock);
+  const chestGoldGeometry = mergeGeometries(goldParts);
+  const lootGlowGeometry = new THREE.BoxGeometry(0.96, 0.05, 0.6);
 
-  // Caixote de feira: fundo e quatro ripas, aberto em cima.
+  // --- Caixote do caminhão: ripas abertas para fora, palha e fita de remendo.
+  const crateTexture = createDropCrateTexture();
   const crateMaterial = applyVertexSnap(
-    new THREE.MeshLambertMaterial({ color: 0xc9944a, emissive: 0x3a2408 }),
+    new THREE.MeshLambertMaterial({
+      map: crateTexture,
+      emissive: 0xffffff,
+      emissiveMap: crateTexture,
+      emissiveIntensity: 0.22,
+    }),
+  );
+  const strawMaterial = applyVertexSnap(
+    new THREE.MeshLambertMaterial({ color: 0xffd21f, emissive: 0x6b4a00, flatShading: true }),
   );
   const crateGlowMaterial = new THREE.MeshBasicMaterial({
     color: 0x8aff7a,
@@ -63,32 +122,44 @@ export function createPickupView(ground: GroundHeightFn): PickupView {
     depthWrite: false,
   });
   const crateFloorGeometry = new THREE.BoxGeometry(1.2, 0.1, 1.2);
-  const crateSideGeometry = new THREE.BoxGeometry(1.2, 0.6, 0.1);
+  const crateSideGeometry = new THREE.BoxGeometry(1.34, 0.66, 0.1);
+  const strawGeometry = new THREE.IcosahedronGeometry(0.56, 0);
+  strawGeometry.scale(1, 0.5, 1);
   const crateGlowGeometry = new THREE.CircleGeometry(1.5, 20);
   crateGlowGeometry.rotateX(-Math.PI / 2);
 
   const slots: Array<{
     root: THREE.Group;
-    ticket: THREE.Group;
+    ticket: THREE.Mesh;
     chest: THREE.Group;
+    lid: THREE.Group;
     crate: THREE.Group;
     glow: THREE.Mesh;
     crateGlow: THREE.Mesh;
   }> = [];
   for (let i = 0; i < PICKUP_CAPACITY; i++) {
     const root = new THREE.Group();
-    const ticket = new THREE.Group();
-    const stripe = new THREE.Mesh(stripeGeometry, stripeMaterial);
-    stripe.position.y = 0.12;
-    ticket.add(new THREE.Mesh(ticketGeometry, ticketMaterial), stripe);
+    const ticket = new THREE.Mesh(ticketGeometry, ticketMaterials);
     const glow = new THREE.Mesh(glowGeometry, glowMaterial);
     glow.position.y = 0.05;
+
     const chest = new THREE.Group();
-    const lid = new THREE.Mesh(chestLidGeometry, woodMaterial);
-    lid.position.y = 0.37;
-    const band = new THREE.Mesh(chestBandGeometry, ticketMaterial);
-    band.position.y = 0.1;
-    chest.add(new THREE.Mesh(chestBodyGeometry, woodMaterial), lid, band);
+    // A tampa gira em volta da dobradiça (aresta de trás do corpo).
+    const lid = new THREE.Group();
+    lid.position.set(0, 0.26, -0.37);
+    const lidShell = new THREE.Mesh(chestLidGeometry, chestMaterial);
+    lidShell.position.set(0, 0.02, 0.37);
+    lid.add(lidShell);
+    const loot = new THREE.Mesh(lootGlowGeometry, lootGlowMaterial);
+    loot.position.y = 0.27;
+    chest.add(
+      new THREE.Mesh(chestBodyGeometry, chestMaterial),
+      new THREE.Mesh(chestGoldGeometry, goldMaterial),
+      loot,
+      lid,
+    );
+    chest.scale.setScalar(1.12);
+
     const crate = new THREE.Group();
     const crateFloor = new THREE.Mesh(crateFloorGeometry, crateMaterial);
     crateFloor.position.y = 0.05;
@@ -96,16 +167,22 @@ export function createPickupView(ground: GroundHeightFn): PickupView {
     for (let side = 0; side < 4; side++) {
       const plank = new THREE.Mesh(crateSideGeometry, crateMaterial);
       const angle = (side * Math.PI) / 2;
-      plank.position.set(Math.sin(angle) * 0.55, 0.38, Math.cos(angle) * 0.55);
-      plank.rotation.y = angle;
+      plank.position.set(Math.sin(angle) * 0.6, 0.4, Math.cos(angle) * 0.6);
+      // Boca mais larga que o fundo, e cada ripa pregada num ângulo.
+      plank.rotation.order = 'YXZ';
+      plank.rotation.set(0.16, angle, ((side * 7 + i * 3) % 5) * 0.03 - 0.06);
       crate.add(plank);
     }
+    const straw = new THREE.Mesh(strawGeometry, strawMaterial);
+    straw.position.y = 0.5;
+    straw.rotation.y = i * 1.3;
+    crate.add(straw);
     const crateGlow = new THREE.Mesh(crateGlowGeometry, crateGlowMaterial);
     crateGlow.position.y = 0.06;
     root.add(ticket, chest, crate, glow, crateGlow);
     root.visible = false;
     group.add(root);
-    slots.push({ root, ticket, chest, crate, glow, crateGlow });
+    slots.push({ root, ticket, chest, lid, crate, glow, crateGlow });
   }
 
   return {
@@ -131,6 +208,8 @@ export function createPickupView(ground: GroundHeightFn): PickupView {
           // Prazo acabando: o caixote some e volta (forma, não só cor).
           slot.crate.visible = left > CRATE_BLINK_SEC || Math.sin(world.time * 20) > -0.3;
           slot.crate.rotation.y = i * 0.7;
+          // Quica de leve no lugar: "ainda está quente do tombo".
+          slot.crate.position.y = Math.abs(Math.sin(world.time * 3 + i * 2)) * 0.07;
           const beat = 1 + Math.sin(world.time * 5 + i) * 0.12;
           slot.crateGlow.scale.set(beat, 1, beat);
           continue;
@@ -141,6 +220,14 @@ export function createPickupView(ground: GroundHeightFn): PickupView {
         const item = isChest ? slot.chest : slot.ticket;
         item.position.y = (isChest ? 0.7 : 1.0) + Math.sin(world.time * 4 + i) * 0.18;
         item.rotation.y = world.time * (isChest ? 1.5 : 3) + i;
+        if (isChest) {
+          // Tampa batendo: abre num tranco e mostra o brilho de dentro.
+          const flap = Math.max(0, Math.sin(world.time * 5 + i));
+          slot.lid.rotation.x = -(0.06 + flap * flap * 0.3);
+        } else {
+          // Bilhete empinado para a câmera de cima ler a face.
+          item.rotation.x = 0.3;
+        }
         const pulse = 1 + Math.sin(world.time * 6 + i) * 0.15;
         slot.glow.scale.set(pulse, 1, pulse);
       }

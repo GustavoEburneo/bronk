@@ -49,6 +49,7 @@ import { WeaponFxKind } from './sim/weaponState';
 import { requestMobileFullscreen } from './app/fullscreen';
 import { createTouchControls } from './ui/touchControls';
 import { createControlsHint } from './ui/controlsHint';
+import { createLoadingScreen } from './ui/loadingScreen';
 import type { ScreenFlowEntry } from './ui/screens/screenFlow';
 import { createScreenFlow } from './ui/screens/screenFlow';
 import type { RunRecord } from './meta/metaStore';
@@ -259,10 +260,12 @@ document.addEventListener('click', (event) => {
 
 // ---------------------------------------------------------------------------
 // Máquina de estados da aplicação: 'menu' ⇄ 'match' (TECH, decidido 2026-11-17)
-// Transições: startMatch (menu → match) e returnToMenu (match → menu). O world
-// e o loop só existem em 'match'; quem cria/destrói o world é este módulo.
+// Transições: startMatch (menu → loading → match) e returnToMenu (match →
+// menu). 'loading' (2026-12-07) é o intervalo em que o cartaz de carregamento
+// cobre a tela e a cena do mapa é montada por baixo. O world e o loop só
+// existem em 'match'; quem cria/destrói o world é este módulo.
 // ---------------------------------------------------------------------------
-type AppState = 'menu' | 'match';
+type AppState = 'menu' | 'loading' | 'match';
 let appState: AppState = 'menu';
 let world: World | null = null;
 let selection: MatchSelection | null = null;
@@ -458,6 +461,7 @@ window.addEventListener('keydown', (event) => {
 // aparecem em (pointer: coarse). Vida do APP, como teclado e mouse.
 // Dica de controles das primeiras runs (some sozinha; ver o módulo).
 const controlsHint = createControlsHint(document.body);
+const loadingScreen = createLoadingScreen(document.body);
 const touch = createTouchControls(canvas, hudElement, {
   nudgeLook: (deltaX, deltaY) => mouseLook.nudge(deltaX, deltaY),
   togglePause: () => {
@@ -482,14 +486,78 @@ if (characterOverride !== null) {
   hudElement.hidden = true;
   flow.show();
 }
+dismissBootSplash();
 
+/**
+ * Arranca o splash estático do index.html (o cartaz que segura a tela enquanto
+ * o JS baixa): a esta altura o menu ou o cartaz da partida já está por baixo.
+ */
+function dismissBootSplash(): void {
+  const splash = document.getElementById('boot');
+  if (splash === null) return;
+  splash.classList.add('is-leaving');
+  window.setTimeout(() => splash.remove(), 320);
+}
+
+/**
+ * Menu → partida, em dois tempos (2026-12-07): montar a cena do mapa trava a
+ * thread por um bom tempo (texturas de canvas + merge do cenário), então
+ * primeiro o CARTAZ de carregamento sobe e é pintado, e só depois a montagem
+ * roda por baixo dele. O cartaz sai quando a cena já desenhou.
+ */
 function startMatch(picked: MatchSelection, daily: DailyChallenge | null = null): void {
   if (appState !== 'menu') throw new Error(`startMatch em estado ${appState}`);
-  activeDaily = daily;
+  appState = 'loading';
   // Celular: a partida ocupa a tela inteira (melhor esforço; ver o módulo).
+  // Fica AQUI, síncrono: tela cheia exige estar dentro do gesto do jogador.
   requestMobileFullscreen();
 
   flow.hide();
+  hudElement.hidden = true;
+  loadingScreen.show(describeMatch(picked, daily !== null));
+  // Dois quadros: o primeiro aplica o DOM, o segundo garante que o cartaz já
+  // foi pintado antes de a montagem segurar a thread.
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      try {
+        beginMatch(picked, daily);
+      } catch (error) {
+        // Id inválido etc.: o cartaz não pode ficar cobrindo o erro.
+        loadingScreen.hide(true);
+        hudElement.hidden = false;
+        if (appState === 'loading') appState = 'menu';
+        throw error;
+      }
+      loadingScreen.hide();
+    });
+  });
+}
+
+/** O que o cartaz de carregamento anuncia; ids desconhecidos caem no genérico
+ *  (o erro de verdade estoura no beginMatch, como sempre). */
+function describeMatch(picked: MatchSelection, daily: boolean): Parameters<typeof loadingScreen.show>[0] {
+  const map =
+    data.maps.find((def) => def.id === picked.mapId) ?? data.maps.find((def) => def.playable);
+  const character = data.characters.find((def) => def.id === picked.characterId);
+  const boss = map?.boss;
+  const bossType = boss !== undefined ? data.enemyTypes.find((type) => type.id === boss.typeId) : undefined;
+  let bossAt: string | undefined;
+  if (boss !== undefined) {
+    const minutes = Math.floor(boss.atSec / 60);
+    bossAt = `${minutes}:${String(Math.floor(boss.atSec % 60)).padStart(2, '0')}`;
+  }
+  return {
+    mapName: map?.name ?? 'BRonk',
+    tagline: map?.tagline,
+    characterName: character?.name ?? picked.characterId,
+    bossName: bossType?.name,
+    bossAt,
+    daily,
+  };
+}
+
+function beginMatch(picked: MatchSelection, daily: DailyChallenge | null): void {
+  activeDaily = daily;
   // Cena antes do world: id inválido falha aqui ou no createWorld — nos dois
   // casos é Error no boot, como manda o TECH.
   renderer.beginMatch(data, picked);
@@ -505,8 +573,10 @@ function startMatch(picked: MatchSelection, daily: DailyChallenge | null = null)
     sampleInput: () => rotateFrameToCamera(touch.merge(input.sample()), mouseLook.yaw),
     draw: (currentWorld, alpha, frameDt) => renderer.draw(currentWorld, alpha, frameDt),
     perf,
-    // Menu de pausa aberto: a sim congela como na escolha de melhoria.
-    isPaused: () => pauseOverlay.visible,
+    // Menu de pausa aberto: a sim congela como na escolha de melhoria. Idem
+    // enquanto o cartaz de carregamento cobre a tela: o render já roda por
+    // baixo (compila os shaders escondido), mas o relógio só anda à vista.
+    isPaused: () => pauseOverlay.visible || loadingScreen.visible,
     // Hit-stop/câmera lenta: só a escala do tempo que entra no acumulador.
     getTimeScale: () => timeFx.scale(performance.now()),
     afterFrame: (currentWorld) => {

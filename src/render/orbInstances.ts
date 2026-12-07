@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import type { GameData } from '../data/tables';
 import type { World } from '../sim/world';
+import { createLoft } from './loft';
 import type { GroundHeightFn } from './terrain';
+import { createCandyTexture } from './worldTextures';
 
 export interface OrbInstances {
   /** Meshes a adicionar na raiz da cena (gema + halo no chão). */
@@ -19,11 +21,34 @@ const BOB_AMPLITUDE = 0.1;
  */
 const TIER_MAX_XP = [2, 5];
 const TIER_COLORS: ReadonlyArray<readonly [number, number, number]> = [
-  [0.05, 0.95, 0.25],
-  [0.1, 0.5, 1.3],
-  [1.3, 0.8, 0.05],
+  [0.06, 1.05, 0.3],
+  [0.14, 0.5, 1.45],
+  [1.45, 0.92, 0.08],
 ];
 const TIER_SCALES = [1, 1.25, 1.6];
+
+/**
+ * BALA DE TROCO (2026-12-07): o orbe de XP é a bala que o caixa devolve no
+ * lugar da moeda — miolo gordo e as duas pontas de papel torcido. Casca de
+ * loft com 5 lados (60 triângulos), deitada e meio empinada: girando no Y ela
+ * abana como hélice e a silhueta de "gravatinha" lê de cima.
+ */
+function createCandyGeometry(): THREE.BufferGeometry {
+  const geometry = createLoft(
+    [
+      { z: -0.36, w: 0.27, h: 0.27, y: 0 },
+      { z: -0.2, w: 0.07, h: 0.07, y: 0 },
+      { z: -0.13, w: 0.33, h: 0.33, y: 0 },
+      { z: 0.13, w: 0.33, h: 0.33, y: 0 },
+      { z: 0.2, w: 0.07, h: 0.07, y: 0 },
+      { z: 0.36, w: 0.27, h: 0.27, y: 0 },
+    ],
+    5,
+    1,
+  );
+  geometry.rotateX(0.32);
+  return geometry;
+}
 
 function tierOf(xpValue: number): number {
   if (xpValue <= TIER_MAX_XP[0]!) return 0;
@@ -51,19 +76,22 @@ function createHaloTexture(): THREE.CanvasTexture {
 }
 
 /**
- * Orbes de XP em lote (repaginados em 2026-12-03): gema facetada que gira e
- * balança, com um halo aditivo pulsando no chão — o "dinheiro" do jogo tem de
- * chamar o olho no meio da horda. A cor e o tamanho seguem o valor do orbe.
+ * Orbes de XP em lote (repaginados em 2026-12-03; viraram BALA DE TROCO em
+ * 2026-12-07): a bala gira e balança, com um halo aditivo pulsando no chão —
+ * o "dinheiro" do jogo tem de chamar o olho no meio da horda. A cor (tinta de
+ * cartaz, estourada para "acender") e o tamanho seguem o valor do orbe.
  * MeshBasic (sem luz): barato e "brilha". 2 InstancedMesh = 2 draw calls.
  * `ground` assenta cada orbe no relevo do mapa (ver render/terrain.ts).
  */
 export function createOrbInstances(data: GameData, ground: GroundHeightFn): OrbInstances {
   const capacity = data.xp.maxOrbs;
 
-  // Octaedro achatado nas pontas vira "cristal" — 8 faces, quase de graça.
-  const gemGeometry = new THREE.OctahedronGeometry(0.2, 0);
-  gemGeometry.scale(1, 1.35, 1);
-  const gem = new THREE.InstancedMesh(gemGeometry, new THREE.MeshBasicMaterial(), capacity);
+  // Papel em tons de branco: a cor da faixa de valor entra pela instância.
+  const gem = new THREE.InstancedMesh(
+    createCandyGeometry(),
+    new THREE.MeshBasicMaterial({ map: createCandyTexture() }),
+    capacity,
+  );
 
   const haloGeometry = new THREE.PlaneGeometry(1, 1);
   haloGeometry.rotateX(-Math.PI / 2);

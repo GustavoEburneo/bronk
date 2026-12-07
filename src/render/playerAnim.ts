@@ -255,33 +255,6 @@ export interface Limb {
   readonly joint: THREE.Group;
 }
 
-/** `tip` (pé/mão) entra na ponta do segundo segmento. */
-export function createLimb(
-  upperLength: number,
-  lowerLength: number,
-  thick: number,
-  upperMaterial: THREE.Material,
-  lowerMaterial: THREE.Material,
-  tip: THREE.Object3D | null,
-): Limb {
-  const root = new THREE.Group();
-  const upperGeometry = new THREE.BoxGeometry(thick, upperLength, thick);
-  upperGeometry.translate(0, -upperLength / 2, 0);
-  root.add(new THREE.Mesh(upperGeometry, upperMaterial));
-
-  const joint = new THREE.Group();
-  joint.position.y = -upperLength;
-  const lowerGeometry = new THREE.BoxGeometry(thick * 0.9, lowerLength, thick * 0.9);
-  lowerGeometry.translate(0, -lowerLength / 2, 0);
-  joint.add(new THREE.Mesh(lowerGeometry, lowerMaterial));
-  if (tip !== null) {
-    tip.position.y -= lowerLength;
-    joint.add(tip);
-  }
-  root.add(joint);
-  return { root, joint };
-}
-
 /**
  * Esqueleto do bípede. `model` é a raiz (giro/inclinação); `pelvis` sobe e
  * desce na passada e carrega as pernas; `torso` torce e verga por cima dela

@@ -3,6 +3,13 @@ import type { World } from '../sim/world';
 import { CHAIN_MAX_TARGETS, ShotKind } from '../sim/weaponState';
 import { applyVertexSnap } from './retro';
 import type { GroundHeightFn } from './terrain';
+import {
+  createCapotaoTexture,
+  createCocoTexture,
+  createDendeTexture,
+  createPiaoTexture,
+  createRojaoTexture,
+} from './worldTextures';
 
 /**
  * ARMAS DE RUN na tela (2026-12-03): piões em órbita, rojões, o capotão, as
@@ -39,14 +46,38 @@ const BOLT_STEPS = 5;
 export function createWeaponView(ground: GroundHeightFn): WeaponView {
   const group = new THREE.Group();
 
-  // --- Piões: cone de madeira de ponta para baixo, faixa colorida e ponteira. --
+  // Repaginadas em 2026-12-07 (passe de arte do mundo): silhueta própria,
+  // tinta de cartaz e textura pintada à mão; emissivo leve para a arma do
+  // jogador ler por cima da horda no entardecer.
+  const lit = (texture: THREE.Texture, intensity: number): THREE.MeshLambertMaterial =>
+    applyVertexSnap(
+      new THREE.MeshLambertMaterial({
+        map: texture,
+        emissive: 0xffffff,
+        emissiveMap: texture,
+        emissiveIntensity: intensity,
+        flatShading: true,
+      }),
+    );
+
+  // --- Piões: perfil torneado (barriga gorda, ponteira de prego, cabeça de
+  // puxar a fieira) numa peça só; o raio pintado denuncia o giro.
   const woodMaterial = applyVertexSnap(new THREE.MeshLambertMaterial({ color: 0xc98a3c }));
-  const stripeMaterial = applyVertexSnap(new THREE.MeshLambertMaterial({ color: 0xd62828 }));
-  const tipMaterial = applyVertexSnap(new THREE.MeshLambertMaterial({ color: 0xb8bcc4 }));
-  const topBody = new THREE.ConeGeometry(0.42, 0.78, 10);
-  topBody.rotateX(Math.PI);
-  const topBand = new THREE.CylinderGeometry(0.44, 0.36, 0.14, 10);
-  const topTip = new THREE.CylinderGeometry(0.035, 0.035, 0.34, 6);
+  const topMaterial = lit(createPiaoTexture(), 0.3);
+  const topBody = new THREE.LatheGeometry(
+    [
+      new THREE.Vector2(0.001, 0),
+      new THREE.Vector2(0.05, 0.16),
+      new THREE.Vector2(0.3, 0.42),
+      new THREE.Vector2(0.5, 0.72),
+      new THREE.Vector2(0.46, 0.9),
+      new THREE.Vector2(0.2, 1.0),
+      new THREE.Vector2(0.09, 1.02),
+      new THREE.Vector2(0.12, 1.2),
+      new THREE.Vector2(0.001, 1.22),
+    ],
+    9,
+  );
   const topTrail = new THREE.RingGeometry(0.5, 0.72, 20);
   topTrail.rotateX(-Math.PI / 2);
   const trailMaterial = new THREE.MeshBasicMaterial({
@@ -59,101 +90,90 @@ export function createWeaponView(ground: GroundHeightFn): WeaponView {
   const tops: THREE.Group[] = [];
   for (let n = 0; n < TOP_SLOTS; n++) {
     const top = new THREE.Group();
-    const body = new THREE.Mesh(topBody, woodMaterial);
-    body.position.y = 0.39;
-    const band = new THREE.Mesh(topBand, stripeMaterial);
-    band.position.y = 0.68;
-    const tip = new THREE.Mesh(topTip, tipMaterial);
-    tip.position.y = 0.92;
+    const body = new THREE.Mesh(topBody, topMaterial);
     const trail = new THREE.Mesh(topTrail, trailMaterial);
     trail.position.y = 0.05;
-    top.add(body, band, tip, trail);
+    top.add(body, trail);
     top.visible = false;
     tops.push(top);
     group.add(top);
   }
 
-  // --- Rojões: tubo vermelho com ponta amarela e vareta. -----------------------
-  const rocketBody = new THREE.CylinderGeometry(0.11, 0.11, 0.7, 8);
+  // --- Rojões: canudo gordo de papel vermelho ("BUM!"), bico azul-bic de
+  // chapéu de festa e vareta. ---------------------------------------------------
+  const rocketBody = new THREE.CylinderGeometry(0.2, 0.17, 1.0, 7);
   rocketBody.rotateX(Math.PI / 2);
-  const rocketNose = new THREE.ConeGeometry(0.15, 0.3, 8);
+  const rocketNose = new THREE.ConeGeometry(0.28, 0.44, 7);
   rocketNose.rotateX(Math.PI / 2);
-  const rocketStick = new THREE.CylinderGeometry(0.02, 0.02, 0.9, 4);
+  const rocketStick = new THREE.CylinderGeometry(0.025, 0.025, 1.0, 4);
   rocketStick.rotateX(Math.PI / 2);
-  const rocketMaterial = applyVertexSnap(new THREE.MeshLambertMaterial({ color: 0xd92b2b }));
-  const noseMaterial = applyVertexSnap(new THREE.MeshLambertMaterial({ color: 0xffd400 }));
-  const flameMaterial = new THREE.MeshBasicMaterial({ color: 0xffb030 });
-  const flameGeometry = new THREE.OctahedronGeometry(0.16);
+  const rocketMaterial = lit(createRojaoTexture(), 0.35);
+  const noseMaterial = applyVertexSnap(
+    new THREE.MeshLambertMaterial({ color: 0x2447d6, emissive: 0x0e1f6a, flatShading: true }),
+  );
+  const flameMaterial = new THREE.MeshBasicMaterial({ color: 0xff9a2a });
+  const flameGeometry = new THREE.OctahedronGeometry(0.15);
+  flameGeometry.scale(1, 1, 1.8);
   const rockets: THREE.Group[] = [];
   for (let n = 0; n < ROCKET_SLOTS; n++) {
     const rocket = new THREE.Group();
     const body = new THREE.Mesh(rocketBody, rocketMaterial);
     const nose = new THREE.Mesh(rocketNose, noseMaterial);
-    nose.position.z = 0.5;
+    nose.position.z = 0.71;
     const stick = new THREE.Mesh(rocketStick, woodMaterial);
-    stick.position.set(0, -0.1, -0.5);
+    stick.position.set(0, -0.17, -0.7);
     const flame = new THREE.Mesh(flameGeometry, flameMaterial);
-    flame.position.z = -0.45;
+    flame.position.z = -0.68;
     rocket.add(body, nose, stick, flame);
     rocket.visible = false;
     rockets.push(rocket);
     group.add(rocket);
   }
 
-  // --- Capotão: bola branca facetada com os gomos marcados em preto. -----------
-  const ballGeometry = new THREE.IcosahedronGeometry(1, 1);
-  const ballMaterial = applyVertexSnap(
-    new THREE.MeshLambertMaterial({ color: 0xf4f1e8, flatShading: true }),
-  );
-  const seamGeometry = new THREE.EdgesGeometry(new THREE.IcosahedronGeometry(1.02, 0));
-  const seamMaterial = new THREE.LineBasicMaterial({ color: 0x15171c });
-  const balls: THREE.Group[] = [];
+  // --- Capotão: bola de couro encardida, gomos pintados (uma peça; as linhas
+  // de costura em LineSegments saíram — um draw call a menos por bola). --------
+  const ballGeometry = new THREE.SphereGeometry(1, 9, 6);
+  const ballMaterial = lit(createCapotaoTexture(), 0.18);
+  const balls: THREE.Mesh[] = [];
   for (let n = 0; n < BALL_SLOTS; n++) {
-    const ball = new THREE.Group();
-    ball.add(new THREE.Mesh(ballGeometry, ballMaterial), new THREE.LineSegments(seamGeometry, seamMaterial));
+    const ball = new THREE.Mesh(ballGeometry, ballMaterial);
     ball.visible = false;
     balls.push(ball);
     group.add(ball);
   }
 
-  // --- Poças de dendê: disco laranja com a borda mais clara. -------------------
-  const puddleGeometry = new THREE.CircleGeometry(1, 28);
+  // --- Poças de dendê: mancha de borda torta com bolhas (textura com alfa). ----
+  const puddleGeometry = new THREE.CircleGeometry(1, 20);
   puddleGeometry.rotateX(-Math.PI / 2);
-  const puddleRimGeometry = new THREE.RingGeometry(0.86, 1, 28);
-  puddleRimGeometry.rotateX(-Math.PI / 2);
+  const dendeTexture = createDendeTexture();
   interface PuddleSlot {
-    root: THREE.Group;
+    root: THREE.Mesh;
     fill: THREE.MeshBasicMaterial;
-    rim: THREE.MeshBasicMaterial;
   }
   const puddles: PuddleSlot[] = [];
   for (let n = 0; n < PUDDLE_SLOTS; n++) {
+    // Material por poça: a opacidade de cada uma anda sozinha.
     const fill = new THREE.MeshBasicMaterial({
-      color: 0xe0660c,
+      map: dendeTexture,
       transparent: true,
-      opacity: 0.55,
+      opacity: 0.7,
       depthWrite: false,
     });
-    const rim = new THREE.MeshBasicMaterial({
-      color: 0xffc23a,
-      transparent: true,
-      opacity: 0.8,
-      depthWrite: false,
-    });
-    const root = new THREE.Group();
-    const disc = new THREE.Mesh(puddleGeometry, fill);
-    const edge = new THREE.Mesh(puddleRimGeometry, rim);
-    edge.position.y = 0.01;
-    root.add(disc, edge);
+    const root = new THREE.Mesh(puddleGeometry, fill);
     root.visible = false;
-    puddles.push({ root, fill, rim });
+    puddles.push({ root, fill });
     group.add(root);
   }
 
-  // --- Cocos: o coco caindo + o alvo no chão (anel que fecha até o impacto). ---
-  const cocoGeometry = new THREE.IcosahedronGeometry(0.55, 1);
-  const cocoMaterial = applyVertexSnap(
-    new THREE.MeshLambertMaterial({ color: 0x5b3a1c, flatShading: true }),
+  // --- Cocos: coco VERDE de quiosque (tampa cortada e canudo) caindo + o
+  // alvo no chão (anel que fecha até o impacto). --------------------------------
+  const cocoGeometry = new THREE.SphereGeometry(0.58, 7, 5);
+  cocoGeometry.scale(1, 1.18, 1);
+  const cocoMaterial = lit(createCocoTexture(), 0.2);
+  const strawGeometry = new THREE.CylinderGeometry(0.05, 0.05, 0.6, 4);
+  strawGeometry.translate(0, 0.3, 0);
+  const strawMaterial = applyVertexSnap(
+    new THREE.MeshLambertMaterial({ color: 0xe4202a, emissive: 0x4a0a0c }),
   );
   const targetGeometry = new THREE.RingGeometry(0.9, 1, 32);
   targetGeometry.rotateX(-Math.PI / 2);
@@ -180,6 +200,10 @@ export function createWeaponView(ground: GroundHeightFn): WeaponView {
       depthWrite: false,
     });
     const coco = new THREE.Mesh(cocoGeometry, cocoMaterial);
+    const straw = new THREE.Mesh(strawGeometry, strawMaterial);
+    straw.position.set(0.14, 0.55, 0);
+    straw.rotation.z = -0.5;
+    coco.add(straw);
     const ring = new THREE.Mesh(targetGeometry, targetMaterial);
     const fill = new THREE.Mesh(targetFillGeometry, fillMaterial);
     coco.visible = false;
@@ -254,7 +278,9 @@ export function createWeaponView(ground: GroundHeightFn): WeaponView {
         const z = playerZ + Math.sin(angle) * state.orbitRadius;
         top.visible = true;
         top.position.set(x, ground(x, z) + TOP_HEIGHT + Math.sin(clock * 9 + k) * 0.05, z);
-        top.rotation.set(Math.sin(clock * 5 + k) * 0.16, clock * 22, Math.cos(clock * 5 + k) * 0.16);
+        // Bamboleia como pião perdendo força (o giro vai no corpo, não no rastro).
+        top.rotation.set(Math.sin(clock * 5 + k) * 0.2, 0, Math.cos(clock * 5 + k) * 0.2);
+        top.children[0]!.rotation.y = clock * 22;
       }
 
       const shots = state.shots;
@@ -299,8 +325,9 @@ export function createWeaponView(ground: GroundHeightFn): WeaponView {
           puddle.root.visible = true;
           puddle.root.position.set(x, ground(x, z) + 0.06 + n * 0.004, z);
           puddle.root.scale.set(radius * open * boil, 1, radius * open * boil);
-          puddle.fill.opacity = 0.55 * fade;
-          puddle.rim.opacity = (0.55 + Math.sin(clock * 11 + n) * 0.25) * fade;
+          // Gira devagar: a borda torta "ferve" sem custar nada.
+          puddle.root.rotation.y = clock * 0.35 + n * 2.1;
+          puddle.fill.opacity = (0.72 + Math.sin(clock * 11 + n) * 0.1) * fade;
         } else {
           if (dropCount >= DROP_SLOTS) continue;
           const drop = drops[dropCount++]!;

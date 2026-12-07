@@ -3,24 +3,40 @@ import type { World } from '../sim/world';
 import { isSimBlocked } from '../sim/world';
 import type { CharacterDef } from '../data/characters';
 import {
-  createApronTexture,
   createBleachedHairTexture,
+  createEnvelopeTexture,
   createFurTexture,
   createGoldChainTexture,
-  createMailUniformTexture,
   createMedalTexture,
   createSmokeTexture,
   makeRng,
 } from './jankTextures';
+import type { LoftSection } from './loft';
+import { createLoft } from './loft';
+import {
+  createApronBellyTexture,
+  createCarameloTexture,
+  createCarteiroCapTexture,
+  createCarteiroHeadTexture,
+  createCarteiroShirtTexture,
+  createDishTowelTexture,
+  createFloralShortsTexture,
+  createMailBagTexture,
+  createMeatTexture,
+  createNeckClothTexture,
+  createSockTexture,
+  createStrawTexture,
+  createTiozaoHeadTexture,
+  createTiozaoTorsoTexture,
+} from './playerTextures';
 import { applyVertexSnap } from './retro';
 import { EnemyState } from '../sim/enemyState';
 import type { GroundHeightFn } from './terrain';
-import type { Biped } from './playerAnim';
+import type { Biped, Limb } from './playerAnim';
 import {
   applyBipedUpperBody,
   applyEyes,
   applyRootPose,
-  createLimb,
   createMotionTracker,
   mix,
   poseBiped,
@@ -108,78 +124,6 @@ function applyInvulnBlink(world: World, model: THREE.Group): void {
 
 function snapped(parameters: THREE.MeshLambertMaterialParameters): THREE.MeshLambertMaterial {
   return applyVertexSnap(new THREE.MeshLambertMaterial(parameters));
-}
-
-/** Seção de um loft: elipse "quadradona" de largura `w`, altura `h`, centro em y. */
-interface LoftSection {
-  z: number;
-  w: number;
-  h: number;
-  y: number;
-}
-
-/**
- * Casca low-poly esticada ao longo do Z passando pelas seções (traseiro →
- * frente), com tampas. É o que tira a capivara da "caixa": barril, cabeça e
- * focinho saem daqui. UV: u dá a volta (0 = lado +X, 0,25 = lombo, 0,75 =
- * barriga), v vai da primeira à última seção.
- */
-function createLoft(sections: readonly LoftSection[], sides: number, squareness: number): THREE.BufferGeometry {
-  const positions: number[] = [];
-  const uvs: number[] = [];
-  const indices: number[] = [];
-  const ring = sides + 1;
-  const last = sections.length - 1;
-  for (let s = 0; s <= last; s++) {
-    const section = sections[s]!;
-    for (let i = 0; i <= sides; i++) {
-      const angle = (i / sides) * Math.PI * 2;
-      const cos = Math.cos(angle);
-      const sin = Math.sin(angle);
-      positions.push(
-        Math.sign(cos) * Math.pow(Math.abs(cos), squareness) * section.w * 0.5,
-        section.y + Math.sign(sin) * Math.pow(Math.abs(sin), squareness) * section.h * 0.5,
-        section.z,
-      );
-      uvs.push(i / sides, s / last);
-    }
-  }
-  for (let s = 0; s < last; s++) {
-    for (let i = 0; i < sides; i++) {
-      const a = s * ring + i;
-      const b = a + 1;
-      const c = a + ring;
-      const d = c + 1;
-      indices.push(a, b, c, b, d, c);
-    }
-  }
-  // Tampas (leque a partir do centro de cada ponta).
-  // Vértices próprios, com UV PLANAR num cantinho da ponta da textura — reusar
-  // os do anel esticaria uma única linha de pixels pela tampa inteira.
-  for (const end of [0, last]) {
-    const section = sections[end]!;
-    const vEdge = end === 0 ? 0.08 : 0.92;
-    const center = positions.length / 3;
-    positions.push(0, section.y, section.z);
-    uvs.push(0.3, vEdge);
-    for (let i = 0; i <= sides; i++) {
-      const source = (end * ring + i) * 3;
-      const x = positions[source]!;
-      const y = positions[source + 1]!;
-      positions.push(x, y, section.z);
-      uvs.push(0.3 + (x / section.w) * 0.3, vEdge + ((y - section.y) / section.h) * 0.14);
-    }
-    for (let i = 0; i < sides; i++) {
-      if (end === 0) indices.push(center, center + 2 + i, center + 1 + i);
-      else indices.push(center, center + 1 + i, center + 2 + i);
-    }
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-  geometry.setIndex(indices);
-  geometry.computeVertexNormals();
-  return geometry;
 }
 
 /**
@@ -732,99 +676,408 @@ function addBipedEyes(
   return eyes;
 }
 
-/** Sapato na ponta da perna (bico para a frente). */
-function createShoe(material: THREE.Material): THREE.Mesh {
-  const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.1, 0.32), material);
-  shoe.position.set(0, 0.05, 0.07);
-  return shoe;
+/**
+ * Loft EM PÉ (tronco, quadril, bolsa): as seções sobem pelo Y em vez de irem
+ * pelo Z. Em cada seção, `z` é a ALTURA, `w` a largura (X), `h` a profundidade
+ * e `y` empurra o centro para as COSTAS. UV: u=0 lado +X, 0,25 costas, 0,5
+ * lado -X, 0,75 frente; v sobe da primeira à última seção.
+ */
+function createUprightLoft(
+  sections: readonly LoftSection[],
+  sides: number,
+  squareness: number,
+): THREE.BufferGeometry {
+  const geometry = createLoft(sections, sides, squareness);
+  geometry.rotateX(-Math.PI / 2);
+  return geometry;
 }
 
 /**
- * Carteiro: cabeça grande com olhos esbugalhados desiguais, boné torto e a
- * bolsa de carteiro desproporcional sacudindo no quadril. Corre com joelho e
- * cotovelo, torcendo os ombros; o ARREMESSO é de lançador: o braço arma atrás
- * da cabeça com a carta na mão, chicoteia para a frente e o corpo acompanha.
- * Sem anel de alcance: o resto do feedback é a própria carta em voo.
+ * Membro de dois segmentos AFUNILADOS (mesmo contrato do `createLimb` do
+ * playerAnim, que só faz caixas): canela fina, coxa grossa. `radii` = topo e
+ * base do segmento de cima, topo e base do de baixo.
+ */
+function createTaperLimb(
+  upperLength: number,
+  lowerLength: number,
+  radii: readonly [number, number, number, number],
+  upperMaterial: THREE.Material,
+  lowerMaterial: THREE.Material,
+  tip: THREE.Object3D | null,
+): Limb {
+  const root = new THREE.Group();
+  const upperGeometry = new THREE.CylinderGeometry(radii[0], radii[1], upperLength, 6);
+  upperGeometry.translate(0, -upperLength / 2, 0);
+  root.add(new THREE.Mesh(upperGeometry, upperMaterial));
+
+  const joint = new THREE.Group();
+  joint.position.y = -upperLength;
+  const lowerGeometry = new THREE.CylinderGeometry(radii[2], radii[3], lowerLength, 6);
+  lowerGeometry.translate(0, -lowerLength / 2, 0);
+  joint.add(new THREE.Mesh(lowerGeometry, lowerMaterial));
+  if (tip !== null) {
+    tip.position.y -= lowerLength;
+    joint.add(tip);
+  }
+  root.add(joint);
+  return { root, joint };
+}
+
+/** Caixa com o pivô numa das pontas (o que pendura e balança gira na base). */
+function hangingBox(
+  width: number,
+  length: number,
+  depth: number,
+  material: THREE.Material,
+): THREE.Mesh {
+  const geometry = new THREE.BoxGeometry(width, length, depth);
+  geometry.translate(0, -length / 2, 0);
+  return new THREE.Mesh(geometry, material);
+}
+
+/**
+ * Carteiro DE QUEBRADA (arte refeita em 2026-12-07, mesmo passe da capivara):
+ * magrelo comprido de cabeção, camisa azul-piscina ensopada de suor, bermuda,
+ * um meião no joelho e o outro arriado. As assinaturas que a câmera de costas
+ * lê: o BONÉ amarelo-ovo de aba enorme com o PANO DE NUCA esvoaçando, a BOLSA
+ * de lona laranja estourando de cartas (maior que o tronco) e o VIRA-LATA
+ * CARAMELO cravado no fundilho da bermuda, que voa feito bandeira na corrida.
+ * Corre com joelho e cotovelo, torcendo os ombros; o ARREMESSO é de lançador:
+ * o braço arma atrás da cabeça com a carta na mão, chicoteia para a frente e o
+ * corpo acompanha. Sem anel de alcance: o feedback é a própria carta em voo.
  */
 function createCarteiroView(ground: GroundHeightFn): PlayerView {
   const group = new THREE.Group();
 
-  const uniformMaterial = snapped({ map: createMailUniformTexture() });
-  const skinMaterial = snapped({ color: 0xe0a46c });
-  const capMaterial = snapped({ color: 0x2c4e73 });
-  const bagMaterial = snapped({ color: 0x7a4e2a });
-  const flapMaterial = snapped({ color: 0x95643a });
-  const pantsMaterial = snapped({ color: 0x33415a });
+  const shirtMaterial = snapped({ map: createCarteiroShirtTexture(), flatShading: true });
+  const sleeveMaterial = snapped({ color: 0x2f9df0, flatShading: true });
+  const skinMaterial = snapped({ color: 0xcf8a55, flatShading: true });
+  const headMaterial = snapped({ map: createCarteiroHeadTexture(), flatShading: true });
+  // Nariz e orelhas de abano queimados de sol.
+  const burnMaterial = snapped({ color: 0xee5a3c, emissive: 0x3a0d06, flatShading: true });
+  // Emissivo: boné, pano, cartas e meião são o que lê no entardecer.
+  const capMaterial = snapped({
+    map: createCarteiroCapTexture(),
+    emissive: 0x5a4600,
+    flatShading: true,
+  });
+  const brimMaterial = snapped({ color: 0xffd21f, emissive: 0x5a4600 });
+  const capBlueMaterial = snapped({ color: 0x1668b8 });
+  const clothMaterial = snapped({ map: createNeckClothTexture(), emissive: 0x4a4636 });
+  const bagMaterial = snapped({ map: createMailBagTexture(), emissive: 0x3a1e00, flatShading: true });
+  const leatherMaterial = snapped({ color: 0xa8500a });
+  const bagInsideMaterial = snapped({ color: 0x3a1c08 });
+  const letterMaterial = snapped({ map: createEnvelopeTexture(), emissive: 0x6a6452 });
+  const shortsMaterial = snapped({ color: 0xdcc27c, flatShading: true });
+  const sockMaterial = snapped({
+    map: createSockTexture('#2f9df0', '#ffd21f'),
+    emissive: 0x3c3a32,
+    flatShading: true,
+  });
+  const sockPlainMaterial = snapped({ color: 0xfbf7ea, emissive: 0x3c3a32, flatShading: true });
+  const sneakerMaterial = snapped({ color: 0xe0382c, emissive: 0x2a0806 });
   const whiteMaterial = snapped({ color: 0xf4f0e6 });
   const blackMaterial = snapped({ color: 0x141414 });
+  const mouthMaterial = snapped({ color: 0x5a1820 });
+  const dogMaterial = snapped({ map: createCarameloTexture(), emissive: 0x3a2204, flatShading: true });
+  const dogPlainMaterial = snapped({ color: 0xf2a93a, emissive: 0x3a2204, flatShading: true });
+  const dogDarkMaterial = snapped({ color: 0x7a4514, flatShading: true });
+  const dogCreamMaterial = snapped({ color: 0xfbe2ae, emissive: 0x3a3020 });
 
-  const HIP_HEIGHT = 0.52;
+  const HIP_HEIGHT = 0.58;
   const model = new THREE.Group();
   model.rotation.order = 'YXZ';
   const pelvis = new THREE.Group();
   pelvis.position.y = HIP_HEIGHT;
   const torso = new THREE.Group();
 
-  // Tronco: o mesh do corpo leva o nome do contrato do harness.
-  const body = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.65, 0.34), uniformMaterial);
+  // Tronco magrelo: cintura fina, ombro largo e caído para trás (corcunda de
+  // quem carrega bolsa). O mesh do corpo leva o nome do contrato do harness.
+  const body = new THREE.Mesh(
+    createUprightLoft(
+      [
+        { z: -0.06, w: 0.46, h: 0.32, y: 0.0 },
+        { z: 0.06, w: 0.42, h: 0.29, y: 0.0 },
+        { z: 0.28, w: 0.36, h: 0.25, y: 0.01 },
+        { z: 0.5, w: 0.56, h: 0.3, y: 0.04 },
+        { z: 0.62, w: 0.3, h: 0.22, y: 0.04 },
+      ],
+      8,
+      0.75,
+    ),
+    shirtMaterial,
+  );
   body.name = PLAYER_BODY_NAME;
-  body.position.y = 0.33;
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.075, 0.14, 6), skinMaterial);
+  neck.position.set(0, 0.67, 0.03);
 
-  // Cabeça desproporcional com boné torto.
+  // Bermuda: o quadril (na pelve) e uma barra larga em cada coxa.
+  const hips = new THREE.Mesh(
+    createUprightLoft(
+      [
+        { z: -0.16, w: 0.42, h: 0.3, y: 0.0 },
+        { z: -0.04, w: 0.48, h: 0.34, y: 0.01 },
+        { z: 0.06, w: 0.42, h: 0.3, y: 0.0 },
+      ],
+      8,
+      0.8,
+    ),
+    shortsMaterial,
+  );
+
+  // Cabeção de focinho: nariz comprido queimado, bigodinho, dente faltando.
   const headGroup = new THREE.Group();
-  headGroup.position.set(0, 0.93, 0);
-  const head = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.45, 0.45), skinMaterial);
-  const nose = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.14, 0.12), skinMaterial);
-  nose.position.set(0.03, -0.05, 0.26);
+  headGroup.position.set(0, 0.97, 0.03);
+  const head = new THREE.Mesh(
+    createLoft(
+      [
+        { z: -0.27, w: 0.3, h: 0.34, y: 0.0 },
+        { z: -0.15, w: 0.5, h: 0.5, y: 0.02 },
+        { z: 0.1, w: 0.54, h: 0.52, y: 0.0 },
+        { z: 0.25, w: 0.44, h: 0.46, y: -0.02 },
+      ],
+      8,
+      0.7,
+    ),
+    headMaterial,
+  );
+  const noseGeometry = new THREE.ConeGeometry(0.075, 0.3, 5);
+  noseGeometry.rotateX(Math.PI / 2);
+  const nose = new THREE.Mesh(noseGeometry, burnMaterial);
+  nose.position.set(0.02, -0.05, 0.36);
+  nose.rotation.set(0.25, 0.12, 0);
+  const mustache = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.035, 0.04), blackMaterial);
+  mustache.position.set(0.01, -0.125, 0.25);
+  mustache.rotation.z = 0.1;
+  const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.08, 0.03), mouthMaterial);
+  mouth.position.set(0.02, -0.19, 0.235);
+  mouth.rotation.z = 0.12;
+  const toothGeometry = new THREE.BoxGeometry(0.055, 0.06, 0.03);
+  const leftTooth = new THREE.Mesh(toothGeometry, whiteMaterial);
+  leftTooth.position.set(-0.03, -0.17, 0.25);
+  leftTooth.rotation.z = 0.2;
+  const rightTooth = new THREE.Mesh(toothGeometry, whiteMaterial);
+  rightTooth.position.set(0.09, -0.165, 0.25);
+  rightTooth.rotation.z = -0.1;
+  // Orelhas de abano, vermelhas de sol: de costas, saem dos dois lados do boné.
+  const earGeometry = new THREE.BoxGeometry(0.06, 0.2, 0.15);
+  const leftEar = new THREE.Mesh(earGeometry, burnMaterial);
+  leftEar.position.set(-0.3, -0.03, -0.03);
+  leftEar.rotation.set(0, 0.6, -0.15);
+  const rightEar = new THREE.Mesh(earGeometry, burnMaterial);
+  rightEar.position.set(0.3, -0.01, -0.03);
+  rightEar.rotation.set(0, -0.6, 0.15);
   // Olhos esbugalhados de tamanhos diferentes (regra de ouro do tosco).
   const eyes = addBipedEyes(
     headGroup,
     whiteMaterial,
     blackMaterial,
-    { radius: 0.1, x: -0.14, y: 0.07, z: 0.21 },
-    { radius: 0.14, x: 0.16, y: 0.1, z: 0.19 },
+    { radius: 0.1, x: -0.14, y: 0.06, z: 0.2 },
+    { radius: 0.15, x: 0.16, y: 0.09, z: 0.18 },
   );
-  // Boné num grupo próprio: sacode no passo e descola da cabeça na queda.
+
+  // BONÉ num grupo próprio: sacode no passo e descola da cabeça na queda.
   const cap = new THREE.Group();
-  const capCrown = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.18, 0.5), capMaterial);
-  capCrown.position.set(0, 0.28, -0.02);
-  const capBrim = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.05, 0.3), capMaterial);
-  capBrim.position.set(0, 0.2, 0.32);
-  cap.add(capCrown, capBrim);
+  const crownGeometry = new THREE.SphereGeometry(0.31, 7, 3, 0, Math.PI * 2, 0, Math.PI / 2);
+  crownGeometry.scale(1, 0.78, 1.04);
+  const capCrown = new THREE.Mesh(crownGeometry, capMaterial);
+  capCrown.position.set(0, 0.13, -0.01);
+  // Aba de vinte centímetros, torta.
+  const capBrim = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.035, 0.4), brimMaterial);
+  capBrim.position.set(0, 0.17, 0.44);
+  capBrim.rotation.set(0.1, 0, 0.05);
+  const capButton = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.04, 0.07), capBlueMaterial);
+  capButton.position.set(0, 0.375, -0.01);
+  // PANO DE NUCA: dois gomos pendurados na carneira de trás (chicoteiam).
+  const clothUpper = new THREE.Group();
+  clothUpper.position.set(0, 0.14, -0.31);
+  const clothLower = new THREE.Group();
+  clothLower.position.y = -0.15;
+  clothLower.add(hangingBox(0.4, 0.2, 0.02, clothMaterial));
+  clothUpper.add(hangingBox(0.36, 0.15, 0.02, clothMaterial), clothLower);
+  cap.add(capCrown, capBrim, capButton, clothUpper);
   const CAP_TILT = 0.12; // boné torto de propósito
-  headGroup.add(head, nose, cap);
+  headGroup.add(head, nose, mustache, mouth, leftTooth, rightTooth, leftEar, rightEar, cap);
 
-  // Bolsa de carteiro desproporcional no quadril, com aba e alça atravessada.
+  // BOLSA maior que o tronco, pendurada no quadril de trás: o pivô é a argola
+  // da alça (balança dali), a boca vai aberta com as cartas sobrando.
   const bagGroup = new THREE.Group();
-  const BAG_Y = 0.2;
-  bagGroup.position.set(-0.42, BAG_Y, 0);
-  const bag = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.42, 0.5), bagMaterial);
-  const bagFlap = new THREE.Mesh(new THREE.BoxGeometry(0.27, 0.16, 0.53), flapMaterial);
-  bagFlap.position.y = 0.16;
-  bagGroup.add(bag, bagFlap);
-  const strap = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.95, 0.06), flapMaterial);
-  strap.position.set(-0.14, 0.48, 0.19);
-  strap.rotation.z = 0.55;
+  const BAG_Y = 0.3;
+  bagGroup.position.set(-0.3, BAG_Y, -0.08);
+  const BAG_LEAN = -0.14;
+  const bag = new THREE.Mesh(
+    createUprightLoft(
+      [
+        { z: -0.52, w: 0.26, h: 0.4, y: 0.0 },
+        { z: -0.44, w: 0.38, h: 0.58, y: 0.0 },
+        { z: -0.2, w: 0.42, h: 0.62, y: 0.0 },
+        { z: -0.03, w: 0.32, h: 0.54, y: 0.0 },
+      ],
+      8,
+      0.7,
+    ),
+    bagMaterial,
+  );
+  bag.position.x = -0.1;
+  const bagInside = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.02, 0.44), bagInsideMaterial);
+  bagInside.position.set(-0.1, -0.022, 0);
+  // Aba aberta, caída para fora.
+  const bagFlap = new THREE.Group();
+  bagFlap.position.set(-0.27, -0.04, 0);
+  bagFlap.add(hangingBox(0.03, 0.3, 0.5, leatherMaterial));
+  const FLAP_REST = -0.3;
+  // Cartas sobrando pela boca, em leque torto (as faces viradas para a câmera).
+  const letters: THREE.Mesh[] = [];
+  const letterTilt: number[] = [];
+  const letterRise: number[] = [];
+  const letterRng = makeRng(1717);
+  const letterGeometry = new THREE.BoxGeometry(0.26, 0.19, 0.015);
+  for (let i = 0; i < 7; i++) {
+    const letter = new THREE.Mesh(letterGeometry, letterMaterial);
+    const rise = 0.03 + letterRng() * 0.1;
+    letter.position.set(-0.1 + (letterRng() - 0.5) * 0.08, rise, -0.2 + i * 0.066);
+    const tilt = (letterRng() - 0.5) * 0.9;
+    letter.rotation.set((letterRng() - 0.5) * 0.5, (letterRng() - 0.5) * 0.7, tilt);
+    letters.push(letter);
+    letterTilt.push(tilt);
+    letterRise.push(rise);
+  }
+  bagGroup.add(bag, bagInside, bagFlap, ...letters);
+  // Uma carta que ESCAPA da bolsa na corrida e fica para trás, rodopiando
+  // (ciclo fechado na fase da passada: para junto com o boneco).
+  const looseLetter = new THREE.Mesh(letterGeometry, letterMaterial);
+  looseLetter.visible = false;
+  // Alça atravessada: argola achatada do ombro direito ao quadril esquerdo.
+  const strapGeometry = new THREE.TorusGeometry(0.3, 0.028, 4, 10);
+  strapGeometry.rotateY(Math.PI / 2);
+  strapGeometry.scale(1.6, 1, 0.62);
+  const strap = new THREE.Mesh(strapGeometry, leatherMaterial);
+  strap.position.set(-0.05, 0.43, 0.02);
+  strap.rotation.z = -1.03;
 
-  const makeHand = (): THREE.Mesh => new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.13, 0.13), skinMaterial);
-  const leftArm = createLimb(0.25, 0.25, 0.14, uniformMaterial, skinMaterial, makeHand());
-  leftArm.root.position.set(-0.36, 0.6, 0);
-  const rightArm = createLimb(0.25, 0.25, 0.14, uniformMaterial, skinMaterial, makeHand());
-  rightArm.root.position.set(0.36, 0.6, 0);
+  const makeHand = (): THREE.Mesh => new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.12), skinMaterial);
+  const ARM_RADII = [0.085, 0.07, 0.055, 0.045] as const;
+  const leftArm = createTaperLimb(0.26, 0.26, ARM_RADII, sleeveMaterial, skinMaterial, makeHand());
+  leftArm.root.position.set(-0.3, 0.54, 0.03);
+  const rightArm = createTaperLimb(0.26, 0.26, ARM_RADII, sleeveMaterial, skinMaterial, makeHand());
+  rightArm.root.position.set(0.3, 0.54, 0.03);
   // A carta na mão: só aparece enquanto o braço arma o arremesso.
-  const handCard = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.16, 0.02), whiteMaterial);
+  const handCard = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.18, 0.02), letterMaterial);
   handCard.position.set(0, -0.36, 0.05);
   handCard.visible = false;
   rightArm.joint.add(handCard);
 
-  const leftLeg = createLimb(0.26, 0.26, 0.17, pantsMaterial, pantsMaterial, createShoe(blackMaterial));
-  leftLeg.root.position.set(-0.15, 0, 0);
-  const rightLeg = createLimb(0.26, 0.26, 0.17, pantsMaterial, pantsMaterial, createShoe(blackMaterial));
-  rightLeg.root.position.set(0.15, 0, 0);
+  // Tênis vermelho encardido de sola branca.
+  const makeSneaker = (): THREE.Group => {
+    const sneaker = new THREE.Group();
+    const sole = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.05, 0.36), whiteMaterial);
+    sole.position.set(0, 0.025, 0.07);
+    const upper = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.09, 0.3), sneakerMaterial);
+    upper.position.set(0, 0.09, 0.05);
+    sneaker.add(sole, upper);
+    return sneaker;
+  };
+  const shortsLegGeometry = new THREE.CylinderGeometry(0.1, 0.13, 0.2, 6);
+  shortsLegGeometry.translate(0, -0.08, 0);
+  // Perna esquerda: o meião ARRIOU e embolou no tornozelo.
+  const leftLeg = createTaperLimb(0.29, 0.29, [0.075, 0.06, 0.055, 0.045], skinMaterial, skinMaterial, makeSneaker());
+  leftLeg.root.position.set(-0.13, 0, 0);
+  const slumpedSock = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.07, 0.1, 6), sockPlainMaterial);
+  slumpedSock.position.y = -0.23;
+  leftLeg.joint.add(slumpedSock);
+  // Perna direita: meião esticado até o joelho.
+  const rightLeg = createTaperLimb(0.29, 0.29, [0.075, 0.06, 0.075, 0.06], skinMaterial, sockMaterial, makeSneaker());
+  rightLeg.root.position.set(0.13, 0, 0);
+  leftLeg.root.add(new THREE.Mesh(shortsLegGeometry, shortsMaterial));
+  rightLeg.root.add(new THREE.Mesh(shortsLegGeometry, shortsMaterial));
 
-  torso.add(body, headGroup, bagGroup, strap, leftArm.root, rightArm.root);
-  pelvis.add(torso, leftLeg.root, rightLeg.root);
-  model.add(pelvis);
+  // VIRA-LATA CARAMELO cravado no fundilho: o pivô é a BOCA (ele gira dali);
+  // o corpo vai para trás (-Z). Parado, pendura; na corrida, voa.
+  const dog = new THREE.Group();
+  dog.position.set(0.03, -0.04, -0.17);
+  dog.scale.setScalar(1.15);
+  const DOG_REST = -1.0;
+  const dogBody = new THREE.Mesh(
+    createLoft(
+      [
+        { z: -0.52, w: 0.12, h: 0.12, y: 0.02 },
+        { z: -0.44, w: 0.25, h: 0.23, y: 0.0 },
+        { z: -0.27, w: 0.28, h: 0.26, y: -0.01 },
+        { z: -0.13, w: 0.2, h: 0.2, y: 0.0 },
+      ],
+      6,
+      0.8,
+    ),
+    dogMaterial,
+  );
+  const dogHead = new THREE.Mesh(
+    createLoft(
+      [
+        { z: -0.19, w: 0.2, h: 0.2, y: 0.01 },
+        { z: -0.11, w: 0.3, h: 0.26, y: 0.03 },
+        { z: -0.03, w: 0.25, h: 0.21, y: 0.02 },
+      ],
+      6,
+      0.75,
+    ),
+    dogPlainMaterial,
+  );
+  const dogSnout = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.11, 0.1), dogCreamMaterial);
+  dogSnout.position.set(0, 0, 0.01);
+  // Olhos esbugalhados desiguais também no cachorro (regra da casa).
+  const dogLeftEye = new THREE.Mesh(new THREE.SphereGeometry(0.05, 6, 4), whiteMaterial);
+  dogLeftEye.position.set(-0.09, 0.14, -0.08);
+  const dogRightEye = new THREE.Mesh(new THREE.SphereGeometry(0.075, 6, 4), whiteMaterial);
+  dogRightEye.position.set(0.1, 0.15, -0.07);
+  const dogPupilGeometry = new THREE.SphereGeometry(0.03, 5, 3);
+  const dogLeftPupil = new THREE.Mesh(dogPupilGeometry, blackMaterial);
+  dogLeftPupil.position.set(-0.09, 0.175, -0.05);
+  const dogRightPupil = new THREE.Mesh(dogPupilGeometry, blackMaterial);
+  dogRightPupil.position.set(0.11, 0.2, -0.03);
+  // Orelhas com pivô na base: uma em pé, uma caída.
+  const dogEarGeometry = new THREE.BoxGeometry(0.1, 0.15, 0.03);
+  dogEarGeometry.translate(0, 0.075, 0);
+  const dogLeftEar = new THREE.Mesh(dogEarGeometry, dogDarkMaterial);
+  dogLeftEar.position.set(-0.13, 0.1, -0.15);
+  const dogRightEar = new THREE.Mesh(dogEarGeometry, dogDarkMaterial);
+  dogRightEar.position.set(0.13, 0.1, -0.15);
+  const dogTailGeometry = new THREE.BoxGeometry(0.045, 0.22, 0.045);
+  dogTailGeometry.translate(0, 0.11, 0);
+  const dogTail = new THREE.Mesh(dogTailGeometry, dogPlainMaterial);
+  dogTail.position.set(0, 0.07, -0.5);
+  const dogLegGeometry = new THREE.CylinderGeometry(0.04, 0.03, 0.17, 5);
+  dogLegGeometry.translate(0, -0.085, 0);
+  const dogPawGeometry = new THREE.BoxGeometry(0.07, 0.04, 0.08);
+  dogPawGeometry.translate(0, -0.18, 0.01);
+  const dogLegs: THREE.Mesh[] = [];
+  for (const [x, z] of [
+    [-0.09, -0.2],
+    [0.09, -0.2],
+    [-0.09, -0.42],
+    [0.09, -0.42],
+  ] as const) {
+    const leg = new THREE.Mesh(dogLegGeometry, dogPlainMaterial);
+    leg.add(new THREE.Mesh(dogPawGeometry, dogCreamMaterial));
+    leg.position.set(x, -0.08, z);
+    dogLegs.push(leg);
+  }
+  dog.add(
+    dogBody,
+    dogHead,
+    dogSnout,
+    dogLeftEye,
+    dogRightEye,
+    dogLeftPupil,
+    dogRightPupil,
+    dogLeftEar,
+    dogRightEar,
+    dogTail,
+    ...dogLegs,
+  );
+
+  torso.add(body, neck, headGroup, bagGroup, strap, leftArm.root, rightArm.root);
+  pelvis.add(torso, hips, dog, leftLeg.root, rightLeg.root);
+  model.add(pelvis, looseLetter);
   group.add(model);
 
   const biped: Biped = {
@@ -842,6 +1095,15 @@ function createCarteiroView(ground: GroundHeightFn): PlayerView {
   const tracker = createMotionTracker(BIPED_STRIDE);
   const motion = tracker.motion;
 
+  // Molas das peças penduradas (tempo de FRAME: seguem vivas na pausa, como a
+  // respiração). Estado escalar — nada é alocado no update.
+  let bagSwing = 0;
+  let bagSwingVel = 0;
+  let clothSway = 0;
+  let clothSwayVel = 0;
+  let dogSwing = DOG_REST;
+  let dogSwingVel = 0;
+
   return {
     group,
     update(world: World, alpha: number, frameDt: number): void {
@@ -851,6 +1113,7 @@ function createCarteiroView(ground: GroundHeightFn): PlayerView {
       const pose = poseBiped(biped, motion, 0.85);
 
       const run = Math.min(1, motion.move);
+      const idle = 1 - run;
       let bagScale = 1;
       if (alive) {
         // Depois de soltar a carta: o braço chicoteia de trás da cabeça até
@@ -885,14 +1148,90 @@ function createCarteiroView(ground: GroundHeightFn): PlayerView {
       }
       applyBipedUpperBody(biped, motion, pose);
 
-      // Bolsa: balança atrasada em relação ao passo e incha no arremesso.
+      const air = motion.air;
+      const dash = motion.dash;
+      const crouch = Math.max(0, motion.land);
+      const falling = air * Math.max(0, -motion.rise);
       const sway = Math.sin(motion.phase - 0.7);
-      bagGroup.rotation.x = -sway * 0.3 * run;
+      // Morto: tudo que pendura despenca (a bolsa esparrama as cartas).
+      const spill = Math.min(1, motion.deadTime * 3);
+      // Molas (passo fixo limitado: frame longo não explode a integração).
+      const step = Math.min(frameDt, 1 / 30);
+
+      // BOLSA: balança atrasada em relação ao passo, sobe na queda do pulo,
+      // fica para trás na esquiva, bate no pouso e incha no arremesso.
+      const bagTarget =
+        -sway * 0.34 * run + 0.6 * falling - 0.4 * dash + 0.35 * crouch - 0.5 * motion.hurtSpring;
+      bagSwingVel += ((bagTarget - bagSwing) * 90 - bagSwingVel * 7) * step;
+      bagSwing += bagSwingVel * step;
+      bagGroup.rotation.set(
+        Math.max(-0.9, Math.min(0.9, bagSwing)),
+        0,
+        BAG_LEAN - 0.3 * falling - 0.25 * motion.hurtKick + motion.turn * 0.3,
+      );
       bagGroup.position.y = BAG_Y + Math.cos(motion.phase * 2 - 0.7) * 0.03 * run;
       bagGroup.scale.setScalar(bagScale);
-      // Boné: sacode no passo, levanta na queda, quase voa no dano.
+      bagFlap.rotation.z = FLAP_REST - Math.abs(bagSwing) * 0.9 - 0.7 * falling - 0.6 * (bagScale - 1);
+      // Cartas: chacoalham no passo, pulam para fora no arremesso e no susto.
+      const pop = (bagScale - 1) * 0.5 + 0.12 * falling + 0.1 * motion.hurtKick;
+      for (let i = 0; i < letters.length; i++) {
+        const letter = letters[i]!;
+        letter.rotation.z =
+          letterTilt[i]! + Math.sin(motion.phase * 2 + i * 1.3) * 0.16 * run + bagSwing * 0.5 + spill * (i - 3) * 0.4;
+        letter.position.y =
+          letterRise[i]! + pop * (0.6 + 0.2 * (i % 3)) + Math.abs(Math.sin(motion.phase + i)) * 0.03 * run;
+      }
+
+      // Carta escapando: sai da boca da bolsa, sobe um tico, cai e some lá atrás.
+      const escaping = alive && run > 0.5 && air < 0.3;
+      looseLetter.visible = escaping;
+      if (escaping) {
+        const flight = (motion.phase * 0.07) % 1;
+        const fade = flight > 0.8 ? (1 - flight) / 0.2 : Math.min(1, flight * 8);
+        looseLetter.position.set(
+          -0.42 - Math.sin(flight * 9) * 0.22,
+          0.95 + Math.sin(flight * Math.PI) * 0.3 - flight * 0.85,
+          -0.15 - flight * 1.7,
+        );
+        looseLetter.rotation.set(flight * 11, flight * 5, flight * 8);
+        looseLetter.scale.setScalar(fade);
+      }
+
+      // BONÉ: sacode no passo, levanta na queda, quase voa no dano.
       cap.rotation.z = CAP_TILT - sway * 0.06 * run - motion.hurtSpring * 0.3;
-      cap.position.y = 0.14 * motion.air * Math.max(0, -motion.rise) + 0.1 * motion.hurtKick;
+      cap.position.y = 0.14 * falling + 0.1 * motion.hurtKick;
+      // PANO DE NUCA: estende para trás com a velocidade, sobe na queda,
+      // chicoteia no dano — sempre atrasado, com a ponta tremulando.
+      const clothTarget =
+        0.12 + 0.95 * run + 0.5 * dash + 1.3 * falling - 0.25 * air * Math.max(0, motion.rise) - 0.7 * motion.hurtSpring;
+      clothSwayVel += ((clothTarget - clothSway) * 120 - clothSwayVel * 9) * step;
+      clothSway += clothSwayVel * step;
+      const flutter = Math.sin(motion.clock * 17) * 0.1 * run + Math.sin(motion.clock * 1.9) * 0.04 * idle;
+      clothUpper.rotation.set(Math.max(-0.1, clothSway * 0.75), 0, -motion.turn * 0.4);
+      clothLower.rotation.x = clothSway * 0.5 + clothSwayVel * 0.03 + flutter;
+
+      // CACHORRO: pendurado pela boca. Parado, pende e sacode a presa; na
+      // corrida, estica para trás feito bandeira; na queda, sobe; no pouso,
+      // bate nas pernas. O rabo abana sempre — para ele é brincadeira.
+      const dogTarget =
+        DOG_REST + 1.05 * run + 0.35 * dash + 1.0 * falling - 0.3 * air * Math.max(0, motion.rise) -
+        0.4 * crouch + 0.5 * motion.hurtSpring;
+      dogSwingVel += ((dogTarget - dogSwing) * 70 - dogSwingVel * 6) * step;
+      dogSwing += dogSwingVel * step;
+      const tug = Math.sin(motion.clock * 13) * 0.14 * idle * (1 - air);
+      dog.rotation.set(
+        Math.max(-1.35, Math.min(0.7, dogSwing)),
+        Math.sin(motion.phase - 1.1) * 0.4 * run - motion.turn * 0.7 + tug,
+        Math.sin(motion.phase * 2) * 0.16 * run + tug * 1.5,
+      );
+      dogTail.rotation.set(-0.7, 0, Math.sin(motion.clock * 19) * 0.6);
+      const earLag = Math.max(-1, Math.min(1, dogSwingVel * 0.12));
+      dogLeftEar.rotation.set(-0.5 - 0.6 * run + earLag, 0, 0.5);
+      dogRightEar.rotation.set(-1.9 - 0.3 * run + earLag, 0, -0.3);
+      for (let i = 0; i < dogLegs.length; i++) {
+        dogLegs[i]!.rotation.x =
+          Math.sin(motion.clock * 15 + i * 1.7) * (0.25 + 0.45 * run) + (i < 2 ? 0.5 : -0.5) * run;
+      }
 
       applyInvulnBlink(world, model);
     },
@@ -900,13 +1239,19 @@ function createCarteiroView(ground: GroundHeightFn): PlayerView {
 }
 
 /**
- * Churrasqueiro: barrigudo de avental manchado (a barriga balança no passo),
- * chapéu de cozinheiro torto, espátula empunhada à frente, olhos esbugalhados
- * desiguais. A habilidade é lida pelo CORPO e pela NUVEM:
+ * Churrasqueiro DE LAJE (arte refeita em 2026-12-07, mesmo passe da capivara):
+ * tiozão em barril, SEM CAMISA, com o bronzeado de regata (ombro e braço cor
+ * de camarão, o resto branco-leite), bermuda de tactel florida e chinelo com
+ * meia. As assinaturas que a câmera de costas lê: CHAPÉU DE PALHA desfiado de
+ * fita vermelha, o ESPETÃO de picanha erguido feito tocha, o PANO DE PRATO
+ * xadrez no ombro e, nas costas brancas, a tatuagem "MÃE", o tapa estalado e o
+ * laço do avental. De frente: avental "BEIJE O CHEFE" esticado na barriga (que
+ * balança no passo), bigodão e olhos esbugalhados desiguais. A habilidade é
+ * lida pelo CORPO e pela NUVEM:
  *
- * - Antes do pulso ele INSPIRA: verga para trás, estufa o peito e ergue a
- *   espátula; no disparo SOPRA: dobra para a frente, bochechas estufadas, e
- *   desce a espátula num golpe.
+ * - Antes do pulso ele INSPIRA: verga para trás, estufa o peito e ergue o
+ *   espeto; no disparo SOPRA: dobra para a frente, bochechas estufadas, e
+ *   desce o espeto num golpe.
  * - O ANEL DE BORDA é a informação de jogo — escalado todo frame por
  *   `stats.abilityRange`, comunica o raio REAL do pulso (Bocão o alarga).
  * - Os tufos redemoinham DENTRO do raio e são enfeite sem hitbox; ondulam com
@@ -920,81 +1265,285 @@ function createCarteiroView(ground: GroundHeightFn): PlayerView {
 function createChurrasqueiroView(ground: GroundHeightFn): PlayerView {
   const group = new THREE.Group();
 
-  const apronMaterial = snapped({ map: createApronTexture() });
-  const skinMaterial = snapped({ color: 0xc98a58 });
-  const hatMaterial = snapped({ color: 0xece6d8 });
-  const pantsMaterial = snapped({ color: 0x4a3a30 });
+  const torsoMaterial = snapped({ map: createTiozaoTorsoTexture(), emissive: 0x2a1c12, flatShading: true });
+  const skinMaterial = snapped({ color: 0xe9643c, emissive: 0x2a0c04, flatShading: true });
+  const headMaterial = snapped({ map: createTiozaoHeadTexture(), emissive: 0x2a0c04, flatShading: true });
+  const noseMaterial = snapped({ color: 0xd9302a, emissive: 0x4a0806, flatShading: true });
+  // Emissivo: avental, palha, pano e gordura são o que lê no entardecer.
+  const bellyMaterial = snapped({ map: createApronBellyTexture(), emissive: 0x3a3628, flatShading: true });
+  const apronMaterial = snapped({ color: 0xfff3d6, emissive: 0x3a3628 });
+  const shortsMaterial = snapped({ map: createFloralShortsTexture(), emissive: 0x04302a, flatShading: true });
+  const strawMaterial = snapped({ map: createStrawTexture(), emissive: 0x5a4a14, flatShading: true });
+  const bandMaterial = snapped({ color: 0xe8242c, emissive: 0x3a0606, flatShading: true });
+  const towelMaterial = snapped({ map: createDishTowelTexture(), emissive: 0x4a4438 });
+  const meatMaterial = snapped({ map: createMeatTexture(), emissive: 0x4a1606 });
+  const fatMaterial = snapped({ color: 0xffe08a, emissive: 0x5a4a14 });
+  const sausageMaterial = snapped({ color: 0xf0622a, emissive: 0x4a1404, flatShading: true });
+  const sockMaterial = snapped({ color: 0xfbf7ea, emissive: 0x3c3a32, flatShading: true });
+  const slideMaterial = snapped({ color: 0x1b57d6, emissive: 0x04103a });
+  const hairMaterial = snapped({ color: 0x4a4744 });
   const whiteMaterial = snapped({ color: 0xf4f0e6 });
   const blackMaterial = snapped({ color: 0x141414 });
   const woodMaterial = snapped({ color: 0x6b4423 });
-  const metalMaterial = snapped({ color: 0xb8bcc2 });
+  const metalMaterial = snapped({ color: 0xc8ccd2, emissive: 0x2a2c30 });
 
-  const HIP_HEIGHT = 0.52;
+  const HIP_HEIGHT = 0.46;
   const model = new THREE.Group();
   model.rotation.order = 'YXZ';
   const pelvis = new THREE.Group();
   pelvis.position.y = HIP_HEIGHT;
   const torso = new THREE.Group();
 
-  // Tronco: o mesh do corpo leva o nome do contrato do harness.
-  const body = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.65, 0.4), apronMaterial);
+  // Tronco em barril: largo na cintura, ombro redondo, cangote grosso. O mesh
+  // do corpo leva o nome do contrato do harness.
+  const body = new THREE.Mesh(
+    createUprightLoft(
+      [
+        { z: 0.0, w: 0.74, h: 0.56, y: 0.0 },
+        { z: 0.14, w: 0.9, h: 0.68, y: -0.02 },
+        { z: 0.34, w: 0.88, h: 0.64, y: -0.01 },
+        { z: 0.52, w: 0.8, h: 0.48, y: 0.03 },
+        { z: 0.63, w: 0.44, h: 0.36, y: 0.04 },
+      ],
+      10,
+      0.8,
+    ),
+    torsoMaterial,
+  );
   body.name = PLAYER_BODY_NAME;
-  body.position.y = 0.33;
 
   // Barriga estufando o avental: churrasqueiro prova o próprio tempero.
-  const belly = new THREE.Mesh(new THREE.SphereGeometry(0.3, 8, 6), apronMaterial);
-  const BELLY_Y = 0.22;
-  belly.position.set(0, BELLY_Y, 0.15);
+  const bellyGeometry = new THREE.SphereGeometry(0.35, 8, 6);
+  bellyGeometry.scale(1.08, 0.98, 0.9);
+  const belly = new THREE.Mesh(bellyGeometry, bellyMaterial);
+  const BELLY_Y = 0.2;
+  belly.position.set(0, BELLY_Y, 0.2);
 
-  // Cabeça com bochechas de baforada e chapéu de cozinheiro torto.
+  // Bermudão florido: o quadril (na pelve) e uma barra larga em cada coxa.
+  const hips = new THREE.Mesh(
+    createUprightLoft(
+      [
+        { z: -0.2, w: 0.62, h: 0.46, y: 0.0 },
+        { z: -0.06, w: 0.74, h: 0.56, y: 0.0 },
+        { z: 0.06, w: 0.7, h: 0.52, y: 0.0 },
+      ],
+      8,
+      0.8,
+    ),
+    shortsMaterial,
+  );
+
+  // LAÇO DO AVENTAL nas costas: duas alças e duas pontas soltas (balançam).
+  const bow = new THREE.Group();
+  bow.position.set(0.02, 0.28, -0.34);
+  const bowLoopGeometry = new THREE.BoxGeometry(0.16, 0.09, 0.04);
+  const bowLeft = new THREE.Mesh(bowLoopGeometry, apronMaterial);
+  bowLeft.position.set(-0.1, 0.02, 0);
+  bowLeft.rotation.z = -0.35;
+  const bowRight = new THREE.Mesh(bowLoopGeometry, apronMaterial);
+  bowRight.position.set(0.1, 0.03, 0);
+  bowRight.rotation.z = 0.3;
+  const bowKnot = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 0.06), apronMaterial);
+  const bowTailLeft = hangingBox(0.05, 0.24, 0.02, apronMaterial);
+  const bowTailRight = hangingBox(0.05, 0.18, 0.02, apronMaterial);
+  bow.add(bowLeft, bowRight, bowKnot, bowTailLeft, bowTailRight);
+
+  // PANO DE PRATO xadrez no ombro direito: uma ponta curta na frente, o resto
+  // descendo pelas costas em dois gomos (chicoteiam).
+  const towel = new THREE.Group();
+  towel.position.set(0.27, 0.6, 0);
+  const towelTop = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.025, 0.5), towelMaterial);
+  towelTop.position.set(0, 0, 0.0);
+  towelTop.rotation.z = -0.2;
+  const towelFront = hangingBox(0.22, 0.14, 0.02, towelMaterial);
+  towelFront.position.set(0, 0, 0.25);
+  towelFront.rotation.x = -0.2;
+  const towelBack = new THREE.Group();
+  towelBack.position.set(0, 0, -0.25);
+  const towelTip = new THREE.Group();
+  towelTip.position.y = -0.2;
+  towelTip.add(hangingBox(0.24, 0.18, 0.02, towelMaterial));
+  towelBack.add(hangingBox(0.22, 0.2, 0.02, towelMaterial), towelTip);
+  towel.add(towelTop, towelFront, towelBack);
+
+  // Cabeça larga de papada, nariz de pinga e bigodão caído.
   const headGroup = new THREE.Group();
-  headGroup.position.set(0, 0.93, 0);
-  const head = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.46, 0.46), skinMaterial);
-  const nose = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.13, 0.13), skinMaterial);
-  nose.position.set(-0.02, -0.04, 0.27);
-  // Bigodão torto sob o nariz.
-  const mustache = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.08, 0.06), blackMaterial);
-  mustache.position.set(0, -0.14, 0.25);
-  mustache.rotation.z = -0.09;
+  headGroup.position.set(0, 0.9, 0.03);
+  const head = new THREE.Mesh(
+    createLoft(
+      [
+        { z: -0.25, w: 0.38, h: 0.36, y: 0.0 },
+        { z: -0.13, w: 0.58, h: 0.5, y: 0.0 },
+        { z: 0.1, w: 0.62, h: 0.52, y: -0.01 },
+        { z: 0.25, w: 0.52, h: 0.46, y: -0.03 },
+      ],
+      8,
+      0.7,
+    ),
+    headMaterial,
+  );
+  const chinGeometry = new THREE.SphereGeometry(0.2, 6, 4);
+  chinGeometry.scale(1.3, 0.6, 1.1);
+  const chin = new THREE.Mesh(chinGeometry, skinMaterial);
+  chin.position.set(0, -0.25, 0.08);
+  // Pneuzinho de nuca: dois rolos embaixo do chapéu.
+  const rollGeometry = new THREE.CylinderGeometry(0.06, 0.06, 0.4, 5);
+  rollGeometry.rotateZ(Math.PI / 2);
+  const napeRollTop = new THREE.Mesh(rollGeometry, skinMaterial);
+  napeRollTop.position.set(0, -0.1, -0.24);
+  const napeRollBottom = new THREE.Mesh(rollGeometry, skinMaterial);
+  napeRollBottom.position.set(0, -0.21, -0.21);
+  napeRollBottom.scale.x = 1.15;
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.1, 6, 4), noseMaterial);
+  nose.position.set(-0.02, -0.03, 0.3);
+  // Bigodão: duas metades caídas, tortas.
+  const mustacheGeometry = new THREE.BoxGeometry(0.2, 0.1, 0.08);
+  const mustacheLeft = new THREE.Mesh(mustacheGeometry, hairMaterial);
+  mustacheLeft.position.set(-0.1, -0.15, 0.27);
+  mustacheLeft.rotation.z = 0.4;
+  const mustacheRight = new THREE.Mesh(mustacheGeometry, hairMaterial);
+  mustacheRight.position.set(0.09, -0.16, 0.27);
+  mustacheRight.rotation.z = -0.5;
+  const browGeometry = new THREE.BoxGeometry(0.2, 0.05, 0.05);
+  const browLeft = new THREE.Mesh(browGeometry, hairMaterial);
+  browLeft.position.set(-0.16, 0.23, 0.27);
+  browLeft.rotation.z = -0.3;
+  const browRight = new THREE.Mesh(browGeometry, hairMaterial);
+  browRight.position.set(0.15, 0.17, 0.28);
+  browRight.rotation.z = 0.15;
+  const earGeometry = new THREE.BoxGeometry(0.07, 0.17, 0.12);
+  const leftEar = new THREE.Mesh(earGeometry, noseMaterial);
+  leftEar.position.set(-0.32, -0.02, 0);
+  const rightEar = new THREE.Mesh(earGeometry, noseMaterial);
+  rightEar.position.set(0.32, 0, 0);
   // Olhos esbugalhados de tamanhos diferentes (regra de ouro do tosco).
   const eyes = addBipedEyes(
     headGroup,
     whiteMaterial,
     blackMaterial,
-    { radius: 0.13, x: -0.15, y: 0.09, z: 0.21 },
+    { radius: 0.13, x: -0.15, y: 0.09, z: 0.2 },
     { radius: 0.09, x: 0.15, y: 0.06, z: 0.22 },
   );
-  // Chapéu num grupo próprio: balança atrasado e descola na queda.
+
+  // CHAPÉU DE PALHA num grupo próprio: balança atrasado e descola na queda.
+  // A aba é ondulada (a altura da borda varia com o ângulo) e desfiada.
   const hat = new THREE.Group();
-  const hatBase = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.1, 0.48), hatMaterial);
-  hatBase.position.set(0.02, 0.27, 0);
-  hatBase.rotation.z = -0.14; // chapéu torto de propósito
-  const hatTop = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.3, 0.54), hatMaterial);
-  hatTop.position.set(0.07, 0.46, 0);
-  hatTop.rotation.z = -0.18;
-  hat.add(hatBase, hatTop);
-  headGroup.add(head, nose, mustache, hat);
+  const HAT_TILT_X = -0.12;
+  const HAT_TILT_Z = -0.14; // chapéu torto de propósito
+  const brimGeometry = new THREE.CylinderGeometry(0.5, 0.5, 0.03, 10);
+  const brimPositions = brimGeometry.attributes.position!;
+  for (let i = 0; i < brimPositions.count; i++) {
+    const x = brimPositions.getX(i);
+    const z = brimPositions.getZ(i);
+    if (x * x + z * z < 0.04) continue;
+    const angle = Math.atan2(z, x);
+    brimPositions.setY(
+      i,
+      brimPositions.getY(i) + Math.sin(angle * 3 + 0.7) * 0.05 + Math.sin(angle * 5) * 0.025,
+    );
+  }
+  brimGeometry.computeVertexNormals();
+  const hatBrim = new THREE.Mesh(brimGeometry, strawMaterial);
+  hatBrim.position.y = 0.24;
+  const hatCrown = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.28, 0.22, 8), strawMaterial);
+  hatCrown.position.y = 0.35;
+  const hatBand = new THREE.Mesh(new THREE.CylinderGeometry(0.275, 0.295, 0.08, 8), bandMaterial);
+  hatBand.position.y = 0.29;
+  hat.add(hatBrim, hatCrown, hatBand);
+  const strawRng = makeRng(505);
+  const strandGeometry = new THREE.BoxGeometry(0.16, 0.02, 0.025);
+  for (let i = 0; i < 9; i++) {
+    const angle = (i / 9) * Math.PI * 2 + strawRng() * 0.5;
+    const strand = new THREE.Mesh(strandGeometry, strawMaterial);
+    strand.position.set(Math.cos(angle) * 0.52, 0.24 + (strawRng() - 0.3) * 0.08, Math.sin(angle) * 0.52);
+    strand.rotation.set(0, -angle + (strawRng() - 0.5) * 0.9, (strawRng() - 0.5) * 0.8);
+    hat.add(strand);
+  }
+  headGroup.add(
+    head,
+    chin,
+    napeRollTop,
+    napeRollBottom,
+    nose,
+    mustacheLeft,
+    mustacheRight,
+    browLeft,
+    browRight,
+    leftEar,
+    rightEar,
+    hat,
+  );
 
-  const makeHand = (): THREE.Mesh => new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.13, 0.14), skinMaterial);
-  const leftArm = createLimb(0.25, 0.25, 0.15, apronMaterial, skinMaterial, makeHand());
-  leftArm.root.position.set(-0.4, 0.6, 0);
-  const rightArm = createLimb(0.25, 0.25, 0.15, apronMaterial, skinMaterial, makeHand());
-  rightArm.root.position.set(0.4, 0.6, 0);
+  const makeHand = (): THREE.Mesh => new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.14, 0.15), skinMaterial);
+  const ARM_RADII = [0.115, 0.095, 0.09, 0.07] as const;
+  const leftArm = createTaperLimb(0.25, 0.24, ARM_RADII, skinMaterial, skinMaterial, makeHand());
+  leftArm.root.position.set(-0.45, 0.5, 0.02);
+  const rightArm = createTaperLimb(0.25, 0.24, ARM_RADII, skinMaterial, skinMaterial, makeHand());
+  rightArm.root.position.set(0.45, 0.5, 0.02);
 
-  // Espátula presa na mão direita: acompanha antebraço e golpe.
-  const spatulaHandle = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.3, 0.05), woodMaterial);
-  spatulaHandle.position.set(0, -0.4, 0.02);
-  const spatulaBlade = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.24, 0.03), metalMaterial);
-  spatulaBlade.position.set(0, -0.66, 0.02);
-  rightArm.joint.add(spatulaHandle, spatulaBlade);
+  // ESPETÃO preso na mão direita, erguido feito tocha (acompanha antebraço e
+  // golpe): cabo, vareta e a fila — picanha, linguiça, picanha, pão de alho.
+  const skewer = new THREE.Group();
+  skewer.position.set(0, -0.3, 0.02);
+  skewer.rotation.set(-1.6, 0, 0.8);
+  skewer.scale.setScalar(1.3);
+  const skewerHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.18, 5), woodMaterial);
+  const skewerRod = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.95, 0.025), metalMaterial);
+  skewerRod.position.y = -0.52;
+  skewer.add(skewerHandle, skewerRod);
+  const chunks: THREE.Group[] = [];
+  const makePicanha = (y: number, size: number): void => {
+    const chunk = new THREE.Group();
+    chunk.position.y = y;
+    const meat = new THREE.Mesh(new THREE.BoxGeometry(0.22 * size, 0.14 * size, 0.17 * size), meatMaterial);
+    const fat = new THREE.Mesh(new THREE.BoxGeometry(0.23 * size, 0.145 * size, 0.035 * size), fatMaterial);
+    fat.position.z = -0.095 * size;
+    chunk.add(meat, fat);
+    chunks.push(chunk);
+    skewer.add(chunk);
+  };
+  makePicanha(-0.32, 1.1);
+  const sausage = new THREE.Group();
+  sausage.position.y = -0.51;
+  const sausageGeometry = new THREE.CylinderGeometry(0.06, 0.06, 0.26, 6);
+  sausageGeometry.rotateZ(Math.PI / 2);
+  sausage.add(new THREE.Mesh(sausageGeometry, sausageMaterial));
+  chunks.push(sausage);
+  skewer.add(sausage);
+  makePicanha(-0.69, 0.95);
+  const garlicBread = new THREE.Group();
+  garlicBread.position.y = -0.87;
+  garlicBread.add(new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.08, 0.1), fatMaterial));
+  chunks.push(garlicBread);
+  skewer.add(garlicBread);
+  rightArm.joint.add(skewer);
 
-  const leftLeg = createLimb(0.26, 0.26, 0.18, pantsMaterial, pantsMaterial, createShoe(blackMaterial));
-  leftLeg.root.position.set(-0.16, 0, 0);
-  const rightLeg = createLimb(0.26, 0.26, 0.18, pantsMaterial, pantsMaterial, createShoe(blackMaterial));
-  rightLeg.root.position.set(0.16, 0, 0);
+  // Chinelo de tira COM MEIA.
+  const makeSlide = (): THREE.Group => {
+    const slide = new THREE.Group();
+    const sole = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.035, 0.36), slideMaterial);
+    sole.position.set(0, 0.018, 0.07);
+    const foot = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.08, 0.28), sockMaterial);
+    foot.position.set(0, 0.075, 0.06);
+    const strap = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.07, 0.11), slideMaterial);
+    strap.position.set(0, 0.09, 0.11);
+    const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.07, 0.14, 6), sockMaterial);
+    cuff.position.set(0, 0.17, 0);
+    slide.add(sole, foot, strap, cuff);
+    return slide;
+  };
+  const LEG_RADII = [0.09, 0.07, 0.065, 0.05] as const;
+  const shortsLegGeometry = new THREE.CylinderGeometry(0.13, 0.16, 0.2, 7);
+  shortsLegGeometry.translate(0, -0.08, 0);
+  const leftLeg = createTaperLimb(0.23, 0.23, LEG_RADII, skinMaterial, skinMaterial, makeSlide());
+  leftLeg.root.position.set(-0.18, 0, 0);
+  const rightLeg = createTaperLimb(0.23, 0.23, LEG_RADII, skinMaterial, skinMaterial, makeSlide());
+  rightLeg.root.position.set(0.18, 0, 0);
+  leftLeg.root.add(new THREE.Mesh(shortsLegGeometry, shortsMaterial));
+  rightLeg.root.add(new THREE.Mesh(shortsLegGeometry, shortsMaterial));
 
-  torso.add(body, belly, headGroup, leftArm.root, rightArm.root);
-  pelvis.add(torso, leftLeg.root, rightLeg.root);
+  torso.add(body, belly, bow, towel, headGroup, leftArm.root, rightArm.root);
+  pelvis.add(torso, hips, leftLeg.root, rightLeg.root);
   model.add(pelvis);
   group.add(model);
 
@@ -1084,6 +1633,13 @@ function createChurrasqueiroView(ground: GroundHeightFn): PlayerView {
   // Relógio de render da ondulação: segue na pausa (padrão do giro das cartas).
   let swirlTime = 0;
 
+  // Molas das peças penduradas (tempo de FRAME: seguem vivas na pausa, como a
+  // respiração). Estado escalar — nada é alocado no update.
+  let towelSway = 0;
+  let towelSwayVel = 0;
+  let hatSway = 0;
+  let hatSwayVel = 0;
+
   return {
     group,
     update(world: World, alpha: number, frameDt: number): void {
@@ -1101,11 +1657,11 @@ function createChurrasqueiroView(ground: GroundHeightFn): PlayerView {
       const run = Math.min(1, motion.move);
 
       if (alive) {
-        // Espátula empunhada à frente (o braço da mão balança menos).
+        // Espeto empunhado à frente (o braço da mão balança menos).
         pose.rightShoulderX = pose.rightShoulderX * 0.45 - 0.25;
         pose.rightElbow = mix(pose.rightElbow, -1.3, 0.85);
 
-        // SOPRO: dobra para a frente e desce a espátula num golpe.
+        // SOPRO: dobra para a frente e desce o espeto num golpe.
         if (pulsing) {
           const progress = 1 - kick;
           const whip = 1 - Math.pow(1 - progress, 4);
@@ -1116,7 +1672,7 @@ function createChurrasqueiroView(ground: GroundHeightFn): PlayerView {
           pose.torsoPitch += 0.5 * kick * kick;
           pose.headPitch += 0.15 * kick;
         }
-        // INSPIRA antes do pulso: verga para trás, espátula no alto.
+        // INSPIRA antes do pulso: verga para trás, espeto no alto.
         if (windup > 0) {
           pose.rightShoulderX = mix(pose.rightShoulderX, -2.8, windup);
           pose.rightElbow = mix(pose.rightElbow, -0.3, windup);
@@ -1140,9 +1696,42 @@ function createChurrasqueiroView(ground: GroundHeightFn): PlayerView {
         motion.land * 0.18;
       belly.position.y = BELLY_Y - jiggle * 0.4;
       belly.scale.set(1 + jiggle * 0.5, 1 - jiggle, 1 + jiggle * 0.6);
-      // Chapéu: balança atrasado, levanta na queda, quase voa no dano.
-      hat.rotation.z = -Math.sin(motion.phase - 0.8) * 0.09 * run - motion.hurtSpring * 0.3;
-      hat.position.y = 0.16 * motion.air * Math.max(0, -motion.rise) + 0.1 * motion.hurtKick;
+
+      const air = motion.air;
+      const falling = air * Math.max(0, -motion.rise);
+      // Molas (passo fixo limitado: frame longo não explode a integração).
+      const step = Math.min(frameDt, 1 / 30);
+
+      // CHAPÉU: balança atrasado, tomba para trás com a velocidade, levanta na
+      // queda, quase voa no dano e no sopro.
+      const hatTarget = 0.16 * run + 0.3 * motion.dash + 0.4 * falling - 0.45 * motion.hurtSpring - 0.5 * kick;
+      hatSwayVel += ((hatTarget - hatSway) * 110 - hatSwayVel * 8) * step;
+      hatSway += hatSwayVel * step;
+      hat.rotation.set(
+        HAT_TILT_X - hatSway,
+        0,
+        HAT_TILT_Z - Math.sin(motion.phase - 0.8) * 0.09 * run - motion.hurtSpring * 0.3,
+      );
+      hat.position.y = 0.16 * falling + 0.1 * motion.hurtKick + 0.08 * kick;
+
+      // PANO DE PRATO e pontas do laço: estendem para trás com a velocidade,
+      // sobem na queda e chicoteiam no sopro — sempre atrasados.
+      const towelTarget =
+        0.08 + 0.75 * run + 0.5 * motion.dash + 1.2 * falling + 0.9 * kick - 0.3 * windup - 0.6 * motion.hurtSpring;
+      towelSwayVel += ((towelTarget - towelSway) * 100 - towelSwayVel * 8) * step;
+      towelSway += towelSwayVel * step;
+      const flutter = Math.sin(motion.clock * 15) * 0.1 * run;
+      towelBack.rotation.x = Math.max(-0.05, towelSway * 0.8);
+      towelTip.rotation.x = towelSway * 0.5 + towelSwayVel * 0.03 + flutter;
+      bowTailLeft.rotation.set(Math.max(-0.05, towelSway * 0.9 - flutter), 0, -0.3 - motion.turn * 0.4);
+      bowTailRight.rotation.set(Math.max(-0.05, towelSway * 0.7 + flutter), 0, 0.35 - motion.turn * 0.4);
+
+      // ESPETO: as peças giram frouxas na vareta e saltam no golpe.
+      for (let i = 0; i < chunks.length; i++) {
+        const chunk = chunks[i]!;
+        chunk.rotation.y = i * 1.1 + Math.sin(motion.phase * 2 + i * 1.9) * 0.35 * run + towelSway * 0.4;
+        chunk.scale.setScalar(1 + 0.25 * kick);
+      }
 
       applyInvulnBlink(world, model);
 
