@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { World } from '../sim/world';
 import { applyVertexSnap } from './retro';
 import type { GroundHeightFn } from './terrain';
+import { paintArt, setRichText } from '../ui/itemArt';
 
 /**
  * Vista do "CAIU DO CAMINHÃO" (2026-12-04):
@@ -198,17 +199,19 @@ export function createDeliveryView(ground: GroundHeightFn): DeliveryView {
 
         const def = pickup.upgradeIndex >= 0 ? world.data.upgrades[pickup.upgradeIndex] : undefined;
         const level = def === undefined ? 0 : (world.upgradeStacks[pickup.upgradeIndex] ?? 0);
-        const icon = def?.icon ?? '🎟️';
+        const artId = def?.id ?? 'raspadinha';
+        const artCategory = def === undefined ? 'solto' : 'arma';
+        const fallback = def?.icon ?? '🎟️';
         const text =
           def === undefined
-            ? '🎟️ Raspadinha'
+            ? 'Raspadinha'
             : level === 0
-              ? `${icon} ${def.name} · ARMA NOVA`
-              : `${icon} ${def.name} · NÍVEL ${level + 1}`;
+              ? `${def.name} · ARMA NOVA`
+              : `${def.name} · NÍVEL ${level + 1}`;
         if (text !== slot.text) {
           slot.text = text;
-          slot.label.textContent = text;
-          slot.icon.textContent = icon;
+          setRichText(slot.label, text, [artId, artCategory, fallback]);
+          paintArt(slot.icon, artId, artCategory, fallback);
         }
         const hurry = pickup.expiresAt - world.time <= 5;
         slot.label.classList.toggle('hurry', hurry);

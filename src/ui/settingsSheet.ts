@@ -17,7 +17,7 @@
  */
 import type { GameSettings } from '../meta/settingsStore';
 import { SENSITIVITY_MIN, SENSITIVITY_MAX } from '../meta/settingsStore';
-import { el, injectStyleOnce, MEDIA_COMPACT, SB_CHAMFER } from './screens/screenTheme';
+import { el, injectStyleOnce, MEDIA_COMPACT } from './screens/screenTheme';
 
 /** Passos dos sliders, em pontos percentuais (teclado: uma seta = um passo). */
 const VOLUME_STEP_PCT = 5;
@@ -233,9 +233,9 @@ const SETTINGS_SHEET_CSS = `
   background: var(--ui-panel);
   color: var(--ui-text);
   text-align: left;
-  border: 1px solid var(--ui-edge);
-  border-left: 5px solid var(--ui-yellow);
-  clip-path: ${SB_CHAMFER};
+  border: var(--ui-line) solid var(--ui-edge);
+  box-shadow: var(--ui-off) var(--ui-yellow);
+  border-radius: var(--ui-wobble);
 }
 .settings-sheet::before { /* fita BR no topo (a ex-posição do grampo) */
   content: '';
@@ -271,7 +271,7 @@ const SETTINGS_SHEET_CSS = `
   height: 26px;
   padding: 0 8px;
   background: var(--ui-led-bg);
-  border: 1px solid var(--ui-edge);
+  border: var(--ui-line) solid var(--ui-edge);
   accent-color: var(--ui-yellow);
   cursor: pointer;
 }
@@ -296,7 +296,7 @@ const SETTINGS_SHEET_CSS = `
   padding: 6px 10px;
   color: var(--ui-text);
   background: var(--ui-panel-2);
-  border: 1px solid var(--ui-edge);
+  border: var(--ui-line) solid var(--ui-edge);
 }
 .settings-select:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
 /* Desabilitado mas legível: é informação ("o jogo está em pt-BR"), não ação. */

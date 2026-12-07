@@ -5,8 +5,8 @@ import {
   injectStyleOnce,
   INPUT_GUARD_MS,
   MEDIA_COMPACT,
-  SB_CHAMFER,
 } from './screens/screenTheme';
+import { artIcon, setRichText, upgradeCategory } from './itemArt';
 
 /**
  * Raspadinha (2026-12-03, GDD "Leva Dopamina e Identidade"): overlay no mesmo
@@ -54,7 +54,8 @@ export function createScratchOverlay(onClaim: () => void): ScratchOverlay {
   root.setAttribute('aria-label', 'Raspadinha');
   root.hidden = true;
 
-  const title = el('h1', 'scratch-title', '🎟️ RASPADINHA DA SORTE');
+  const title = el('h1', 'scratch-title', null);
+  setRichText(title, '🎟️ RASPADINHA DA SORTE');
   const hint = el('p', 'scratch-hint', 'Raspe com o dedo ou o mouse');
   const grid = el('div', 'scratch-grid', null);
 
@@ -156,7 +157,7 @@ export function createScratchOverlay(onClaim: () => void): ScratchOverlay {
       // Sempre textContent: texto vindo de dados nunca entra como HTML.
       const prize = el('div', 'scratch-prize', null);
       prize.append(
-        el('div', 'scratch-prize-icon', def.icon),
+        artIcon('scratch-prize-icon', def.id, upgradeCategory(def), def.icon),
         el('div', 'scratch-prize-name', def.name),
         el('div', 'scratch-prize-effect', def.effectLine),
       );
@@ -254,7 +255,7 @@ const OVERLAY_CSS = `
   gap: var(--ui-gap);
   padding: calc(var(--ui-gap) * 1.5);
   overflow: auto;
-  background: rgba(8, 11, 17, 0.8);
+  background: var(--ui-halftone) 0 0 / 7px 7px, var(--ui-veil);
   color: var(--ui-text);
   font-weight: 500;
   text-align: center;
@@ -271,9 +272,9 @@ const OVERLAY_CSS = `
   letter-spacing: 0.04em;
   line-height: 1.05;
   background: var(--ui-panel);
-  border: 1px solid var(--ui-edge);
-  border-left: 6px solid var(--ui-yellow);
-  clip-path: ${SB_CHAMFER};
+  border: var(--ui-line) solid var(--ui-edge);
+  box-shadow: var(--ui-off) var(--ui-yellow);
+  border-radius: var(--ui-wobble);
   animation: sb-slide-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .scratch-hint { margin: 0; font-size: 16px; color: var(--ui-text-dim); }
@@ -334,13 +335,13 @@ const OVERLAY_CSS = `
   letter-spacing: 0.05em;
   color: var(--ui-text);
   background: var(--ui-panel);
-  border: 1px solid var(--ui-edge);
-  border-left: 5px solid var(--ui-edge);
-  clip-path: ${SB_CHAMFER};
+  border: var(--ui-line) solid var(--ui-edge);
+  box-shadow: var(--ui-off) var(--ui-edge);
+  border-radius: var(--ui-wobble);
   cursor: pointer;
 }
-#scratch-claim.ready { border-left-color: var(--ui-green); }
-#scratch-claim:hover { background: var(--ui-panel-hover); border-left-width: 8px; }
+#scratch-claim.ready { box-shadow: var(--ui-off) var(--ui-green); }
+#scratch-claim:hover { background: var(--ui-panel-hover); }
 /* Foco: anel interno (outline morre no clip-path — regra da casa). */
 #scratch-claim:focus-visible {
   outline: none;

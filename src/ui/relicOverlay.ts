@@ -5,8 +5,8 @@ import {
   injectStyleOnce,
   INPUT_GUARD_MS,
   MEDIA_COMPACT,
-  SB_CHAMFER,
 } from './screens/screenTheme';
+import { artIcon, richSpan } from './itemArt';
 
 /**
  * BAÚ DE RELÍQUIAS (2026-12-03): overlay no padrão do Panfleto e do orelhão —
@@ -38,7 +38,7 @@ export function createRelicOverlay(actions: RelicOverlayActions): RelicOverlay {
   root.setAttribute('aria-label', 'Baú de relíquias');
   root.hidden = true;
 
-  const title = el('h1', 'relic-title', '🧰 BAÚ ABERTO!');
+  const title = el('h1', 'relic-title', 'BAÚ ABERTO!');
   const hint = el('p', 'relic-hint', 'Leve UMA relíquia — vale até o fim da run.');
   let cards = el('div', 'relic-cards', null);
 
@@ -46,7 +46,7 @@ export function createRelicOverlay(actions: RelicOverlayActions): RelicOverlay {
   tradeButton.type = 'button';
   tradeButton.id = 'relic-trade';
   tradeButton.append(
-    el('span', 'relic-trade-label', '🎟️ Prefiro a raspadinha'),
+    richSpan('relic-trade-label', '🎟️ Prefiro a raspadinha'),
     el('span', 'relic-trade-sub', 'troca o baú por 1, 3 ou 5 melhorias no sorteio'),
   );
 
@@ -79,7 +79,7 @@ export function createRelicOverlay(actions: RelicOverlayActions): RelicOverlay {
       button.style.setProperty('--relic-slot', String(slot));
       button.append(
         el('span', 'relic-card-tag', 'RELÍQUIA'),
-        el('span', 'relic-card-icon', def.icon),
+        artIcon('relic-card-icon', def.id, 'reliquia', def.icon),
         el('span', 'relic-card-name', def.name),
         el('span', 'relic-card-effect', def.effectLine),
       );
@@ -133,7 +133,7 @@ const OVERLAY_CSS = `
   gap: var(--ui-gap);
   padding: calc(var(--ui-gap) * 1.5);
   overflow: auto;
-  background: rgba(8, 11, 17, 0.82);
+  background: var(--ui-halftone) 0 0 / 7px 7px, var(--ui-veil);
   color: var(--ui-text);
   font-weight: 500;
   text-align: center;
@@ -150,9 +150,9 @@ const OVERLAY_CSS = `
   letter-spacing: 0.04em;
   line-height: 1.05;
   background: var(--ui-panel);
-  border: 1px solid var(--ui-edge);
-  border-left: 6px solid var(--ui-yellow);
-  clip-path: ${SB_CHAMFER};
+  border: var(--ui-line) solid var(--ui-edge);
+  box-shadow: var(--ui-off) var(--ui-yellow);
+  border-radius: var(--ui-wobble);
   animation: sb-slide-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .relic-hint { margin: 0; font-size: 17px; color: var(--ui-text-dim); }
@@ -173,9 +173,9 @@ const OVERLAY_CSS = `
   font: inherit;
   color: var(--ui-text);
   background: var(--ui-panel);
-  border: 1px solid var(--ui-edge);
+  border: var(--ui-line) solid var(--ui-edge);
   border-top: 5px solid var(--ui-yellow);
-  clip-path: ${SB_CHAMFER};
+  border-radius: var(--ui-wobble);
   cursor: pointer;
   animation: relic-card-in 0.32s cubic-bezier(0.22, 1.2, 0.36, 1) both;
   animation-delay: calc(var(--relic-slot, 0) * 70ms);
@@ -218,12 +218,12 @@ const OVERLAY_CSS = `
   font: inherit;
   color: var(--ui-text);
   background: var(--ui-panel);
-  border: 1px solid var(--ui-edge);
-  border-left: 5px solid var(--ui-edge);
-  clip-path: ${SB_CHAMFER};
+  border: var(--ui-line) solid var(--ui-edge);
+  box-shadow: var(--ui-off) var(--ui-edge);
+  border-radius: var(--ui-wobble);
   cursor: pointer;
 }
-#relic-trade:hover { background: var(--ui-panel-hover); border-left-width: 8px; }
+#relic-trade:hover { background: var(--ui-panel-hover); }
 #relic-trade:focus-visible {
   outline: none;
   box-shadow: inset 0 0 0 3px var(--ui-focus);

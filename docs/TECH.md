@@ -12,7 +12,7 @@
   direto do Three.js basta. Reavaliar se a POC reprovar no orçamento de desempenho.
 - `three` é **pinado em versão exata** (não segue semver; cada minor pode quebrar API), com
   `@types/three` na mesma minor. Upgrade de three é tarefa consciente, nunca `npm update`.
-- Sem backend nesta POC.
+- Backend (desde 2026-12-06): **Supabase** (Postgres + Auth), opcional em tempo de build. Com `VITE_SUPABASE_URL`/`VITE_SUPABASE_KEY` no `.env.local` o menu ganha a tela de CONTA; sem elas `net/supabaseClient.ts` exporta `null` e o jogo roda só com o save local (testes e harness). Esquema em `supabase/migrations/`. `net/account.ts` é o único módulo que fala com o Supabase; `net/saveSync.ts` (lógica pura, testada) embrulha o storage do `metaStore` e decide qual save vale no login. O save é ditado pelo cliente: nada de valor real (cash) pode morar nele.
 
 ## Fronteiras (valem para qualquer stack)
 

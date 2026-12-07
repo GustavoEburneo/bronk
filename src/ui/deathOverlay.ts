@@ -7,11 +7,11 @@ import {
   injectScreenThemeOnce,
   injectStyleOnce,
   MEDIA_COMPACT,
-  SB_CHAMFER,
 } from './screens/screenTheme';
 import { formatRunTime } from './hud';
 import type { RunCeremony } from '../meta/runCeremony';
 import { copyText, showManualCopyField } from './copyText';
+import { setRichText } from './itemArt';
 
 const SHARE_LABEL = '📋 Copiar resultado';
 
@@ -221,9 +221,9 @@ export function createDeathOverlay(
         format(value: number): string;
       }
       const rows: Row[] = [
-        { label: won ? '⏱️ Tempo de expediente' : '⏱️ Tempo sobrevivido', target: world.time, format: (v) => formatRunTime(v) },
-        { label: '⭐ Nível alcançado', target: world.player.level, format: (v) => String(Math.round(v)) },
-        { label: '💀 Abates', target: world.kills, format: (v) => String(Math.round(v)) },
+        { label: won ? 'Tempo de expediente' : 'Tempo sobrevivido', target: world.time, format: (v) => formatRunTime(v) },
+        { label: 'Nível alcançado', target: world.player.level, format: (v) => String(Math.round(v)) },
+        { label: 'Abates', target: world.kills, format: (v) => String(Math.round(v)) },
         // O crédito em si é do integrador (main.ts), no momento do fim de run.
         { label: '🍌 Bananas pro cofre', target: world.bananasEarned, format: (v) => `+${Math.round(v)}` },
       ];
@@ -233,7 +233,7 @@ export function createDeathOverlay(
       if (world.orelhoes.length > 0) {
         const total = world.orelhoes.length;
         rows.push({
-          label: '📞 Orelhões atendidos',
+          label: 'Orelhões atendidos',
           target: orelhoesAnswered,
           format: (v) => `${Math.round(v)}/${total}`,
         });
@@ -246,7 +246,7 @@ export function createDeathOverlay(
         const before = ceremony.bananasBefore;
         const gain = ceremony.bananasEarned + ceremony.rewardBananas;
         rows.push({
-          label: '🏦 Cofre',
+          label: 'Cofre',
           target: gain,
           format: (v) => `${before} → ${before + Math.round(v)}`,
         });
@@ -267,7 +267,7 @@ export function createDeathOverlay(
         tr.className = 'pending';
         const th = document.createElement('th');
         th.scope = 'row';
-        th.textContent = row.label;
+        setRichText(th, row.label);
         const td = document.createElement('td');
         td.textContent = row.format(0);
         tr.append(th, td);
@@ -283,7 +283,7 @@ export function createDeathOverlay(
       // Pacotinho: as figurinhas da run, uma a uma.
       if (ceremony !== undefined && ceremony.cards.length > 0) {
         cursor += SECTION_GAP_MS;
-        const title = el('div', 'death-section pending', '🎁 Pacotinho da run');
+        const title = el('div', 'death-section pending', 'Pacotinho da run');
         const pack = el('div', 'death-pack', null);
         reveals.push({ node: title, at: cursor });
         for (const card of ceremony.cards) {
@@ -316,7 +316,7 @@ export function createDeathOverlay(
           cursor += ACHIEVEMENT_STAGGER_MS;
           const item = document.createElement('li');
           item.className = 'pending';
-          item.textContent = `🏆 ${def.icon} ${def.name} (+${def.reward} 🍌)`;
+          setRichText(item, `🏆 ${def.icon} ${def.name} (+${def.reward} 🍌)`);
           list.append(item);
           reveals.push({ node: item, at: cursor, sound: hooks.onAchievementReveal });
         }
@@ -444,9 +444,9 @@ const DEATH_OVERLAY_CSS = `
   letter-spacing: 0.04em;
   color: var(--ui-text);
   background: var(--ui-panel);
-  border: 1px solid var(--ui-edge);
-  border-left: 6px solid var(--ui-danger);
-  clip-path: ${SB_CHAMFER};
+  border: var(--ui-line) solid var(--ui-edge);
+  box-shadow: var(--ui-off) var(--ui-danger);
+  border-radius: var(--ui-wobble);
   animation: sb-slide-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .death-daily {
@@ -456,8 +456,8 @@ const DEATH_OVERLAY_CSS = `
   gap: 4px;
   padding: 8px 14px;
   background: var(--ui-panel);
-  border: 1px solid var(--ui-edge);
-  border-left: 5px solid var(--ui-blue);
+  border: var(--ui-line) solid var(--ui-edge);
+  box-shadow: var(--ui-off) var(--ui-blue);
   font-weight: 600;
 }
 .death-daily[hidden] { display: none; }
@@ -471,7 +471,7 @@ const DEATH_OVERLAY_CSS = `
   font-weight: 600;
   color: var(--ui-text);
   background: var(--ui-panel-2);
-  border: 1px solid var(--ui-edge);
+  border: var(--ui-line) solid var(--ui-edge);
   cursor: pointer;
 }
 #share-btn:hover { background: var(--ui-panel-hover); }
@@ -483,7 +483,7 @@ const DEATH_OVERLAY_CSS = `
   font-size: 13px;
   resize: none;
 }
-#death-overlay.victory h1 { border-left-color: var(--ui-green); color: var(--ui-yellow); }
+#death-overlay.victory h1 { box-shadow: var(--ui-off) var(--ui-green); color: var(--ui-red); }
 #death-overlay h1::before {
   content: '';
   position: absolute;
@@ -500,9 +500,9 @@ const DEATH_OVERLAY_CSS = `
   position: relative;
   padding: 16px 8px 14px;
   background: var(--ui-panel);
-  border: 1px solid var(--ui-edge);
-  border-left: 5px solid var(--ui-yellow);
-  clip-path: ${SB_CHAMFER};
+  border: var(--ui-line) solid var(--ui-edge);
+  box-shadow: var(--ui-off) var(--ui-yellow);
+  border-radius: var(--ui-wobble);
 }
 #death-stats::before {
   content: '';
@@ -569,7 +569,7 @@ const DEATH_OVERLAY_CSS = `
   padding: 9px 12px;
   text-align: left;
   background: var(--ui-panel-2);
-  border-left: 5px solid var(--ui-danger);
+  box-shadow: var(--ui-off) var(--ui-danger);
 }
 .death-cause[hidden] { display: none; }
 .death-cause-line { font-size: 17px; font-weight: 700; }
@@ -585,10 +585,10 @@ const DEATH_OVERLAY_CSS = `
   font-size: 15px;
 }
 .death-next li { margin-top: 6px; padding: 6px 10px; background: var(--ui-panel-2); }
-.death-next .death-record { border-left: 4px solid var(--ui-yellow); font-weight: 700; }
-.death-next .death-mastery { border-left: 4px solid var(--ui-green); }
+.death-next .death-record { box-shadow: var(--ui-off) var(--ui-yellow); font-weight: 700; }
+.death-next .death-mastery { box-shadow: var(--ui-off) var(--ui-green); }
 .death-next .death-mastery.up { font-weight: 700; }
-.death-next .death-goal { border-left: 4px solid var(--ui-blue); font-weight: 700; }
+.death-next .death-goal { box-shadow: var(--ui-off) var(--ui-blue); font-weight: 700; }
 .death-goal-desc { display: block; font-size: 13px; font-weight: 500; color: var(--ui-text-dim); }
 .death-goal-bar { display: block; margin-top: 4px; height: 5px; background: rgba(0, 0, 0, 0.45); }
 .death-goal-fill { display: block; height: 100%; background: var(--ui-yellow); }
@@ -608,7 +608,7 @@ const DEATH_OVERLAY_CSS = `
   width: 96px;
   padding: 8px 6px 6px;
   background: var(--ui-panel-2);
-  border: 1px solid var(--ui-edge);
+  border: var(--ui-line) solid var(--ui-edge);
   border-top: 4px solid var(--ui-yellow);
 }
 .death-card:not(.pending) { animation: death-card-flip 320ms cubic-bezier(0.2, 0.8, 0.2, 1); }
@@ -653,23 +653,22 @@ const DEATH_OVERLAY_CSS = `
   padding: 10px 28px;
   color: var(--ui-text);
   background: var(--ui-panel);
-  border: 1px solid var(--ui-edge);
-  clip-path: ${SB_CHAMFER};
+  border: var(--ui-line) solid var(--ui-edge);
+  border-radius: var(--ui-wobble);
   cursor: pointer;
   transition: background-color 0.12s ease-out, transform 0.08s ease-out;
 }
 #restart-btn {
-  border-left: 6px solid var(--ui-green);
+  box-shadow: var(--ui-off) var(--ui-green);
   font-size: 22px;
   font-weight: 700;
   padding: 10px 36px;
-  color: var(--ui-yellow);
+  color: var(--ui-red);
 }
-#menu-btn { border-left: 5px solid var(--ui-edge); }
+#menu-btn { box-shadow: var(--ui-off) var(--ui-edge); }
 #restart-btn:hover,
 #menu-btn:hover {
   background: var(--ui-panel-hover);
-  border-left-width: 9px;
 }
 /* Foco: anel interno (outline morre no clip-path — regra da casa). */
 #restart-btn:focus-visible,

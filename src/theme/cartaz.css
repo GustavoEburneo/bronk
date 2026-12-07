@@ -1,0 +1,23 @@
+/*
+ * Letra de CARTAZ (tema "lambe-lambe de mercadinho", 2026-12-06): todo texto em
+ * peso 700 da UI — títulos, nomes de item, números de placa — sai em Bangers,
+ * a letra gorda e inclinada de cartazista. O truque é registrar a Bangers como
+ * o peso 700 da PRÓPRIA família da UI: nenhum módulo precisa trocar
+ * `font-family`, e o corpo (500/600) segue em Barlow Condensed, que é o que
+ * mantém a leitura de texto corrido. Arquivos embarcados via @fontsource
+ * (o Vite empacota os woff2; zero CDN em runtime).
+ */
+@font-face {
+  font-family: 'Barlow Condensed';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('../../node_modules/@fontsource/bangers/files/bangers-latin-400-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Barlow Condensed';
+  font-style: italic;
+  font-weight: 700;
+  font-display: swap;
+  src: url('../../node_modules/@fontsource/bangers/files/bangers-latin-400-normal.woff2') format('woff2');
+}

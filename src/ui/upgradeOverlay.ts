@@ -6,8 +6,8 @@ import {
   injectScreenThemeOnce,
   injectStyleOnce,
   MEDIA_COMPACT,
-  SB_CHAMFER,
 } from './screens/screenTheme';
+import { artIcon, upgradeCategory } from './itemArt';
 
 /**
  * Overlay da escolha de melhoria ("Panfleto na Esquina" no GDD; visual de
@@ -39,7 +39,7 @@ export interface UpgradeOverlay {
 }
 
 /** Tarjas de topo das cartas, variando por slot — jargão de janela de transferências. */
-const BANNERS = ['CONTRATAÇÃO!', 'REFORÇO!', 'GOLAÇO!'] as const;
+const BANNERS = ['OFERTA!', 'LEVE JÁ!', 'IMPERDÍVEL!'] as const;
 
 export function createUpgradeOverlay(actions: UpgradeOverlayActions): UpgradeOverlay {
   // Tema primeiro: keyframes e reduced-motion compartilhados vêm de lá.
@@ -53,11 +53,6 @@ export function createUpgradeOverlay(actions: UpgradeOverlayActions): UpgradeOve
   root.setAttribute('aria-label', 'Escolha de melhoria');
   root.hidden = true;
 
-  // Faixa diagonal BR de fundo: o "palco" da vinheta (substituiu o braço de
-  // CSS do tema panfleto). Puramente decorativa.
-  const stripe = el('div', 'upgrade-stripe', null);
-  stripe.setAttribute('aria-hidden', 'true');
-
   const title = el('h1', 'upgrade-title', 'SUBIU DE NÍVEL!');
   const hint = el('p', 'upgrade-hint', '');
   const queueNote = el('p', 'upgrade-queue', '');
@@ -69,11 +64,11 @@ export function createUpgradeOverlay(actions: UpgradeOverlayActions): UpgradeOve
   rerollButton.type = 'button';
   rerollButton.id = 'upgrade-reroll';
   rerollButton.append(
-    el('span', 'reroll-label', 'Pedir substituição'),
+    el('span', 'reroll-label', 'Trocar as ofertas'),
     el('span', 'reroll-sub', 'troca os 3 — só uma vez'),
   );
 
-  root.append(stripe, title, hint, queueNote, flyers, rerollButton);
+  root.append(title, hint, queueNote, flyers, rerollButton);
   document.body.append(root);
 
   let visible = false;
@@ -103,14 +98,14 @@ export function createUpgradeOverlay(actions: UpgradeOverlayActions): UpgradeOve
     // fala a língua da entrada: dedo toca, mouse clica.
     const verb = window.matchMedia?.('(pointer: coarse)').matches === true ? 'Toque' : 'Clique';
     hint.textContent =
-      count === 1 ? `${verb} na carta para contratar.` : `${verb} numa carta para contratar.`;
+      count === 1 ? `${verb} no panfleto para levar.` : `${verb} num panfleto para levar.`;
 
     const queued = world.pendingLevelUps - 1;
     if (queued > 0) {
       queueNote.textContent =
         queued === 1
-          ? 'Tem fila no mercado: falta mais 1 contratação depois desta.'
-          : `Tem fila no mercado: faltam mais ${queued} contratações depois desta.`;
+          ? 'Tem fila no caixa: falta mais 1 escolha depois desta.'
+          : `Tem fila no caixa: faltam mais ${queued} escolhas depois desta.`;
       queueNote.hidden = false;
     } else {
       queueNote.hidden = true;
@@ -158,7 +153,7 @@ export function createUpgradeOverlay(actions: UpgradeOverlayActions): UpgradeOve
     button.append(
       el('span', 'flyer-banner', banner),
       // O mesmo ícone do escudinho da HUD: o jogador reconhece o que pegou.
-      el('span', 'flyer-icon', def.icon),
+      artIcon('flyer-icon', def.id, upgradeCategory(def), def.icon),
       el('span', 'flyer-name', def.name),
       el('span', 'flyer-effect', effectLine),
       el(
@@ -167,14 +162,14 @@ export function createUpgradeOverlay(actions: UpgradeOverlayActions): UpgradeOve
         isWeapon
           ? `nível ${stacks}/${def.maxStacks}`
           : Number.isFinite(def.maxStacks)
-            ? `no elenco ${stacks}/${def.maxStacks}`
-          : 'contrata quantas vezes aparecer',
+            ? `na sacola ${stacks}/${def.maxStacks}`
+          : 'leva quantas vezes aparecer',
       ),
     );
 
     // Penúltimo stack: bandeirinha de escanteio (forma e posição, não só cor).
     if (Number.isFinite(def.maxStacks) && stacks + 1 === def.maxStacks) {
-      button.append(el('span', 'flyer-last', 'ÚLTIMO LANCE!'));
+      button.append(el('span', 'flyer-last', 'ÚLTIMA UNIDADE!'));
     }
     return button;
   }
@@ -225,28 +220,21 @@ const OVERLAY_CSS = `
   gap: var(--ui-gap);
   padding: calc(var(--ui-gap) * 1.5);
   overflow: auto;
-  background: rgba(8, 11, 17, 0.8);
+  /* SEM véu (pedido do autor, 2026-12-06: o fundo de tela cheia poluía): o
+     jogo pausado segue à vista e só as peças — letreiro, etiquetas e
+     panfletos, todos opacos — ficam por cima. Texto solto ganha o próprio
+     papel (ver .upgrade-hint). */
+  background: none;
   color: var(--ui-text);
   font-weight: 500;
   text-align: center;
 }
 #upgrade-overlay[hidden] { display: none; }
+/* Sem véu, o cartão "Como jogar" da HUD apareceria por baixo do botão de
+   troca: ele some enquanto a escolha está aberta. */
+body:has(#upgrade-overlay:not([hidden])) .controls-hint { visibility: hidden; }
 
-/* Faixa diagonal BR translúcida cruzando o fundo: o palco da vinheta. */
-.upgrade-stripe {
-  position: absolute;
-  left: -12%;
-  right: -12%;
-  top: 54%;
-  height: 130px;
-  z-index: 0;
-  background: var(--ui-stripe);
-  opacity: 0.1;
-  transform: rotate(-6deg);
-  pointer-events: none;
-}
-
-/* Letreiro lower third (mesma receita do .screen-title do tema). */
+/* Letreiro de oferta (mesma receita do .screen-title do tema). */
 .upgrade-title {
   margin: 0;
   position: relative;
@@ -254,28 +242,29 @@ const OVERLAY_CSS = `
   padding: 10px 28px 12px;
   font-size: clamp(26px, 5vw, 44px);
   font-weight: 700;
-  font-style: italic;
   text-transform: uppercase;
   letter-spacing: 0.04em;
   line-height: 1.05;
+  color: var(--ui-ink);
+  background: var(--ui-yellow);
+  border: var(--ui-line) solid var(--ui-edge);
+  box-shadow: 7px 7px 0 0 var(--ui-red);
+  border-radius: var(--ui-wobble);
+  transform: rotate(-1.6deg);
+  animation: sb-slide-in 260ms cubic-bezier(0.2, 1.5, 0.4, 1);
+}
+/* Sem véu, a dica não pode boiar em cima do jogo: vira uma tira de papel. */
+.upgrade-hint {
+  margin: 0;
+  z-index: 1;
+  padding: 3px 14px 4px;
+  font-size: 16px;
+  font-weight: 600;
   color: var(--ui-text);
   background: var(--ui-panel);
-  border: 1px solid var(--ui-edge);
-  border-left: 6px solid var(--ui-yellow);
-  clip-path: ${SB_CHAMFER};
-  animation: sb-slide-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  border: 2px solid var(--ui-edge);
+  border-radius: 3px 9px 4px 8px;
 }
-.upgrade-title::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 6px;
-  background: var(--ui-stripe);
-  pointer-events: none;
-}
-.upgrade-hint { margin: 0; z-index: 1; font-size: 17px; color: var(--ui-text-dim); }
 /* Aviso de fila: chip do VAR. */
 .upgrade-queue {
   margin: 0;
@@ -287,7 +276,7 @@ const OVERLAY_CSS = `
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.03em;
-  border-left: 4px solid var(--ui-green);
+  box-shadow: var(--ui-off) var(--ui-green);
   clip-path: polygon(0 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%);
 }
 
@@ -324,7 +313,7 @@ const OVERLAY_CSS = `
   color: var(--ui-text);
   background: var(--ui-panel);
   border: 3px solid rgba(242, 245, 248, 0.85); /* moldura de figurinha */
-  clip-path: ${SB_CHAMFER};
+  border-radius: var(--ui-wobble);
   cursor: pointer;
   transition: transform 0.12s ease-out, background-color 0.12s ease-out;
   will-change: transform;
@@ -332,9 +321,9 @@ const OVERLAY_CSS = `
   animation-delay: calc(var(--flyer-slot, 0) * 80ms);
 }
 /* Barra de acento por slot (ex-cores de papel): amarelo / verde / azul. */
-.flyer-paper-0 { border-left: 6px solid var(--ui-yellow); }
-.flyer-paper-1 { border-left: 6px solid var(--ui-green); }
-.flyer-paper-2 { border-left: 6px solid var(--ui-blue); }
+.flyer-paper-0 { box-shadow: var(--ui-off) var(--ui-yellow); }
+.flyer-paper-1 { box-shadow: var(--ui-off) var(--ui-green); }
+.flyer-paper-2 { box-shadow: var(--ui-off) var(--ui-blue); }
 .upgrade-flyers .flyer:hover {
   background: var(--ui-panel-hover);
   transform: translateY(-5px);
@@ -412,14 +401,13 @@ const OVERLAY_CSS = `
   padding: 12px 28px;
   color: var(--ui-text);
   background: var(--ui-panel);
-  border: 1px solid var(--ui-edge);
-  border-left: 5px solid var(--ui-yellow);
-  clip-path: ${SB_CHAMFER};
+  border: var(--ui-line) solid var(--ui-edge);
+  box-shadow: var(--ui-off) var(--ui-yellow);
+  border-radius: var(--ui-wobble);
   cursor: pointer;
 }
 #upgrade-reroll:hover {
   background: var(--ui-panel-hover);
-  border-left-width: 8px;
 }
 #upgrade-reroll:active { transform: translateY(2px); }
 #upgrade-reroll:focus-visible {

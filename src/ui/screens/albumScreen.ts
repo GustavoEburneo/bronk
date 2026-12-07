@@ -67,7 +67,7 @@ export function createAlbumScreen(parent: HTMLElement, meta: MetaStore, onBack: 
     const wm = el('div', 'album-watermark', null);
     wm.setAttribute('aria-hidden', 'true');
     icons.forEach((icon, i) => wm.append(el('span', `wm-icon wm-${i}`, icon)));
-    if (withLogo) wm.append(el('span', 'wm-logo', 'COPA DO CAOS'));
+    if (withLogo) wm.append(el('span', 'wm-logo', 'COLEÇÃO DO CAOS'));
     return wm;
   }
   const icons = types.map((t) => t.icon);
@@ -76,7 +76,7 @@ export function createAlbumScreen(parent: HTMLElement, meta: MetaStore, onBack: 
   const pageLeft = el('div', 'album-page album-page-left', null);
   pageLeft.append(
     watermark(icons.slice(0, 3), false),
-    el('p', 'album-page-title', 'Seleção Bichos da Rua'),
+    el('p', 'album-page-title', 'Turma Bichos da Rua'),
     counter,
     leftGrid,
     el('span', 'album-page-num', '12'),
@@ -137,7 +137,7 @@ export function createAlbumScreen(parent: HTMLElement, meta: MetaStore, onBack: 
         );
       } else {
         // Último degrau: set completo — flâmula de craque garantido.
-        card.append(el('span', 'card-chosen', 'CRAQUE!'), el('span', 'album-next', 'bônus no talo'));
+        card.append(el('span', 'card-chosen', 'BRILHANTE!'), el('span', 'album-next', 'bônus no talo'));
       }
 
       (index < mid ? leftGrid : rightGrid).append(card);

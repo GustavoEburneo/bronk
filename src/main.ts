@@ -1,11 +1,10 @@
-// Fonte da UI (decisão 2026-11-26, "placar esportivo BR"): Barlow Condensed
-// EMBARCADA via fontsource — o Vite empacota os woff2, zero CDN em runtime.
-// Só os pesos usados pelo tema (500 corpo, 600 botões/chips, 700 números,
-// 700 itálico letreiros) para segurar o bundle.
+// Fontes da UI, EMBARCADAS via fontsource (o Vite empacota os woff2, zero CDN
+// em runtime). Tema "lambe-lambe de mercadinho" (2026-12-06): corpo em Barlow
+// Condensed (500/600) e TODO peso 700 em Bangers, a letra de cartaz — o
+// mapeamento vive em theme/cartaz.css.
 import '@fontsource/barlow-condensed/500.css';
 import '@fontsource/barlow-condensed/600.css';
-import '@fontsource/barlow-condensed/700.css';
-import '@fontsource/barlow-condensed/700-italic.css';
+import './theme/cartaz.css';
 import { injectUiTokensOnce } from './theme/tokens';
 import type { GameData } from './data/tables';
 import { gameData } from './data/tables';
@@ -53,7 +52,9 @@ import { createControlsHint } from './ui/controlsHint';
 import type { ScreenFlowEntry } from './ui/screens/screenFlow';
 import { createScreenFlow } from './ui/screens/screenFlow';
 import type { RunRecord } from './meta/metaStore';
-import { createMetaStore } from './meta/metaStore';
+import { createMetaStore, META_STORAGE_KEY, resolveLocalStorage } from './meta/metaStore';
+import { createAccount } from './net/account';
+import { supabase } from './net/supabaseClient';
 import { createSettingsStore } from './meta/settingsStore';
 import { buildRunCeremony } from './meta/runCeremony';
 import { createRunSignalReader } from './sim/runSignals';
@@ -193,7 +194,24 @@ let lastLongFrameLogAt = Number.NEGATIVE_INFINITY;
 let lastPhase = '';
 // Cofre de meta-progressão (bananas + talentos), vida do APP como o renderer:
 // carregado uma vez do localStorage; loja compra e fim de run credita via API.
-const meta = createMetaStore(data);
+// Conta (2026-12-06): com o backend configurado, o cofre grava num storage
+// que avisa a sincronização; sem ele (testes, harness) é o localStorage puro.
+// Quando o save da conta substitui o local, o cofre já carregado fica velho:
+// recarrega a página — no menu na hora, numa partida só ao voltar ao menu.
+let reloadForCloudSave = false;
+const account =
+  supabase === null
+    ? undefined
+    : createAccount({
+        client: supabase,
+        base: resolveLocalStorage(),
+        saveKey: META_STORAGE_KEY,
+        onAdopt() {
+          if (appState === 'menu') window.location.reload();
+          else reloadForCloudSave = true;
+        },
+      });
+const meta = createMetaStore(data, account?.storage ?? undefined);
 // ?liberar=1: abre todo personagem e mapa nas telas, só nesta sessão.
 if (params.get('liberar') === '1') meta.unlockEverything();
 const bananasOverride = readNumber(params, 'bananas');
@@ -284,7 +302,7 @@ const flow = createScreenFlow((picked) => {
     const challenge = todaysChallenge();
     startMatch({ characterId: challenge.characterId, mapId: challenge.mapId }, challenge);
   },
-});
+}, account);
 
 const overlay = createDeathOverlay(
   () => {
@@ -638,6 +656,11 @@ function returnToMenu(entry: ScreenFlowEntry = 'character'): void {
   hudElement.hidden = true;
 
   appState = 'menu';
+  // O save da conta chegou durante a partida: agora dá para recarregar.
+  if (reloadForCloudSave) {
+    window.location.reload();
+    return;
+  }
   flow.show(entry);
   logEvent('partida encerrada: de volta ao menu');
 }

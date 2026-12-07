@@ -1,19 +1,25 @@
 /**
  * Base compartilhada das telas de menu (início → personagem → mapa) E das
- * peças visuais do tema "placar esportivo BR" (decisão 2026-11-26, substitui
- * o panfleto/Comic Sans de 2026-11-16).
+ * peças visuais do tema "LAMBE-LAMBE DE MERCADINHO" (decisão 2026-12-06,
+ * substitui o "placar esportivo BR" de 2026-11-26 — mesma direção dos ícones
+ * de `itemArt.ts`).
  *
  * As CORES vivem em `:root` (src/theme/tokens.ts, injetado no boot pelo main)
- * — aqui ficam as CLASSES. As classes `.sb-*` ("scoreboard") são o vocabulário
- * compartilhado do tema e NÃO são escopadas a `#screens` de propósito: HUD e
- * overlays (que vivem fora de `#screens`) as reutilizam chamando
- * `injectScreenThemeOnce()`.
+ * — aqui ficam as CLASSES. As classes `.sb-*` são o vocabulário compartilhado
+ * do tema (o prefixo é herança do placar; hoje leia "sticker/banca") e NÃO são
+ * escopadas a `#screens` de propósito: HUD e overlays (que vivem fora de
+ * `#screens`) as reutilizam chamando `injectScreenThemeOnce()`.
  *
- * REGRA DA CASA do painel chanfrado: `clip-path` CORTA `box-shadow` e
- * `outline`. Então: profundidade = `filter: drop-shadow(...)` (aplica DEPOIS
- * do clip — só em peça estática, nunca em painel repintado por frame como a
- * HUD: o filter re-rasteriza a cada repaint); foco = anel INTERNO
- * `box-shadow: inset ...` (inset sobrevive ao clip) + clareada de fundo.
+ * RECEITA DO PAINEL (vale para CSS local de módulo também):
+ *  - papel claro (`--ui-panel`) com tinta preta (`--ui-text`);
+ *  - contorno de pincel atômico: `border: var(--ui-line) solid var(--ui-edge)`
+ *    + `border-radius: var(--ui-wobble)` (o canto torto de quem cortou à mão);
+ *  - cor FORA DE REGISTRO: `box-shadow: var(--ui-off) var(--ui-<cor>)` — a
+ *    sombra dura colorida é a "tinta que escapou" e substitui a antiga barra
+ *    de acento à esquerda;
+ *  - foco = anel INTERNO `box-shadow: inset ...` + clareada de fundo.
+ * Texto de destaque sobre papel é VERMELHO-OFERTA (`--ui-red`); amarelo é cor
+ * de fundo/etiqueta, nunca de letra (não lê em papel).
  *
  * Mesmo mecanismo de construção dos overlays (ver upgradeOverlay): DOM e CSS
  * nascem nos módulos, nada no index.html. As telas são DOM por cima do
@@ -91,27 +97,20 @@ export function swallowEnterRepeat(event: KeyboardEvent): boolean {
  */
 export const MEDIA_COMPACT = '(max-width: 640px), (max-height: 560px)';
 
-/**
- * Chanfro padrão do painel de placar (canto inferior direito cortado).
- * Interpolado onde o painel é recriado em CSS local de módulo.
- */
-export const SB_CHAMFER =
-  'polygon(0 0, 100% 0, 100% calc(100% - var(--ui-chamfer)), calc(100% - var(--ui-chamfer)) 100%, 0 100%)';
-
 const THEME_CSS = `
-/* ===== Vocabulário "placar esportivo BR" (compartilhado por telas, HUD e
-   overlays — nada aqui é escopado a #screens de propósito) ================ */
+/* ===== Vocabulário "lambe-lambe de mercadinho" (compartilhado por telas, HUD
+   e overlays — nada aqui é escopado a #screens de propósito) ============== */
 
-/* Painel de placar: o substituto único do antigo "papel grampeado". */
+/* Folha de cartaz: papel, contorno de pincel e cor fora de registro. */
 .sb-panel {
   position: relative;
   color: var(--ui-text);
   background: var(--ui-panel);
-  border: 1px solid var(--ui-edge);
-  border-left: 5px solid var(--ui-yellow);
-  clip-path: ${SB_CHAMFER};
+  border: var(--ui-line) solid var(--ui-edge);
+  box-shadow: var(--ui-off) var(--ui-yellow);
+  border-radius: var(--ui-wobble);
 }
-/* Fita diagonal BR no topo: a substituta do grampo. */
+/* Fita zebrada de obra no topo: é ela que "cola" a folha no muro. */
 .sb-panel::before {
   content: '';
   position: absolute;
@@ -123,44 +122,35 @@ const THEME_CSS = `
   opacity: 0.9;
   pointer-events: none;
 }
-.sb-green { border-left-color: var(--ui-green); }
-.sb-blue { border-left-color: var(--ui-blue); }
-/* Profundidade pós-clip (ver regra da casa no topo): só em peça ESTÁTICA. */
-.sb-raised { filter: drop-shadow(0 4px 0 rgba(0, 0, 0, 0.4)); }
+.sb-green { box-shadow: var(--ui-off) var(--ui-green); }
+.sb-blue { box-shadow: var(--ui-off) var(--ui-blue); }
+/* Folha mais "descolada" do muro: o fora-de-registro cresce. */
+.sb-raised { box-shadow: 8px 8px 0 0 var(--ui-ink); }
 
-/* Letreiro lower third (título de tela/overlay): itálico 700 caps deslizando. */
+/* Letreiro de oferta (título de tela/overlay): faixa amarela torta, letra de
+   cartaz e vermelho fora de registro. Entra "colada com um tapa". */
 .sb-title {
   margin: 0;
   position: relative;
-  padding: 10px 28px 12px;
-  font-size: clamp(26px, 5vw, 44px);
+  padding: 8px 30px 10px;
+  font-size: clamp(30px, 5.6vw, 52px);
   font-weight: 700;
-  font-style: italic;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.03em;
   line-height: 1.05;
-  color: var(--ui-text);
-  background: var(--ui-panel);
-  border: 1px solid var(--ui-edge);
-  border-left: 6px solid var(--ui-yellow);
-  clip-path: ${SB_CHAMFER};
-  animation: sb-slide-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-.sb-title::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 6px;
-  background: var(--ui-stripe);
-  pointer-events: none;
+  color: var(--ui-ink);
+  background: var(--ui-yellow);
+  border: var(--ui-line) solid var(--ui-edge);
+  border-radius: var(--ui-wobble);
+  box-shadow: 7px 7px 0 0 var(--ui-red);
+  transform: rotate(-1.6deg);
+  animation: sb-slide-in 260ms cubic-bezier(0.2, 1.5, 0.4, 1);
 }
 @keyframes sb-slide-in {
-  from { transform: translateX(-28px); opacity: 0; }
+  from { transform: rotate(-7deg) scale(1.25); opacity: 0; }
 }
 
-/* Chip do VAR: aviso/nota curta — amarelo com tinta escura. */
+/* Etiqueta de preço: aviso/nota curta — amarelo com tinta escura. */
 .sb-chip {
   padding: 4px 14px 5px;
   background: var(--ui-yellow);
@@ -168,40 +158,43 @@ const THEME_CSS = `
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.03em;
-  border-left: 4px solid var(--ui-green);
-  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%);
+  border: 2px solid var(--ui-edge);
+  border-radius: 3px 9px 4px 8px;
+  transform: rotate(-0.8deg);
 }
 
-/* Placa LED de 4º árbitro: "PRÓXIMA RODADA", "CONTRATADO"… */
+/* Plaquinha preta de giz: "EM BREVE", "ESGOTADO"… */
 .sb-stamp {
   padding: 4px 10px;
   background: var(--ui-led-bg);
   color: var(--ui-led);
-  border: 1px solid var(--ui-edge);
+  border: var(--ui-line) solid var(--ui-edge);
   font-size: 13px;
   font-weight: 700;
   letter-spacing: 0.14em;
   text-transform: uppercase;
 }
 
-/* Bandeirinha de escanteio: flâmula com ponta ("ÚLTIMO LANCE!", "TITULAR!"). */
+/* Splash de oferta: selo torto ("ÚLTIMA CHANCE!", "É ESSE!"). */
 .sb-flag {
-  padding: 4px 20px 4px 10px;
-  background: var(--ui-yellow);
-  color: var(--ui-ink);
+  padding: 4px 12px;
+  background: var(--ui-red);
+  color: #fff;
   font-size: 12px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 50%, calc(100% - 12px) 100%, 0 100%);
+  border: 2px solid var(--ui-edge);
+  border-radius: 9px 3px 8px 4px;
+  transform: rotate(3deg);
 }
 .sb-flag-green {
   background: var(--ui-green);
-  color: var(--ui-text);
+  color: #fff;
 }
 
-/* Botão de placar: caixa alta 600, chanfro, barra de acento que ALARGA no
-   hover (feedback por forma, não só cor; o deslize de 3px é proposital). */
+/* Botão de cartaz: caixa alta, papel com cor fora de registro. No hover a
+   folha "descola" (sobe e a sombra cresce); no clique, gruda de volta. */
 .sb-btn {
   font: inherit;
   font-weight: 600;
@@ -209,17 +202,17 @@ const THEME_CSS = `
   letter-spacing: 0.05em;
   color: var(--ui-text);
   background: var(--ui-panel);
-  border: 1px solid var(--ui-edge);
-  border-left: 5px solid var(--ui-yellow);
-  clip-path: ${SB_CHAMFER};
+  border: var(--ui-line) solid var(--ui-edge);
+  box-shadow: var(--ui-off) var(--ui-yellow);
+  border-radius: var(--ui-wobble);
   cursor: pointer;
 }
 .sb-btn:hover {
   background: var(--ui-panel-hover);
-  border-left-width: 8px;
+  transform: translate(-2px, -2px) rotate(-0.6deg);
 }
-/* Press: a peça afunda 2px — resposta imediata a clique/toque em TODO botão
-   do tema (telas e overlays). Só transform: nada de layout. */
+/* Press: a folha gruda no muro (anda para cima da própria sombra) — resposta
+   imediata a clique/toque em TODO botão do tema. Só transform: nada de layout. */
 .sb-btn:active,
 .screen-primary:active,
 .screen-back:active,
@@ -229,9 +222,9 @@ const THEME_CSS = `
 #death-overlay button:active,
 #orelhao-overlay button:active,
 #scratch-overlay button:active {
-  transform: translateY(2px);
+  transform: translate(3px, 3px);
 }
-/* Foco em peça chanfrada: anel INTERNO (outline morreria no clip). */
+/* Foco: anel INTERNO azul-bic + papel amarelado. */
 .sb-btn:focus-visible,
 .sb-panel:focus-visible {
   outline: none;
@@ -259,16 +252,12 @@ const THEME_CSS = `
   color: var(--ui-text);
   font-weight: 500;
   text-align: center;
-  /* Estádio à noite (opaco: em menu nada do canvas aparece): arquibancada
-     sutil em linhas horizontais + faixa BR translúcida cruzando + gradiente. */
+  /* Muro de lambe-lambe (opaco: em menu nada do canvas aparece): retícula de
+     impressão barata + raios de "oferta" saindo do centro + tinta amarelo-ovo. */
   background:
-    linear-gradient(115deg,
-      transparent 0 56%,
-      rgba(0, 155, 58, 0.09) 56% 64%,
-      rgba(255, 212, 0, 0.07) 64% 68%,
-      rgba(11, 78, 162, 0.10) 68% 78%,
-      transparent 78%),
-    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.025) 0 3px, transparent 3px 26px),
+    var(--ui-halftone) 0 0 / 8px 8px,
+    repeating-conic-gradient(from 0deg at 50% 42%,
+      rgba(228, 32, 42, 0.13) 0deg 9deg, transparent 9deg 18deg),
     linear-gradient(180deg, var(--ui-bg-1) 0%, var(--ui-bg-0) 100%);
 }
 #screens[hidden] { display: none; }
@@ -287,38 +276,28 @@ const THEME_CSS = `
 }
 #screens .screen[hidden] { display: none; }
 
-/* Título de tela = letreiro lower third (mesma receita do .sb-title). */
+/* Título de tela = letreiro de oferta (mesma receita do .sb-title). */
 .screen-title {
   margin: 0;
   position: relative;
-  padding: 10px 28px 12px;
-  font-size: clamp(26px, 5vw, 44px);
+  padding: 8px 30px 10px;
+  font-size: clamp(30px, 5.6vw, 52px);
   font-weight: 700;
-  font-style: italic;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.03em;
   line-height: 1.05;
-  color: var(--ui-text);
-  background: var(--ui-panel);
-  border: 1px solid var(--ui-edge);
-  border-left: 6px solid var(--ui-yellow);
-  clip-path: ${SB_CHAMFER};
-  animation: sb-slide-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-.screen-title::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 6px;
-  background: var(--ui-stripe);
-  pointer-events: none;
+  color: var(--ui-ink);
+  background: var(--ui-yellow);
+  border: var(--ui-line) solid var(--ui-edge);
+  border-radius: var(--ui-wobble);
+  box-shadow: 7px 7px 0 0 var(--ui-red);
+  transform: rotate(-1.6deg);
+  animation: sb-slide-in 260ms cubic-bezier(0.2, 1.5, 0.4, 1);
 }
 
-.screen-hint { margin: 0; font-size: 17px; color: var(--ui-text-dim); }
+.screen-hint { margin: 0; font-size: 17px; font-weight: 600; color: var(--ui-text); }
 
-/* Linha de aviso (ex.: mapa bloqueado): chip do VAR, sempre reserva altura. */
+/* Linha de aviso (ex.: mapa bloqueado): etiqueta de preço, sempre reserva altura. */
 .screen-status {
   margin: 0;
   min-height: 1.8em;
@@ -331,8 +310,9 @@ const THEME_CSS = `
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.03em;
-  border-left: 4px solid var(--ui-green);
-  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%);
+  border: 2px solid var(--ui-edge);
+  border-radius: 3px 9px 4px 8px;
+  transform: rotate(-0.8deg);
 }
 
 .screen-cards {
@@ -343,7 +323,7 @@ const THEME_CSS = `
   max-width: 1100px;
 }
 
-/* Card de seleção: painel de placar (reto — o torto morreu com o panfleto). */
+/* Card de seleção: folha de oferta colada no muro — cada uma torta de um jeito. */
 .screen-card {
   position: relative;
   display: flex;
@@ -352,18 +332,18 @@ const THEME_CSS = `
   gap: 8px;
   width: clamp(180px, 26vw, 260px);
   min-height: 170px;
-  padding: 20px 14px 18px; /* topo maior: a fita BR ocupa 6px */
+  padding: 20px 14px 18px; /* topo maior: a fita zebrada ocupa 6px */
   font: inherit;
   font-weight: 500;
   color: var(--ui-text);
   background: var(--ui-panel);
-  border: 1px solid var(--ui-edge);
-  border-left: 5px solid var(--ui-yellow);
-  clip-path: ${SB_CHAMFER};
+  border: var(--ui-line) solid var(--ui-edge);
+  box-shadow: var(--ui-off) var(--ui-yellow);
+  border-radius: var(--ui-wobble);
   cursor: pointer;
   transition: background-color 0.12s ease-out, transform 0.08s ease-out;
 }
-.screen-card::before { /* fita BR no topo (ex-grampo) */
+.screen-card::before { /* fita zebrada no topo */
   content: '';
   position: absolute;
   top: 0;
@@ -373,14 +353,17 @@ const THEME_CSS = `
   background: var(--ui-stripe);
   pointer-events: none;
 }
-/* As variações de "papel" viram variações da barra de acento. */
-.card-paper-1 { border-left-color: var(--ui-green); }
-.card-paper-2 { border-left-color: var(--ui-blue); }
+/* Três folhas, três tintas fora de registro e três tortos. */
+.screen-cards .screen-card:nth-child(3n + 1) { transform: rotate(-1.2deg); }
+.screen-cards .screen-card:nth-child(3n + 2) { transform: rotate(0.9deg); }
+.screen-cards .screen-card:nth-child(3n) { transform: rotate(-0.4deg); }
+.card-paper-1 { box-shadow: var(--ui-off) var(--ui-green); }
+.card-paper-2 { box-shadow: var(--ui-off) var(--ui-blue); }
 .screen-cards .screen-card:not(.locked):hover {
   background: var(--ui-panel-hover);
-  border-left-width: 8px;
+  transform: translate(-3px, -3px) rotate(0deg);
 }
-/* Foco: anel interno (outline morre no clip-path — regra da casa). */
+/* Foco: anel interno azul-bic. */
 .screen-card:focus-visible {
   outline: none;
   box-shadow: inset 0 0 0 3px var(--ui-focus);
@@ -410,10 +393,10 @@ const THEME_CSS = `
   color: var(--ui-text-dim);
 }
 
-/* Card selecionado: barra verde larga + fundo de linha de tabela + flâmula. */
+/* Card selecionado: papel amarelo, verde fora de registro e o selo "É ESSE". */
 .screen-card.selected {
-  background: var(--ui-panel-2);
-  border-left: 8px solid var(--ui-green);
+  background: var(--ui-yellow);
+  box-shadow: 8px 8px 0 0 var(--ui-green);
 }
 .card-chosen {
   position: absolute;
@@ -426,14 +409,19 @@ const THEME_CSS = `
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 50%, calc(100% - 12px) 100%, 0 100%);
+  padding: 4px 12px;
+  color: #fff;
+  border: 2px solid var(--ui-edge);
+  border-radius: 9px 3px 8px 4px;
+  transform: rotate(4deg);
 }
 
-/* Card bloqueado: painel "fora da rodada" + placa LED do 4º árbitro. */
+/* Card bloqueado: papel desbotado + plaquinha de giz "EM FALTA". */
 .screen-card.locked {
   background: var(--ui-locked);
   color: var(--ui-locked-text);
-  border-left-color: var(--ui-edge);
+  box-shadow: none;
+  border-style: dashed;
   cursor: not-allowed;
 }
 .screen-card.locked::before { opacity: 0.25; }
@@ -444,7 +432,7 @@ const THEME_CSS = `
   padding: 4px 10px;
   background: var(--ui-led-bg);
   color: var(--ui-led);
-  border: 1px solid var(--ui-edge);
+  border: var(--ui-line) solid var(--ui-edge);
   font-size: 13px;
   font-weight: 700;
   letter-spacing: 0.14em;
@@ -456,7 +444,7 @@ const THEME_CSS = `
   75% { transform: translateX(6px); }
 }
 
-/* Botões de painel (CONFIRMAR/Voltar): botão de placar. */
+/* Botões de painel (CONFIRMAR/Voltar): botão de cartaz. */
 .screen-primary,
 .screen-back {
   font: inherit;
@@ -465,15 +453,15 @@ const THEME_CSS = `
   letter-spacing: 0.05em;
   color: var(--ui-text);
   background: var(--ui-panel);
-  border: 1px solid var(--ui-edge);
-  border-left: 5px solid var(--ui-yellow);
-  clip-path: ${SB_CHAMFER};
+  border: var(--ui-line) solid var(--ui-edge);
+  box-shadow: var(--ui-off) var(--ui-yellow);
+  border-radius: var(--ui-wobble);
   cursor: pointer;
 }
 .screen-primary:hover,
 .screen-back:hover {
   background: var(--ui-panel-hover);
-  border-left-width: 8px;
+  transform: translate(-2px, -2px);
 }
 .screen-primary:focus-visible,
 .screen-back:focus-visible {
@@ -485,8 +473,9 @@ const THEME_CSS = `
 .screen-primary {
   font-size: 20px;
   padding: 14px 40px;
-  border-left-color: var(--ui-green);
-  filter: drop-shadow(0 4px 0 rgba(0, 0, 0, 0.4));
+  font-weight: 700;
+  background: var(--ui-yellow);
+  box-shadow: 7px 7px 0 0 var(--ui-green);
 }
 .primary-label { display: block; }
 .primary-sub {
@@ -506,38 +495,40 @@ const THEME_CSS = `
   padding: 8px 16px;
 }
 
-/* Escudo do clube na tela de início: painel com a ponta de escudo embaixo. */
+/* Cartaz da tela de início: o lambe-lambe do jogo, torto e com a fita zebrada. */
 .start-poster {
   position: relative;
-  padding: 30px 56px 52px;
-  color: var(--ui-text);
-  background: var(--ui-panel);
-  border: 1px solid var(--ui-edge);
-  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 34px), 50% 100%, 0 calc(100% - 34px));
-  filter: drop-shadow(0 5px 0 rgba(0, 0, 0, 0.4));
+  padding: 26px 56px 30px;
+  color: var(--ui-ink);
+  background: var(--ui-yellow);
+  border: 4px solid var(--ui-edge);
+  border-radius: var(--ui-wobble);
+  box-shadow: 10px 10px 0 0 var(--ui-red);
+  transform: rotate(-2.2deg);
 }
-.start-poster::before { /* fita BR larga: a faixa do escudo */
+.start-poster::before {
   content: '';
   position: absolute;
   top: 0;
   left: 0;
   right: 0;
-  height: 9px;
+  height: 10px;
   background: var(--ui-stripe);
   pointer-events: none;
 }
 .start-title {
   margin: 0;
-  font-size: clamp(44px, 10vw, 88px);
+  font-size: clamp(52px, 12vw, 108px);
   font-weight: 700;
-  font-style: italic;
-  line-height: 1.05;
-  letter-spacing: 0.02em;
-  color: var(--ui-yellow);
-  text-shadow: 4px 4px 0 rgba(0, 0, 0, 0.35);
+  line-height: 1;
+  letter-spacing: 0.03em;
+  color: var(--ui-red);
+  -webkit-text-stroke: 3px var(--ui-ink);
+  paint-order: stroke fill;
+  text-shadow: 6px 6px 0 var(--ui-ink);
 }
 
-/* Coluna de botões do início: lower thirds empilhados, retos. */
+/* Coluna de botões do início: panfletos empilhados. */
 /* Desde 2026-12-03 (botão do desafio do dia): grade de 2 colunas — JOGAR e
    DESAFIO ocupam a linha inteira, os secundários ficam 2×2. Cabe em 720p. */
 .menu-column {
@@ -551,21 +542,21 @@ const THEME_CSS = `
 .menu-btn {
   width: clamp(220px, 32vw, 300px);
   min-height: 0;
-  padding: 18px 18px 13px; /* topo maior: a fita BR ocupa 6px */
+  padding: 18px 18px 13px; /* topo maior: a fita zebrada ocupa 6px */
   gap: 4px;
   justify-content: center;
 }
 .menu-btn .card-key { margin-top: 0; }
-/* JOGAR: o único funcional — maior por forma (barra verde larga), não só cor. */
-.menu-play { border-left: 8px solid var(--ui-green); padding-top: 22px; padding-bottom: 16px; }
-.menu-play .card-name { font-size: 34px; color: var(--ui-yellow); letter-spacing: 0.08em; }
+/* JOGAR: o cartaz principal — amarelo, maior e com verde fora de registro. */
+.menu-play { background: var(--ui-yellow); box-shadow: 8px 8px 0 0 var(--ui-green); padding-top: 22px; padding-bottom: 16px; }
+.menu-play .card-name { font-size: 40px; color: var(--ui-red); letter-spacing: 0.08em; }
 /* Desafio do dia: segundo botão, com o combo e o melhor resultado. */
-.menu-daily { border-left: 8px solid var(--ui-blue); }
-.menu-daily .daily-best { color: var(--ui-yellow); }
+.menu-daily { box-shadow: 8px 8px 0 0 var(--ui-blue); }
+.menu-daily .daily-best { color: var(--ui-red); }
 /* Botão compacto: a placa sobe para o canto e não cobre o rótulo. */
 .menu-btn .card-stamp { top: -10px; right: -8px; font-size: 12px; }
 
-/* Placa de patrocínio da transmissão (a caixinha do Pix do dev): painel no
+/* Caixinha do Pix do dev (o "aceita-se gorjeta" do balcão): painel no
    canto inferior direito. GRANDE e em destaque desde 2026-12-04 (pedido do
    autor: "muito mais visível") — moldura amarela, botão largo e um pulso de
    brilho. Fixa: não rola junto e não cria scroll horizontal. */
@@ -574,25 +565,28 @@ const THEME_CSS = `
   right: 18px;
   bottom: 18px;
   box-sizing: border-box;
-  width: 340px;
+  /* Largura = o que SOBRA à direita da coluna de botões (614px, centrada):
+     a caixinha encolhe antes de encostar nos botões — o menu nunca é
+     empurrado para o lado por causa dela. */
+  width: clamp(170px, calc((100vw - 614px) / 2 - 32px), 340px);
   padding: 22px 18px 14px;
   color: var(--ui-text);
   background: var(--ui-panel);
-  border: 2px solid var(--ui-yellow);
-  border-left: 8px solid var(--ui-yellow);
+  border: var(--ui-line) solid var(--ui-edge);
+  border-radius: var(--ui-wobble);
   font-size: 18px;
   line-height: 1.25;
   text-align: center;
   animation: dev-box-pulse 2.4s ease-in-out infinite;
 }
 @keyframes dev-box-pulse {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(255, 212, 0, 0), 0 6px 18px rgba(0, 0, 0, 0.5); }
-  50% { box-shadow: 0 0 22px 3px rgba(255, 212, 0, 0.45), 0 6px 18px rgba(0, 0, 0, 0.5); }
+  0%, 100% { box-shadow: 5px 5px 0 0 var(--ui-green); transform: rotate(1.2deg); }
+  50% { box-shadow: 9px 9px 0 0 var(--ui-green); transform: rotate(-0.6deg); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .dev-box { animation: none; box-shadow: 0 0 14px 2px rgba(255, 212, 0, 0.3); }
+  .dev-box { animation: none; box-shadow: 6px 6px 0 0 var(--ui-green); }
 }
-.dev-box::before { /* fita BR, como nos demais painéis */
+.dev-box::before { /* fita zebrada, como nos demais painéis */
   content: '';
   position: absolute;
   top: 0;
@@ -603,7 +597,7 @@ const THEME_CSS = `
   pointer-events: none;
 }
 .dev-invite { margin: 0 0 12px; font-weight: 700; }
-/* Botão de copiar: verde de "contratação fechada". */
+/* Botão de copiar: verde de "negócio fechado". */
 .dev-copy {
   font: inherit;
   font-size: 19px;
@@ -613,9 +607,9 @@ const THEME_CSS = `
   width: 100%;
   padding: 13px 12px;
   background: var(--ui-green);
-  color: var(--ui-text);
-  border: 1px solid var(--ui-green-deep);
-  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%);
+  color: #fff;
+  border: var(--ui-line) solid var(--ui-edge);
+  border-radius: var(--ui-wobble);
   cursor: pointer;
 }
 .dev-copy:hover { background: var(--ui-green-deep); }
@@ -632,7 +626,7 @@ const THEME_CSS = `
   font-family: monospace;
   color: var(--ui-led);
   background: var(--ui-led-bg);
-  border: 1px solid var(--ui-edge);
+  border: var(--ui-line) solid var(--ui-edge);
 }
 .dev-caption { margin: 10px 0 0; font-size: 15px; min-height: 1.2em; color: var(--ui-text-dim); }
 
@@ -647,8 +641,9 @@ const THEME_CSS = `
      + aviso caberem sem rolagem; a placa de patrocínio encolhe para não
      cobrir os botões — mesma decisão do GDD (reduzir, não mover). */
   .start-poster { padding: 8px 28px 26px; }
-  /* padding-right: desloca a grade para a esquerda, livrando a placa do Pix. */
-  .menu-column { gap: 8px; padding-right: 150px; }
+  /* A grade fica CENTRADA (2026-12-06: o padding-right que a empurrava para a
+     esquerda saiu); quem cede espaço é a caixinha do Pix, que encolhe. */
+  .menu-column { gap: 8px; }
   .menu-btn { width: clamp(170px, 28vw, 208px); min-height: 44px; padding: 11px 12px 6px; }
   .menu-btn .card-name { font-size: 16px; }
   .menu-btn .card-key { font-size: 11px; padding-top: 3px; }
@@ -656,10 +651,28 @@ const THEME_CSS = `
   .menu-play .card-name { font-size: 24px; }
   /* Celular deitado: JOGAR e DESAFIO lado a lado (a altura é o recurso raro). */
   .menu-play, .menu-daily { grid-column: auto; justify-self: stretch; }
-  .dev-box { right: 8px; bottom: 8px; width: 224px; padding: 16px 10px 8px; font-size: 13.5px; }
+  .dev-box {
+    right: 8px;
+    bottom: 8px;
+    /* coluna compacta = 2 botões de até 208px + 8px de vão */
+    width: clamp(132px, calc((100vw - 424px) / 2 - 16px), 224px);
+    padding: 16px 10px 8px;
+    font-size: 13.5px;
+  }
   .dev-invite { margin-bottom: 8px; }
   .dev-copy { font-size: 13.5px; padding: 9px 8px; }
   .dev-caption { font-size: 11.5px; margin-top: 6px; }
+}
+/* Caixinha estreita (janela média): a letra acompanha para não estourar. */
+@media (max-width: 1240px) {
+  .dev-box { font-size: 14.5px; padding: 18px 10px 10px; }
+  .dev-copy { font-size: 14.5px; padding: 10px 8px; }
+  .dev-caption { font-size: 12.5px; }
+}
+/* Janela estreita mas ALTA (tablet em pé): não há lateral livre — a caixinha
+   sai do canto e vai para o fim da coluna, como no celular em pé. */
+@media (max-width: 1000px) and (min-height: 561px) {
+  .dev-box { position: static; width: 100%; max-width: 380px; margin-top: 14px; flex-shrink: 0; }
 }
 /* Celular EM PÉ (2026-12-03): a grade de dois botões de largura fixa vazava
    pela esquerda. Aqui ela ocupa a largura da tela (colunas iguais), JOGAR e

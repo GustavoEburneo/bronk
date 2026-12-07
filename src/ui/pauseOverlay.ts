@@ -8,8 +8,8 @@ import {
   injectStyleOnce,
   INPUT_GUARD_MS,
   MEDIA_COMPACT,
-  SB_CHAMFER,
 } from './screens/screenTheme';
+import { artIcon, richSpan, setRichText, upgradeCategory } from './itemArt';
 
 /**
  * Menu de pausa da run (GDD 2026-11-19): Esc (ou P) congela a sim — quem
@@ -27,7 +27,7 @@ import {
  * Mesmo contrato dos outros overlays: a UI lê o world e dispara ações via
  * callbacks — nunca mexe na simulação por dentro. DOM e CSS nascem aqui;
  * reutiliza as classes do tema de placar (screenTheme) para painéis e botões.
- * No tema "placar esportivo BR" (2026-11-26) a pausa é o VESTIÁRIO: o build
+ * No tema "lambe-lambe de mercadinho" (2026-12-06) a pausa é o CAFEZINHO: o build
  * vira a prancheta do técnico, os talentos viram flâmulas.
  */
 
@@ -64,11 +64,11 @@ export function createPauseOverlay(
   root.id = 'pause-overlay';
   root.setAttribute('role', 'dialog');
   root.setAttribute('aria-modal', 'true');
-  root.setAttribute('aria-label', 'Vestiário (pausa)');
+  root.setAttribute('aria-label', 'Pausa');
   root.hidden = true;
 
   // Letreiro lower third do tema; o texto novo entra como escrito (contrato).
-  const title = el('h1', 'sb-title pause-title', 'VESTIÁRIO');
+  const title = el('h1', 'sb-title pause-title', 'PAUSA PRO CAFEZINHO');
   const metaLine = el('p', 'pause-meta', '');
 
   // Mural do build: carta da habilidade + passivas + talentos, re-render no show.
@@ -80,7 +80,7 @@ export function createPauseOverlay(
     window.matchMedia?.('(pointer: coarse)').matches === true
       ? 'o botão ❚❚ também volta'
       : 'Esc também volta';
-  const resumeButton = actionButton('Voltar pro jogo', escHint, () => {
+  const resumeButton = actionButton('Voltar pra rua', escHint, () => {
     if (performance.now() < acceptInputAt) return;
     actions.resume();
   });
@@ -93,13 +93,13 @@ export function createPauseOverlay(
   });
   settingsButton.id = 'pause-settings-btn';
 
-  const endRunButton = actionButton('Apitar o fim', 'fecha a conta e mostra a súmula', () => {
+  const endRunButton = actionButton('Fechar a conta', 'encerra a run e mostra o cupom', () => {
     if (performance.now() < acceptInputAt) return;
     actions.endRun();
   });
   endRunButton.id = 'pause-end-run';
 
-  const exitButton = actionButton('Sair do estádio', 'as bananas vão pro cofre', () => {
+  const exitButton = actionButton('Ir embora', 'as bananas vão pro cofre', () => {
     if (performance.now() < acceptInputAt) return;
     actions.exitToMenu();
   });
@@ -137,7 +137,7 @@ export function createPauseOverlay(
   /** Volta ao menu de pausa. `focus` falso no hide(): overlay já está saindo. */
   function closeSettingsView(focus = true): void {
     settingsOpen = false;
-    title.textContent = 'VESTIÁRIO';
+    title.textContent = 'PAUSA PRO CAFEZINHO';
     build.hidden = false;
     column.hidden = false;
     settingsView.hidden = true;
@@ -146,9 +146,11 @@ export function createPauseOverlay(
 
   function render(world: World): void {
     const characterName = world.data.characters[world.characterIndex]?.name ?? '?';
-    metaLine.textContent =
+    setRichText(
+      metaLine,
       `${characterName} · ${formatRunTime(world.time)} de run · ` +
-      `nível ${world.player.level} · 🍌 ${world.bananasEarned} na mochila`;
+        `nível ${world.player.level} · 🍌 ${world.bananasEarned} na mochila`,
+    );
 
     const next = el('div', 'pause-build', null);
 
@@ -156,7 +158,7 @@ export function createPauseOverlay(
     const ability = ABILITY_DISPLAY[world.ability.kind];
     const skill = el('div', 'pause-skill', null);
     skill.append(
-      el('span', 'pause-skill-icon', ability.icon),
+      artIcon('pause-skill-icon', world.ability.kind, 'solto', ability.icon),
       el('span', 'pause-skill-name', ability.label),
       el(
         'span',
@@ -166,7 +168,7 @@ export function createPauseOverlay(
           `alcance ${formatNumber(world.stats.abilityRange)} u`,
       ),
     );
-    next.append(labeled('Jogada ensaiada', skill));
+    next.append(labeled('Golpe da casa', skill));
 
     // --- Passivas da run (melhorias com efeito contínuo e stack > 0). -------
     const passives = el('div', 'pause-passives', null);
@@ -181,17 +183,17 @@ export function createPauseOverlay(
         ? `×${stacks}/${def.maxStacks}`
         : `×${stacks}`;
       item.append(
-        el('span', 'pause-passive-head', `${def.icon} ${def.name} ${stackLabel}`),
+        richSpan('pause-passive-head', `${def.name} ${stackLabel}`, [def.id, upgradeCategory(def), def.icon]),
         el('span', 'pause-passive-line', def.effectLine),
       );
       passives.append(item);
     }
     if (passiveCount === 0) {
       passives.append(
-        el('p', 'pause-empty', 'Nenhuma passiva ainda — sobe de nível que o mercado abre.'),
+        el('p', 'pause-empty', 'Sacola vazia — sobe de nível que a oferta aparece.'),
       );
     }
-    next.append(labeled(`Entrosamento da partida (${passiveCount})`, passives));
+    next.append(labeled(`Na sacola desta run (${passiveCount})`, passives));
 
     // --- Talentos da loja (permanentes), só se houver algum comprado. -------
     const talentItems: HTMLElement[] = [];
@@ -199,14 +201,14 @@ export function createPauseOverlay(
       const rank = world.talentRanks[i] ?? 0;
       if (rank <= 0) continue;
       const def = world.data.talents[i]!;
-      const chip = el('span', 'pause-talent', `${def.icon} ${def.name} ×${rank}`);
+      const chip = richSpan('pause-talent', `${def.name} ×${rank}`, [def.id, 'talento', def.icon]);
       chip.title = def.effectLine;
       talentItems.push(chip);
     }
     if (talentItems.length > 0) {
       const talents = el('div', 'pause-talents', null);
       talents.append(...talentItems);
-      next.append(labeled('Elenco permanente (loja)', talents));
+      next.append(labeled('Comprado na banca (permanente)', talents));
     }
 
     build.replaceWith(next);
@@ -299,7 +301,7 @@ const PAUSE_CSS = `
   overflow: auto;
   /* Escurecida de transmissão sobre o jogo parado (tom do --ui-bg-0; o
      translúcido não tem token — mesma receita do upgradeOverlay). */
-  background: rgba(8, 11, 17, 0.8);
+  background: var(--ui-halftone) 0 0 / 7px 7px, var(--ui-veil);
   color: var(--ui-text);
   text-align: center;
 }
@@ -321,7 +323,7 @@ const PAUSE_CSS = `
   font-variant-numeric: tabular-nums;
   background: var(--ui-yellow);
   color: var(--ui-ink);
-  border-left: 4px solid var(--ui-green);
+  box-shadow: var(--ui-off) var(--ui-green);
   clip-path: polygon(0 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%);
 }
 
@@ -332,9 +334,9 @@ const PAUSE_CSS = `
   padding: 18px 18px 16px; /* topo maior: a fita BR ocupa 6px */
   background: var(--ui-panel);
   color: var(--ui-text);
-  border: 1px solid var(--ui-edge);
-  border-left: 5px solid var(--ui-yellow);
-  clip-path: ${SB_CHAMFER};
+  border: var(--ui-line) solid var(--ui-edge);
+  box-shadow: var(--ui-off) var(--ui-yellow);
+  border-radius: var(--ui-wobble);
   text-align: left;
 }
 .pause-build::before { /* fita BR no topo (a ex-posição do grampo) */
@@ -446,7 +448,7 @@ ${PAUSE_COMPACT_RULES}
 ${PAUSE_COMPACT_RULES}
 }
 /* Celular deitado: o mural empurrava os botões para fora da tela (só rolando
-   se achava o "Voltar pro jogo"). As ações sobem para antes do mural — a
+   se achava o "Voltar pra rua"). As ações sobem para antes do mural — a
    saída da pausa fica sempre à vista; o build segue logo abaixo, rolável. */
 @media (max-height: 480px) {
   #pause-overlay .pause-actions { order: 1; }

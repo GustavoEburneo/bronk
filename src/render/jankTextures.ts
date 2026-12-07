@@ -120,24 +120,181 @@ export function createCurbTexture(): THREE.CanvasTexture {
 }
 
 /** Pelo de capivara: base marrom com rabiscos curtos (riscos de caneta). */
-export function createFurTexture(): THREE.CanvasTexture {
-  const ctx = makeCanvas(64, 64);
+/**
+ * Pelo da capivara de quebrada: caramelo-ferrugem (claro o bastante para não
+ * sumir no asfalto). Mapeado num "loft" (u dá a volta no corpo, v vai do
+ * traseiro ao peito): `body` ganha o traseiro desbotado, barriga creme, lama,
+ * band-aid, cicatriz e a tatuagem torta de coração; `head` escurece rumo ao
+ * focinho; `plain` é só o pelo (patas).
+ */
+export function createFurTexture(kind: 'plain' | 'body' | 'head' = 'plain'): THREE.CanvasTexture {
+  const S = 128;
+  const ctx = makeCanvas(S, S);
   const rnd = makeRng(55);
 
-  ctx.fillStyle = '#8a5a3b';
-  ctx.fillRect(0, 0, 64, 64);
+  ctx.fillStyle = '#c9772e';
+  ctx.fillRect(0, 0, S, S);
 
-  ctx.lineWidth = 1;
-  for (let i = 0; i < 90; i++) {
-    ctx.strokeStyle = rnd() > 0.35 ? '#6e4630' : '#9d6c49';
-    const x = rnd() * 64;
-    const y = rnd() * 64;
+  if (kind === 'body') {
+    // Barriga creme (a parte de baixo do loft fica em u≈0,75).
+    ctx.fillStyle = '#e2a45c';
+    ctx.fillRect(S * 0.62, 0, S * 0.26, S);
+    // Traseiro desbotado (v≈0 = fundo do canvas, que vira o traseiro).
+    ctx.fillStyle = '#e9b46a';
+    ctx.fillRect(0, S * 0.8, S, S * 0.2);
+    ctx.fillStyle = '#dc9a4c';
+    for (let x = 0; x < S; x += 6) ctx.fillRect(x, S * 0.76 + rnd() * 4, 4, 6);
+    // Lombo mais escuro (faixa de cima, u≈0,25).
+    ctx.fillStyle = '#a85a1f';
+    ctx.fillRect(S * 0.2, 0, S * 0.1, S * 0.74);
+  } else if (kind === 'head') {
+    // Focinho escurece para a ponta (v≈1 = topo do canvas).
+    ctx.fillStyle = '#b0642a';
+    ctx.fillRect(0, 0, S, S * 0.3);
+    ctx.fillStyle = '#8f5226';
+    ctx.fillRect(0, 0, S, S * 0.16);
+    // Bochecha clara embaixo.
+    ctx.fillStyle = '#e2a45c';
+    ctx.fillRect(S * 0.62, S * 0.3, S * 0.26, S * 0.7);
+  }
+
+  // Pelo: risquinhos tortos.
+  ctx.lineWidth = 1.5;
+  for (let i = 0; i < 150; i++) {
+    const pick = rnd();
+    ctx.strokeStyle = pick > 0.6 ? '#b3641f' : pick > 0.25 ? '#dd8c3c' : '#a05a22';
+    const x = rnd() * S;
+    const y = rnd() * S;
     ctx.beginPath();
     ctx.moveTo(x, y);
-    ctx.lineTo(x + (rnd() - 0.5) * 6, y + 2 + rnd() * 5);
+    ctx.lineTo(x + (rnd() - 0.5) * 5, y + 3 + rnd() * 8);
     ctx.stroke();
   }
 
+  if (kind === 'body') {
+    // Lama respingada nos dois flancos, embaixo (u≈0,95 e u≈0,55).
+    ctx.fillStyle = '#4a2f1c';
+    for (const cx of [S * 0.97, S * 0.03, S * 0.55]) {
+      for (let i = 0; i < 4; i++) {
+        ctx.beginPath();
+        ctx.arc(cx + (rnd() - 0.5) * 9, S * (0.2 + rnd() * 0.5), 1.5 + rnd() * 3.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    // Band-aid em X no lombo esquerdo (u≈0,36).
+    ctx.save();
+    ctx.translate(S * 0.38, S * 0.36);
+    for (const angle of [0.6, -0.7]) {
+      ctx.save();
+      ctx.rotate(angle);
+      ctx.fillStyle = '#f3d2a8';
+      ctx.fillRect(-11, -3.5, 22, 7);
+      ctx.fillStyle = '#fff3df';
+      ctx.fillRect(-3.5, -3.5, 7, 7);
+      ctx.strokeStyle = '#8a5a3b';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(-11, -3.5, 22, 7);
+      ctx.restore();
+    }
+    ctx.restore();
+    // Cicatriz costurada no lombo direito (u≈0,12).
+    ctx.strokeStyle = '#5b2414';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(S * 0.08, S * 0.2);
+    ctx.lineTo(S * 0.15, S * 0.36);
+    ctx.stroke();
+    ctx.lineWidth = 1.5;
+    for (let i = 0; i < 4; i++) {
+      const x = S * (0.085 + i * 0.02);
+      const y = S * (0.215 + i * 0.045);
+      ctx.beginPath();
+      ctx.moveTo(x - 4, y + 2);
+      ctx.lineTo(x + 5, y - 2);
+      ctx.stroke();
+    }
+    // Tatuagem de cadeia no flanco direito traseiro: coração torto flechado.
+    ctx.save();
+    ctx.translate(S * 0.1, S * 0.58);
+    ctx.rotate(Math.PI / 2 - 0.25);
+    ctx.scale(1.05, 1.05);
+    ctx.fillStyle = '#1d2a55';
+    ctx.beginPath();
+    ctx.arc(-4.5, -3, 7.5, 0, Math.PI * 2);
+    ctx.arc(4.5, -3, 7.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(-12.5, -1);
+    ctx.lineTo(12.5, -1);
+    ctx.lineTo(0, 14);
+    ctx.fill();
+    ctx.fillStyle = '#c9212d';
+    ctx.beginPath();
+    ctx.arc(-4.5, -3, 5.5, 0, Math.PI * 2);
+    ctx.arc(4.5, -3, 5.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(-10, -1);
+    ctx.lineTo(10, -1);
+    ctx.lineTo(0, 11);
+    ctx.fill();
+    ctx.strokeStyle = '#1d2a55';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-14, 8);
+    ctx.lineTo(14, -9);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  return toCrudeTexture(ctx);
+}
+
+/** Corrente de camelô: elos alternados de "ouro" ao longo do u. */
+export function createGoldChainTexture(): THREE.CanvasTexture {
+  const ctx = makeCanvas(64, 8);
+  for (let i = 0; i < 16; i++) {
+    ctx.fillStyle = i % 2 === 0 ? '#ffd23a' : '#b97a08';
+    ctx.fillRect(i * 4, 0, 4, 8);
+  }
+  ctx.fillStyle = '#fff3a0';
+  ctx.fillRect(0, 2, 64, 2);
+  return toCrudeTexture(ctx);
+}
+
+/** Pingente do cordão: medalhão de "ouro" com um cifrão torto. */
+export function createMedalTexture(): THREE.CanvasTexture {
+  const ctx = makeCanvas(32, 32);
+  ctx.fillStyle = '#ffcf2e';
+  ctx.fillRect(0, 0, 32, 32);
+  ctx.strokeStyle = '#a86a00';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(2.5, 2.5, 27, 27);
+  ctx.fillStyle = '#7a4a00';
+  ctx.font = 'bold 22px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.save();
+  ctx.translate(16, 17);
+  ctx.rotate(-0.15);
+  ctx.fillText('$', 0, 0);
+  ctx.restore();
+  return toCrudeTexture(ctx);
+}
+
+/** Topete descolorido ("nevou"): platinado com a raiz escura aparecendo. */
+export function createBleachedHairTexture(): THREE.CanvasTexture {
+  const ctx = makeCanvas(16, 32);
+  const rnd = makeRng(77);
+  ctx.fillStyle = '#fff6b8';
+  ctx.fillRect(0, 0, 16, 32);
+  ctx.fillStyle = '#f2d75c';
+  for (let i = 0; i < 14; i++) ctx.fillRect(rnd() * 16, rnd() * 22, 1.5, 4 + rnd() * 6);
+  // Raiz por fazer (v≈0 = base do cone = fundo do canvas).
+  ctx.fillStyle = '#8a4d1d';
+  ctx.fillRect(0, 25, 16, 7);
+  ctx.fillStyle = '#c98a3a';
+  for (let x = 0; x < 16; x += 3) ctx.fillRect(x, 22 + rnd() * 3, 2, 4);
   return toCrudeTexture(ctx);
 }
 

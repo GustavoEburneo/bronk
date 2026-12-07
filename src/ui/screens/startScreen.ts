@@ -57,7 +57,7 @@ type MenuAction = (typeof MENU_BUTTONS)[number]['action'];
 /** Textos da caixinha do dev (chamada do Pix de 2026-11-18; convite reescrito
  * no tema "placar esportivo BR" em 2026-11-26: a caixinha virou a placa de
  * patrocínio da transmissão). */
-const DEV_INVITE = 'Patrocínio oficial da transmissão: paga um café pro dev.';
+const DEV_INVITE = 'Aceita-se gorjeta: paga um café pro dev.';
 const DEV_CAPTION = 'Pix, e o troco é seu.';
 const DEV_COPY_LABEL = '💸 Copiar Pix copia e cola';
 const DEV_COPIED = 'Copiado! Cola no app do banco. ☕';
@@ -100,6 +100,13 @@ export interface StartScreenCallbacks {
    */
   describeDaily?(): DailyCard;
   onDaily?(): void;
+  /**
+   * Conta do jogador (2026-12-06): `describeAccount` dá o rótulo do botão do
+   * canto ("Entrar" ou o apelido), relido a cada `show()`; `onAccount` abre a
+   * tela de conta. Ausentes (build sem backend) = menu sem o botão.
+   */
+  describeAccount?(): string;
+  onAccount?(): void;
 }
 
 /** Textos do botão do desafio do dia (quem monta é o integrador). */
@@ -128,7 +135,7 @@ export function createStartScreen(parent: HTMLElement, callbacks: StartScreenCal
   const poster = el('div', 'start-poster', null);
   poster.append(el('h1', 'start-title', 'BRonk'));
 
-  const hint = el('p', 'screen-hint', 'Escolha sua jogada.');
+  const hint = el('p', 'screen-hint', 'Só hoje, só aqui: pancadaria a preço de banana.');
 
   let visible = false;
   let acceptInputAt = 0;
@@ -192,7 +199,7 @@ export function createStartScreen(parent: HTMLElement, callbacks: StartScreenCal
     dailyButton.className = 'screen-card menu-btn menu-daily';
     const dailyCombo = el('span', 'card-key', '');
     const dailyBest = el('span', 'card-key daily-best', '');
-    dailyButton.append(el('span', 'card-name', '📅 DESAFIO DO DIA'), dailyCombo, dailyBest);
+    dailyButton.append(el('span', 'card-name', 'DESAFIO DO DIA'), dailyCombo, dailyBest);
     dailyButton.addEventListener('click', guarded(callbacks.onDaily));
     buttons[0]!.after(dailyButton);
     buttons.splice(1, 0, dailyButton);
@@ -253,6 +260,21 @@ export function createStartScreen(parent: HTMLElement, callbacks: StartScreenCal
   contact.append(bugLink, feedbackLink);
   root.append(contact);
 
+  // Canto superior DIREITO: conta do jogador — mesma mini-placa do contato.
+  let refreshAccount: (() => void) | null = null;
+  if (callbacks.describeAccount !== undefined && callbacks.onAccount !== undefined) {
+    const describeAccount = callbacks.describeAccount;
+    const accountButton = document.createElement('button');
+    accountButton.type = 'button';
+    accountButton.id = 'account-btn';
+    accountButton.className = 'contact-link account-corner';
+    accountButton.addEventListener('click', guarded(callbacks.onAccount));
+    root.append(accountButton);
+    refreshAccount = () => {
+      accountButton.textContent = `👤 ${describeAccount()}`;
+    };
+  }
+
   parent.append(root);
 
   // Sem atalhos (interação só por clique — 2026-11-23); o listener fica só
@@ -269,6 +291,7 @@ export function createStartScreen(parent: HTMLElement, callbacks: StartScreenCal
       visible = true;
       acceptInputAt = performance.now() + INPUT_GUARD_MS;
       refreshDaily?.();
+      refreshAccount?.();
       root.hidden = false;
       buttons[0]!.focus({ preventScroll: true });
     },
@@ -305,14 +328,13 @@ const CONTACT_CSS = `
   text-transform: uppercase;
   letter-spacing: 0.04em;
   text-decoration: none;
-  border: 1px solid var(--ui-edge);
-  border-left: 4px solid var(--ui-blue);
+  border: var(--ui-line) solid var(--ui-edge);
+  box-shadow: var(--ui-off) var(--ui-blue);
   clip-path: polygon(0 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%);
 }
 /* Hover por forma (barra alarga) + fundo, como os botões de placar do tema. */
 .contact-link:hover {
   background: var(--ui-panel-hover);
-  border-left-width: 6px;
 }
 /* Foco em peça chanfrada: anel INTERNO (outline morre no clip — regra da casa). */
 .contact-link:focus-visible {
@@ -320,7 +342,19 @@ const CONTACT_CSS = `
   box-shadow: inset 0 0 0 3px var(--ui-focus);
   background: var(--ui-panel-hover);
 }
+.account-corner {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: inherit;
+  cursor: pointer;
+}
 @media ${MEDIA_COMPACT} {
+  .account-corner { top: 8px; right: 8px; }
   .contact-box { left: 8px; bottom: 8px; gap: 6px; }
   .contact-link { font-size: 11.5px; padding: 5px 9px; }
 }

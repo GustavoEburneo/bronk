@@ -10,8 +10,9 @@ import {
   injectScreenThemeOnce,
   injectStyleOnce,
   MEDIA_COMPACT,
-  SB_CHAMFER,
 } from './screens/screenTheme';
+import type { ArtCategory } from './itemArt';
+import { artIcon, paintArt, setRichText, upgradeCategory } from './itemArt';
 
 /**
  * HUD da run no tema "placar esportivo BR" (2026-11-26, ver screenTheme):
@@ -99,6 +100,20 @@ function textCell(node: HTMLElement): (value: string) => boolean {
   };
 }
 
+/** Como `textCell`, mas com os desenhos da casa no lugar dos emojis (ver itemArt). */
+function richCell(
+  node: HTMLElement,
+): (value: string, lead?: readonly [string, ArtCategory, string?]) => boolean {
+  let last: string | null = null;
+  return (value, lead) => {
+    const key = lead === undefined ? value : `${lead[0]}|${value}`;
+    if (key === last) return false;
+    last = key;
+    setRichText(node, value, lead);
+    return true;
+  };
+}
+
 /** Aplica `scaleX|scaleY(fração)` só quando a fração mudou de forma visível. */
 function scaleCell(node: HTMLElement, axis: 'X' | 'Y'): (fraction: number) => void {
   let last = -1;
@@ -178,10 +193,12 @@ export function createHud(element: HTMLElement): Hud {
   const aliveNumber = el('span', 'hud-stat-num', '0');
   const aliveCell = el('div', 'hud-stat hud-alive', null);
   aliveCell.append(aliveNumber, el('span', 'hud-stat-label', ' na sua cola'));
-  const bananaText = el('div', 'hud-stat hud-bananas', '🍌 0');
+  const bananaText = el('div', 'hud-stat hud-bananas', null);
+  setRichText(bananaText, '🍌 0');
   // Figurinhas dropadas na run (álbum): só aparece quando a 1ª cai — contador
   // em 0 o tempo todo só poluiria o placar.
-  const cardText = el('div', 'hud-stat hud-bananas', '🃏 0');
+  const cardText = el('div', 'hud-stat hud-bananas', null);
+  setRichText(cardText, '🃏 0');
   cardText.hidden = true;
   const clock = el('div', 'hud-clock hud-paper', null);
   clock.append(aliveCell, bananaText, cardText);
@@ -204,7 +221,9 @@ export function createHud(element: HTMLElement): Hud {
   // Esquiva (2026-12-03): mesmo escudo da habilidade, com o véu da recarga.
   const dashVeil = el('div', 'hud-skill-cd', null);
   const dash = el('div', 'hud-skill hud-dash hud-paper', null);
-  dash.append(el('div', 'hud-skill-icon', '💨'), dashVeil, el('div', 'hud-skill-label', 'Esquiva'));
+  const dashIcon = el('div', 'hud-skill-icon', '');
+  paintArt(dashIcon, 'esquiva', 'solto', '💨');
+  dash.append(dashIcon, dashVeil, el('div', 'hud-skill-label', 'Esquiva'));
 
   const passives = el('div', 'hud-passives', null);
   // Pochete (2026-12-04): as vagas de arma ficam SEMPRE à vista, vazias
@@ -271,10 +290,10 @@ export function createHud(element: HTMLElement): Hud {
   const setHpText = textCell(hpText);
   const setTime = textCell(timeText);
   const setAlive = textCell(aliveNumber);
-  const setBananas = textCell(bananaText);
-  const setCards = textCell(cardText);
-  const setContract = textCell(contractText);
-  const setCurse = textCell(curseText);
+  const setBananas = richCell(bananaText);
+  const setCards = richCell(cardText);
+  const setContract = richCell(contractText);
+  const setCurse = richCell(curseText);
   const setPerf = textCell(perfLine);
   const setComboCount = textCell(comboCount);
 
@@ -311,9 +330,10 @@ export function createHud(element: HTMLElement): Hud {
   let shownBananas = -1;
   let shownCards = -1;
 
-  function pushToast(text: string): void {
+  function pushToast(text: string, lead?: readonly [string, ArtCategory, string?]): void {
     while (toasts.childElementCount >= MAX_TOASTS) toasts.firstElementChild?.remove();
-    const toast = el('div', 'hud-toast hud-paper', text);
+    const toast = el('div', 'hud-toast hud-paper', null);
+    setRichText(toast, text, lead);
     toasts.append(toast);
     window.setTimeout(() => toast.remove(), TOAST_MS);
   }
@@ -359,7 +379,7 @@ export function createHud(element: HTMLElement): Hud {
       for (let n = 0; n < MAX_WEAPONS; n++) {
         const empty = el('div', 'hud-passive hud-passive-weapon hud-weapon-empty', null);
         empty.title = 'Vaga de arma — espere o caminhão';
-        empty.append(el('span', 'hud-passive-icon', '📦'));
+        empty.append(artIcon('hud-passive-icon', 'caixote', 'solto', '📦'));
         pouch.append(empty);
       }
     }
@@ -381,7 +401,7 @@ export function createHud(element: HTMLElement): Hud {
     charName.textContent = world.data.characters[world.characterIndex]?.name ?? '?';
     mapName.textContent = world.data.maps.find((m) => m.id === world.mapId)?.name ?? world.mapId;
     const ability = ABILITY_DISPLAY[world.ability.kind];
-    skillIcon.textContent = ability.icon;
+    paintArt(skillIcon, world.ability.kind, 'solto', ability.icon);
     skillLabel.textContent = ability.label;
   }
 
@@ -397,7 +417,7 @@ export function createHud(element: HTMLElement): Hud {
 
       let node = passiveNodes[i];
       if (node === null || node === undefined) {
-        const icon = el('span', 'hud-passive-icon', def.icon);
+        const icon = artIcon('hud-passive-icon', def.id, upgradeCategory(def), def.icon);
         const count = el('span', 'hud-passive-count', '');
         count.hidden = true;
         const root = el('div', def.weapon === undefined ? 'hud-passive' : 'hud-passive hud-passive-weapon', null);
@@ -423,11 +443,11 @@ export function createHud(element: HTMLElement): Hud {
   }
 
   /** Escudinho de relíquia/evolução: entra uma vez e fica até o fim da run. */
-  function addBadge(icon: string, title: string, kind: 'relic' | 'evolution'): void {
+  function addBadge(icon: HTMLElement, title: string, kind: 'relic' | 'evolution'): void {
     const root = el('div', `hud-passive hud-passive-${kind}`, null);
     root.title = title;
     root.setAttribute('aria-label', title);
-    root.append(el('span', 'hud-passive-icon', icon));
+    root.append(icon);
     passives.append(root);
     juice(root, POP, 320, EASE_BOUNCE);
   }
@@ -435,11 +455,11 @@ export function createHud(element: HTMLElement): Hud {
   function syncExtras(world: World): void {
     for (; shownEvolutions < world.evolutions.length; shownEvolutions++) {
       const def = world.data.evolutions[world.evolutions[shownEvolutions]!]!;
-      addBadge(def.icon, `${def.name} — ${def.effectLine}`, 'evolution');
+      addBadge(artIcon('hud-passive-icon', def.id, 'fusao', def.icon), `${def.name} — ${def.effectLine}`, 'evolution');
     }
     for (; shownRelics < world.relics.length; shownRelics++) {
       const def = world.data.relics[world.relics[shownRelics]!]!;
-      addBadge(def.icon, `${def.name} — ${def.effectLine}`, 'relic');
+      addBadge(artIcon('hud-passive-icon', def.id, 'reliquia', def.icon), `${def.name} — ${def.effectLine}`, 'relic');
     }
   }
 
@@ -521,21 +541,21 @@ export function createHud(element: HTMLElement): Hud {
       for (const index of frame.signals.evolutions) {
         const def = world.data.evolutions[index];
         if (def === undefined) continue;
-        pushToast(`${def.icon} FUSÃO: ${def.name} — ${def.effectLine}`);
+        pushToast(`FUSÃO: ${def.name} — ${def.effectLine}`, [def.id, 'fusao', def.icon]);
         if (!frame.reduceEffects) showShout('FUSÃO!');
       }
       for (const index of frame.signals.relics) {
         const def = world.data.relics[index];
-        if (def !== undefined) pushToast(`${def.icon} Relíquia: ${def.name}`);
+        if (def !== undefined) pushToast(`Relíquia: ${def.name}`, [def.id, 'reliquia', def.icon]);
       }
       if (frame.signals.shrineEntered >= 0) {
         const shrine = world.shrines[frame.signals.shrineEntered];
         const def = shrine === undefined ? undefined : world.data.curses[shrine.curseIndex];
-        if (def !== undefined) pushToast(`😈 ${def.name}: ${def.line}`);
+        if (def !== undefined) pushToast(`${def.name}: ${def.line}`, [def.id, 'maldicao', '😈']);
       }
       for (const index of frame.signals.curses) {
         const def = world.data.curses[index];
-        if (def !== undefined) pushToast(`😈 Promessa feita: ${def.name}`);
+        if (def !== undefined) pushToast(`Promessa feita: ${def.name}`, [def.id, 'maldicao', '😈']);
       }
       if (frame.signals.relics.length > 0 || frame.signals.evolutions.length > 0) {
         syncExtras(world);
@@ -556,9 +576,9 @@ export function createHud(element: HTMLElement): Hud {
         const index = frame.signals.crateContent;
         const def = index >= 0 ? world.data.upgrades[index] : undefined;
         const level = def === undefined ? 0 : (world.upgradeStacks[index] ?? 0);
-        if (def === undefined) pushToast('🎟️ No caixote só tinha uma raspadinha');
-        else if (level <= 1) pushToast(`${def.icon} ARMA NOVA: ${def.name}`);
-        else pushToast(`${def.icon} ${def.name} subiu para o nível ${level}`);
+        if (def === undefined) pushToast('No caixote só tinha uma raspadinha', ['raspadinha', 'solto', '🎟️']);
+        else if (level <= 1) pushToast(`ARMA NOVA: ${def.name}`, [def.id, 'arma', def.icon]);
+        else pushToast(`${def.name} subiu para o nível ${level}`, [def.id, 'arma', def.icon]);
         if (def !== undefined && level <= 1 && !frame.reduceEffects) showShout('ARMA NOVA!');
       }
       if (frame.signals.deliveriesExpired > 0) pushToast('🏃 O povo levou os caixotes!');
@@ -674,7 +694,7 @@ export function createHud(element: HTMLElement): Hud {
           def.effect.kind === 'killTarget'
             ? ` · ${Math.min(world.kills - active.killsAtStart, active.killTarget)}/${active.killTarget}`
             : '';
-        setContract(`${def.icon} ${def.name}${progress} · ${seconds}s`);
+        setContract(`${def.name}${progress} · ${seconds}s`, [def.id, 'proposta', def.icon]);
       }
 
       syncPassives(world);
@@ -683,11 +703,14 @@ export function createHud(element: HTMLElement): Hud {
       if (curseOn) {
         if (channel.index >= 0) {
           const def = world.data.curses[world.shrines[channel.index]!.curseIndex]!;
-          setCurse(`😈 ${def.name} — fique em cima para aceitar`);
+          setCurse(`${def.name} — fique em cima para aceitar`, [def.id, 'maldicao', '😈']);
         } else {
-          let icons = '';
-          for (const index of world.curses) icons += world.data.curses[index]!.icon;
-          setCurse(`😈 Maldições ${icons} · 🍌 ×${world.mods.banana.toFixed(2)}`);
+          const last = world.data.curses[world.curses[world.curses.length - 1]!]!;
+          setCurse(`Maldições ×${world.curses.length} · 🍌 ×${world.mods.banana.toFixed(2)}`, [
+            last.id,
+            'maldicao',
+            '😈',
+          ]);
         }
       }
 
@@ -740,9 +763,9 @@ const HUD_CSS = `
   padding: 12px 12px 8px; /* topo maior: a fita BR ocupa 4px */
   color: var(--ui-text);
   background: var(--ui-panel);
-  border: 1px solid var(--ui-edge);
-  border-left: 4px solid var(--ui-yellow);
-  clip-path: ${SB_CHAMFER};
+  border: var(--ui-line) solid var(--ui-edge);
+  box-shadow: var(--ui-off) var(--ui-yellow);
+  border-radius: var(--ui-wobble);
 }
 #hud .hud-paper::before { /* fita BR no topo (ex-grampo) */
   content: '';
@@ -831,7 +854,7 @@ const HUD_CSS = `
   line-height: 1;
   letter-spacing: 0.05em;
   font-variant-numeric: tabular-nums;
-  color: var(--ui-text);
+  color: #fff;
   -webkit-text-stroke: 3px rgba(10, 15, 20, 0.92);
   paint-order: stroke fill;
   white-space: nowrap;
@@ -847,7 +870,7 @@ const HUD_CSS = `
   flex-direction: column;
   gap: 8px;
 }
-#hud .hud-badge { border-left-color: var(--ui-green); }
+#hud .hud-badge { box-shadow: var(--ui-off) var(--ui-green); }
 .hud-name-row {
   display: flex;
   align-items: baseline;
@@ -888,14 +911,14 @@ const HUD_CSS = `
 @keyframes hud-low-blink {
   50% { opacity: 0.55; }
 }
-#hud .hud-badge.low { border-left-color: var(--ui-danger); }
+#hud .hud-badge.low { box-shadow: var(--ui-off) var(--ui-danger); }
 
 .hud-bar {
   position: relative;
   height: 24px;
   margin-top: 4px;
   background: var(--ui-led-bg);
-  border: 1px solid var(--ui-edge);
+  border: var(--ui-line) solid var(--ui-edge);
   overflow: hidden;
 }
 .hud-bar-fill,
@@ -917,7 +940,7 @@ const HUD_CSS = `
   font-size: 15px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
-  color: var(--ui-text);
+  color: #fff;
   -webkit-text-stroke: 3px rgba(10, 15, 20, 0.85);
   paint-order: stroke fill;
   white-space: nowrap;
@@ -964,7 +987,7 @@ const HUD_CSS = `
   display: flex;
   align-items: stretch;
   padding: 10px 4px 7px;
-  border-left-color: var(--ui-blue);
+  box-shadow: var(--ui-off) var(--ui-blue);
   text-align: center;
 }
 .hud-stat {
@@ -979,7 +1002,7 @@ const HUD_CSS = `
   white-space: nowrap;
 }
 .hud-stat[hidden] { display: none; }
-.hud-stat + .hud-stat { border-left: 1px solid var(--ui-edge); }
+.hud-stat + .hud-stat { box-shadow: var(--ui-off) var(--ui-edge); }
 .hud-stat-num { font-size: 24px; }
 .hud-stat-label {
   font-size: 11.5px;
@@ -1006,7 +1029,7 @@ const HUD_CSS = `
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  color: var(--ui-text);
+  color: #fff;
   -webkit-text-stroke: 3px rgba(12, 17, 24, 0.9);
   paint-order: stroke fill;
 }
@@ -1014,7 +1037,7 @@ const HUD_CSS = `
   margin-top: 2px;
   height: 12px;
   background: rgba(0, 0, 0, 0.6);
-  border: 1px solid var(--ui-edge);
+  border: var(--ui-line) solid var(--ui-edge);
 }
 .hud-boss-fill {
   width: 100%;
@@ -1026,13 +1049,13 @@ const HUD_CSS = `
 /* --- Contrato do orelhão: faixa sob o crachá, com a barra do prazo. --- */
 #hud .hud-contract {
   padding: 9px 10px 8px;
-  border-left-color: var(--ui-blue);
+  box-shadow: var(--ui-off) var(--ui-blue);
   font-size: 14px;
   font-weight: 700;
   white-space: nowrap;
 }
 #hud .hud-contract[hidden] { display: none; }
-#hud .hud-curse { border-left-color: #8e44ad; white-space: normal; max-width: 300px; }
+#hud .hud-curse { box-shadow: var(--ui-off) #8e44ad; white-space: normal; max-width: 300px; }
 #hud .hud-curse .hud-contract-fill { background: #b56fe0; }
 #hud .hud-dash .hud-skill-icon { font-size: 26px; }
 /* Arma de run: topo vermelho (as passivas têm topo amarelo). */
@@ -1059,7 +1082,7 @@ const HUD_CSS = `
   align-items: baseline;
   gap: 6px;
   padding: 2px 12px 6px;
-  color: var(--ui-yellow);
+  color: var(--ui-red);
   text-shadow: 2px 2px 0 rgba(0, 0, 0, 0.7);
   white-space: nowrap;
 }
@@ -1109,7 +1132,7 @@ const HUD_CSS = `
   font-weight: 700;
   font-style: italic;
   letter-spacing: 0.03em;
-  color: var(--ui-yellow);
+  color: var(--ui-red);
   text-shadow: 3px 3px 0 rgba(0, 0, 0, 0.75);
   white-space: nowrap;
 }
@@ -1135,7 +1158,7 @@ const HUD_CSS = `
   font-size: 15px;
   font-weight: 600;
   white-space: nowrap;
-  border-left-color: var(--ui-green);
+  box-shadow: var(--ui-off) var(--ui-green);
   animation: sb-slide-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
@@ -1154,7 +1177,7 @@ const HUD_CSS = `
   width: 64px;
   padding: 10px 6px 12px;
   background: var(--ui-panel);
-  border: 1px solid var(--ui-edge);
+  border: var(--ui-line) solid var(--ui-edge);
   clip-path: polygon(0 0, 100% 0, 100% calc(100% - 10px), 50% 100%, 0 calc(100% - 10px));
   text-align: center;
 }
@@ -1217,7 +1240,7 @@ const HUD_CSS = `
   place-items: center;
   padding-bottom: 4px;
   background: var(--ui-panel);
-  border: 1px solid var(--ui-edge);
+  border: var(--ui-line) solid var(--ui-edge);
   border-top: 3px solid var(--ui-yellow);
   clip-path: polygon(0 0, 100% 0, 100% calc(100% - 9px), 50% 100%, 0 calc(100% - 9px));
   animation: hud-passive-in 0.25s cubic-bezier(0.22, 1.4, 0.36, 1) both;

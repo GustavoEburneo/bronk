@@ -138,9 +138,10 @@ const HINT_CSS = `
   -webkit-user-select: none;
   user-select: none;
   color: var(--ui-text);
-  background: rgba(22, 35, 58, 0.9); /* --ui-panel translúcido */
-  border-left: 5px solid var(--ui-yellow);
-  clip-path: polygon(0 0, calc(100% - var(--ui-chamfer)) 0, 100% var(--ui-chamfer), 100% 100%, 0 100%);
+  background: var(--ui-panel);
+  border: var(--ui-line) solid var(--ui-edge);
+  border-radius: var(--ui-wobble);
+  box-shadow: var(--ui-off) var(--ui-yellow);
   animation: ch-in 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .controls-hint[hidden] { display: none; }
@@ -153,7 +154,7 @@ const HINT_CSS = `
   font-weight: 700;
   font-style: italic;
   letter-spacing: 0.08em;
-  color: var(--ui-yellow);
+  color: var(--ui-red);
   margin-bottom: 6px;
 }
 .ch-grid {

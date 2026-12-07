@@ -816,7 +816,7 @@ export function createMetaStore(data: GameData, storage?: MetaStorage): MetaStor
  * localStorage com o ACESSO guardado: em alguns navegadores só tocar na
  * propriedade lança (política de privacidade). null = sem persistência.
  */
-function resolveLocalStorage(): MetaStorage | null {
+export function resolveLocalStorage(): Storage | null {
   try {
     return window.localStorage;
   } catch {

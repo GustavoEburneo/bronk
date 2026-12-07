@@ -1,6 +1,7 @@
 import { gameData } from '../../data/tables';
 import type { MasteryBlock, MetaStore } from '../../meta/metaStore';
-import { el, injectStyleOnce, MEDIA_COMPACT, SB_CHAMFER } from './screenTheme';
+import { el, injectStyleOnce, MEDIA_COMPACT } from './screenTheme';
+import { artIcon } from '../itemArt';
 
 /**
  * ÁRVORE DE HABILIDADES do personagem (2026-12-03): painel modal aberto pela
@@ -97,7 +98,7 @@ export function createMasteryPanel(parent: HTMLElement, meta: MetaStore): Master
         // aria-disabled (e não disabled): segue focável e o texto diz o porquê.
         if (block !== null) button.setAttribute('aria-disabled', 'true');
         button.append(
-          el('span', 'mastery-node-icon', node.icon),
+          artIcon('mastery-node-icon', node.id, 'maestria', node.icon),
           el('span', 'mastery-node-name', node.name),
           el('span', 'mastery-node-effect', `${node.effectLine} por nível`),
           el(
@@ -172,7 +173,7 @@ const MASTERY_CSS = `
   align-items: center;
   justify-content: center;
   padding: 16px;
-  background: rgba(8, 11, 17, 0.84);
+  background: var(--ui-halftone) 0 0 / 7px 7px, var(--ui-veil);
   color: var(--ui-text);
 }
 .mastery-backdrop[hidden] { display: none; }
@@ -185,9 +186,9 @@ const MASTERY_CSS = `
   overflow: auto;
   padding: 18px 20px 16px;
   background: var(--ui-panel);
-  border: 1px solid var(--ui-edge);
-  border-left: 6px solid var(--ui-green);
-  clip-path: ${SB_CHAMFER};
+  border: var(--ui-line) solid var(--ui-edge);
+  box-shadow: var(--ui-off) var(--ui-green);
+  border-radius: var(--ui-wobble);
 }
 .mastery-title {
   margin: 0;
@@ -201,7 +202,7 @@ const MASTERY_CSS = `
 .mastery-xp { height: 8px; background: rgba(0, 0, 0, 0.45); }
 .mastery-xp-fill { height: 100%; background: var(--ui-green); }
 .mastery-points { font-size: 16px; font-weight: 700; color: var(--ui-text-dim); }
-.mastery-points.has { color: var(--ui-yellow); }
+.mastery-points.has { color: var(--ui-red); }
 .mastery-hint { margin: 0; font-size: 13.5px; color: var(--ui-text-dim); }
 .mastery-branches {
   display: grid;
@@ -231,14 +232,14 @@ const MASTERY_CSS = `
   text-align: left;
   color: var(--ui-text);
   background: var(--ui-panel-2);
-  border: 1px solid var(--ui-edge);
-  border-left: 4px solid var(--ui-edge);
+  border: var(--ui-line) solid var(--ui-edge);
+  box-shadow: var(--ui-off) var(--ui-edge);
   cursor: pointer;
 }
 .mastery-node:hover { background: var(--ui-panel-hover); }
 .mastery-node:focus-visible { outline: none; box-shadow: inset 0 0 0 3px var(--ui-focus); }
-.mastery-node.owned { border-left-color: var(--ui-green); }
-.mastery-node.is-maxed { border-left-color: var(--ui-yellow); cursor: default; }
+.mastery-node.owned { box-shadow: var(--ui-off) var(--ui-green); }
+.mastery-node.is-maxed { box-shadow: var(--ui-off) var(--ui-yellow); cursor: default; }
 .mastery-node.is-locked { opacity: 0.5; cursor: default; }
 .mastery-node.is-no-points { cursor: default; }
 .mastery-node-icon { grid-row: span 3; font-size: 28px; line-height: 1; }
@@ -255,10 +256,10 @@ const MASTERY_CSS = `
   letter-spacing: 0.05em;
   color: var(--ui-text);
   background: var(--ui-panel-2);
-  border: 1px solid var(--ui-edge);
+  border: var(--ui-line) solid var(--ui-edge);
   cursor: pointer;
 }
-.mastery-btn.primary { border-left: 5px solid var(--ui-green); }
+.mastery-btn.primary { box-shadow: var(--ui-off) var(--ui-green); }
 .mastery-btn:hover:not(:disabled) { background: var(--ui-panel-hover); }
 .mastery-btn:disabled { opacity: 0.45; cursor: default; }
 .mastery-btn:focus-visible { outline: none; box-shadow: inset 0 0 0 3px var(--ui-focus); }

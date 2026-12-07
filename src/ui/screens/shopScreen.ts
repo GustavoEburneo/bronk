@@ -11,6 +11,7 @@ import {
   MEDIA_COMPACT,
   type Screen,
 } from './screenTheme';
+import { artIcon, richSpan, setRichText } from '../itemArt';
 
 /**
  * Loja de Talentos (meta-progressão, GDD 2026-11-19): cartazes de talento no
@@ -43,7 +44,7 @@ export function createShopScreen(
   backButton.textContent = '← Voltar (Esc)';
   backButton.addEventListener('click', () => onBack());
 
-  const title = el('h1', 'screen-title', 'Mercado da bola');
+  const title = el('h1', 'screen-title', 'Banca do camelô');
   const hint = el(
     'p',
     'screen-hint',
@@ -80,7 +81,7 @@ export function createShopScreen(
   parent.append(root);
 
   function renderWallet(): void {
-    wallet.textContent = `🍌 ${meta.bananas} no caixa do clube`;
+    setRichText(wallet, `🍌 ${meta.bananas} no bolso`);
   }
 
   /** Re-renderiza o cartaz `index` a partir do estado atual do cofre. */
@@ -93,7 +94,7 @@ export function createShopScreen(
 
     card.textContent = '';
     card.classList.toggle('maxed', maxed);
-    // "CONTRATADO" não é "PRÓXIMA RODADA": o cartaz segue legível, só não compra mais.
+    // "ESGOTADO" não é "EM BREVE": o cartaz segue legível, só não compra mais.
     card.setAttribute('aria-disabled', maxed ? 'true' : 'false');
 
     // Pips em spans próprios: cheio e vazio com cores distintas (só decoração —
@@ -105,15 +106,15 @@ export function createShopScreen(
     );
 
     card.append(
-      el('span', 'shop-icon', def.icon),
+      artIcon('shop-icon', def.id, 'talento', def.icon),
       el('span', 'card-name', def.name),
       el('span', 'card-line', def.effectLine),
       rankLine,
     );
     if (maxed) {
-      card.append(el('span', 'card-stamp', 'CONTRATADO'), el('span', 'card-key', 'craque garantido'));
+      card.append(el('span', 'card-stamp', 'ESGOTADO'), el('span', 'card-key', 'você levou tudo'));
     } else {
-      card.append(el('span', 'card-key', `${cost} 🍌 · clique para comprar`));
+      card.append(richSpan('card-key', `${cost} 🍌 · clique para comprar`));
     }
   }
 
@@ -135,7 +136,7 @@ export function createShopScreen(
     const card = cards[index]!;
     const cost = meta.nextCost(def.id);
     if (cost === null) {
-      deny(card, `"${def.name}" já está contratado — esgotou o mercado.`);
+      deny(card, `"${def.name}" esgotou — você já levou tudo.`);
       return;
     }
     if (!meta.buy(def.id)) {
@@ -180,7 +181,7 @@ const SHOP_CSS = `
   padding: 6px 18px;
   background: var(--ui-led-bg);
   color: var(--ui-led);
-  border: 1px solid var(--ui-edge);
+  border: var(--ui-line) solid var(--ui-edge);
   font-size: 17px;
   font-weight: 700;
   letter-spacing: 0.08em;
@@ -197,7 +198,7 @@ const SHOP_CSS = `
 .shop-icon { font-size: 30px; line-height: 1.1; }
 .shop-rank { font-size: 13px; letter-spacing: 1px; font-variant-numeric: tabular-nums; }
 /* Pips: cheio aceso, vazio apagado — forma além do número. */
-.shop-pip-full { color: var(--ui-yellow); }
+.shop-pip-full { color: var(--ui-red); }
 .shop-pip-empty { color: var(--ui-text-dim); }
 
 /* Contratado: continua legível (não é "PRÓXIMA RODADA"), mas sem cara de botão. */
@@ -205,7 +206,7 @@ const SHOP_CSS = `
   cursor: not-allowed;
   background: var(--ui-locked);
   color: var(--ui-locked-text);
-  border-left-color: var(--ui-edge);
+  box-shadow: var(--ui-off) var(--ui-edge);
 }
 
 @media ${MEDIA_COMPACT} {

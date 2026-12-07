@@ -11,7 +11,6 @@ import {
   swallowEnterRepeat,
   INPUT_GUARD_MS,
   MEDIA_COMPACT,
-  SB_CHAMFER,
 } from './screenTheme';
 
 /**
@@ -71,7 +70,7 @@ export function createCharacterScreen(
   backButton.textContent = '← Voltar (Esc)';
   backButton.addEventListener('click', () => callbacks.onBack());
 
-  const title = el('h1', 'screen-title', 'Escalação');
+  const title = el('h1', 'screen-title', 'Quem vai pra rua?');
   const hint = el(
     'p',
     'screen-hint',
@@ -172,7 +171,7 @@ export function createCharacterScreen(
     // O card virou imagem: o nome entra pelo rótulo acessível.
     card.setAttribute('aria-label', `${def.name} — ver ficha`);
 
-    const stamp = el('span', 'card-chosen', 'TITULAR!');
+    const stamp = el('span', 'card-chosen', 'É ESSE!');
     stamp.hidden = true;
 
     const portrait = document.createElement('canvas');
@@ -303,23 +302,23 @@ const CHARACTER_CSS = `
   text-align: left;
   color: var(--ui-text);
   background: var(--ui-panel-2);
-  border: 1px solid var(--ui-edge);
-  border-left: 4px solid var(--ui-green);
+  border: var(--ui-line) solid var(--ui-edge);
+  box-shadow: var(--ui-off) var(--ui-green);
   cursor: pointer;
 }
 .char-mastery[hidden] { display: none; }
 .char-mastery:hover { background: var(--ui-panel-hover); }
 .char-mastery:focus-visible { outline: none; box-shadow: inset 0 0 0 3px var(--ui-focus); }
-.char-mastery.has-points { border-left-color: var(--ui-yellow); }
+.char-mastery.has-points { box-shadow: var(--ui-off) var(--ui-yellow); }
 .char-mastery-label { font-size: 15px; font-weight: 700; }
 .char-mastery-sub { font-size: 12.5px; color: var(--ui-text-dim); }
-.char-mastery.has-points .char-mastery-sub { color: var(--ui-yellow); font-weight: 700; }
+.char-mastery.has-points .char-mastery-sub { color: var(--ui-red); font-weight: 700; }
 .char-panel-lock {
   margin: 0;
   padding: 8px 10px;
   background: var(--ui-led-bg);
   color: var(--ui-led);
-  border: 1px solid var(--ui-edge);
+  border: var(--ui-line) solid var(--ui-edge);
   font-size: 15px;
   line-height: 1.25;
 }
@@ -363,9 +362,9 @@ const CHARACTER_CSS = `
   background: var(--ui-panel);
   color: var(--ui-text);
   text-align: center;
-  border: 1px solid var(--ui-edge);
-  border-left: 5px solid var(--ui-yellow);
-  clip-path: ${SB_CHAMFER};
+  border: var(--ui-line) solid var(--ui-edge);
+  box-shadow: var(--ui-off) var(--ui-yellow);
+  border-radius: var(--ui-wobble);
   filter: drop-shadow(0 4px 0 rgba(0, 0, 0, 0.4));
 }
 .char-panel::before { /* fita BR no topo (ex-grampo) */

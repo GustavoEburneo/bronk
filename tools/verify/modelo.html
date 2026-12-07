@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <title>BRonk — close de modelo (dev)</title>
+    <style>
+      html, body { margin: 0; background: #1b1820; overflow: hidden; }
+      canvas { display: block; }
+    </style>
+  </head>
+  <body>
+    <!--
+      Página de DEV (não entra no build): monta a vista de um personagem fora
+      da partida e fotografa em grade — colunas = poses, linhas = câmeras.
+      Existe porque no jogo o boneco é minúsculo: arte de personagem se avalia
+      aqui. Uso: npm run verify:modelo -- --personagem capivara --shot x.png
+      Query: ?personagem=capivara|carteiro|churrasqueiro&fundo=asfalto|claro
+    -->
+    <script type="module">
+      import * as THREE from 'three';
+      import { createPlayerView } from '/src/render/playerView.ts';
+      import { setSnapEnabled } from '/src/render/retro.ts';
+
+      const params = new URLSearchParams(location.search);
+      const characterId = params.get('personagem') ?? 'capivara';
+      const dark = (params.get('fundo') ?? 'asfalto') === 'asfalto';
+      setSnapEnabled(false);
+
+      const POSES = ['parado', 'correndo', 'mordendo', 'pulando', 'morto'];
+      const CAMERAS = [
+        { name: 'frente', dir: [0.35, 0.35, 1], dist: 3.1 },
+        { name: 'lado', dir: [1, 0.2, 0.08], dist: 3.3 },
+        { name: 'costas', dir: [-0.3, 0.45, -1], dist: 3.2 },
+        // A câmera do jogo: atrás e de cima.
+        { name: 'jogo', dir: [0, 0.75, -1], dist: 5.2 },
+      ];
+      const CELL_W = 400;
+      const CELL_H = 300;
+      const SPACING = 40;
+
+      const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+      renderer.setSize(CELL_W * POSES.length, CELL_H * CAMERAS.length);
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.setClearColor(dark ? 0x241f2a : 0x9aa7b5);
+      renderer.setScissorTest(true);
+      document.body.append(renderer.domElement);
+
+      const scene = new THREE.Scene();
+      scene.add(new THREE.HemisphereLight(0xcfd8ff, 0x403429, 1.1));
+      const sun = new THREE.DirectionalLight(0xfff2d8, 1.6);
+      sun.position.set(6, 10, 4);
+      scene.add(sun);
+      const floor = new THREE.Mesh(
+        new THREE.PlaneGeometry(400, 40),
+        new THREE.MeshLambertMaterial({ color: dark ? 0x3b3b41 : 0x8d8f86 }),
+      );
+      floor.rotation.x = -Math.PI / 2;
+      scene.add(floor);
+
+      const ground = () => 0;
+      const DT = 1 / 60;
+
+      function fakeWorld(x) {
+        return {
+          time: 0,
+          tickCount: 0,
+          upgradeChoice: null,
+          orelhaoOffer: null,
+          scratchCard: null,
+          relicChoice: null,
+          stats: { moveSpeed: 5, abilityCooldown: 0.9, abilityRange: 2.2 },
+          enemies: { count: 0, state: [], posX: [], posZ: [] },
+          cards: { count: 0 },
+          player: {
+            x, z: 0, prevX: x, prevZ: 0,
+            facingX: 0, facingZ: 1,
+            jumpOffset: 0, prevJumpOffset: 0, jumpVelocity: 0,
+            state: 'alive', lastHitTick: -1, dashTimer: 0, invulnTimer: 0,
+            abilityCooldown: 0.6,
+          },
+        };
+      }
+
+      const failures = [];
+      const stages = POSES.map((pose, column) => {
+        const x = column * SPACING;
+        const world = fakeWorld(x);
+        let view = null;
+        try {
+          view = createPlayerView({ id: characterId, ability: { cooldown: 0.9 } }, ground);
+          scene.add(view.group);
+          const player = world.player;
+          for (let frame = 0; frame < 90; frame++) {
+            player.prevX = player.x;
+            player.prevZ = player.z;
+            player.prevJumpOffset = player.jumpOffset;
+            world.time += DT;
+            world.tickCount += 1;
+            if (pose === 'correndo') player.z += world.stats.moveSpeed * DT;
+            if (pose === 'pulando' && frame > 70) {
+              player.jumpOffset += 0.045;
+              player.jumpVelocity = 5;
+            }
+            if (pose === 'mordendo') {
+              // Recarga some no fim: os últimos frames são o bote.
+              player.abilityCooldown = frame < 84 ? Math.max(0.01, 0.2 - (frame - 70) * DT) : 0.9 - (frame - 84) * DT;
+              if (frame < 70) player.abilityCooldown = 0.6;
+            }
+            if (pose === 'morto' && frame === 20) player.state = 'dead';
+            view.update(world, 1, DT);
+          }
+        } catch (error) {
+          failures.push(`${pose}: ${error}`);
+          console.error(`pose ${pose} falhou: ${error?.stack ?? error}`);
+        }
+        return { world, view };
+      });
+
+      const camera = new THREE.PerspectiveCamera(32, CELL_W / CELL_H, 0.1, 200);
+      CAMERAS.forEach((cam, row) => {
+        stages.forEach((stage, column) => {
+          const p = stage.world.player;
+          const target = new THREE.Vector3(p.x, 0.5 + p.jumpOffset, p.z + 0.1);
+          const dir = new THREE.Vector3(...cam.dir).normalize().multiplyScalar(cam.dist);
+          camera.position.copy(target).add(dir);
+          camera.lookAt(target);
+          const left = column * CELL_W;
+          const bottom = (CAMERAS.length - 1 - row) * CELL_H;
+          renderer.setViewport(left, bottom, CELL_W, CELL_H);
+          renderer.setScissor(left, bottom, CELL_W, CELL_H);
+          renderer.render(scene, camera);
+        });
+      });
+
+      window.__modelo = { pronto: true, falhas: failures, poses: POSES, cameras: CAMERAS.map((c) => c.name) };
+    </script>
+  </body>
+</html>

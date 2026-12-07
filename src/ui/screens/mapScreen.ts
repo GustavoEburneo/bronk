@@ -45,7 +45,7 @@ export function createMapScreen(
     '.map-screen .screen-card.locked .card-name { margin-top: 30px; }' +
       '.map-screen .card-best { display: block; margin-top: 8px; padding: 4px 8px; font-size: 13.5px;' +
       ' font-weight: 700; font-variant-numeric: tabular-nums; background: rgba(0, 0, 0, 0.28);' +
-      ' border-left: 3px solid var(--ui-yellow); }' +
+      ' box-shadow: var(--ui-off) var(--ui-yellow); }' +
       '.map-screen .card-best[hidden] { display: none; }',
   );
 
@@ -67,7 +67,7 @@ export function createMapScreen(
   backButton.textContent = '← Voltar (Esc)';
   backButton.addEventListener('click', () => callbacks.onBack());
 
-  const title = el('h1', 'screen-title', 'Tabela de jogos');
+  const title = el('h1', 'screen-title', 'Onde vai ser?');
   const hint = el('p', 'screen-hint', 'Clique num mapa liberado para jogar. Esc volta.');
 
   // Aviso de "negado": leitores de tela anunciam a mudança (aria-live).
@@ -156,7 +156,7 @@ export function createMapScreen(
       // aria-disabled (e não disabled): continua focável e o clique explica o porquê.
       card.setAttribute('aria-disabled', 'true');
       card.append(
-        el('span', 'card-stamp', 'PRÓXIMA RODADA'),
+        el('span', 'card-stamp', 'EM BREVE'),
         el('span', 'card-name', def.name),
         el('span', 'card-key', 'ainda fechado'),
       );

@@ -5,8 +5,8 @@ import {
   injectStyleOnce,
   INPUT_GUARD_MS,
   MEDIA_COMPACT,
-  SB_CHAMFER,
 } from './screens/screenTheme';
+import { paintArt, setRichText } from './itemArt';
 
 /**
  * Proposta do orelhão (2026-12-03, GDD "Leva Dopamina e Identidade"): overlay
@@ -38,7 +38,7 @@ export function createOrelhaoOverlay(actions: OrelhaoOverlayActions): OrelhaoOve
   root.setAttribute('aria-label', 'Proposta do orelhão');
   root.hidden = true;
 
-  const title = el('h1', 'orelhao-title', '📞 O ORELHÃO TOCOU!');
+  const title = el('h1', 'orelhao-title', 'O ORELHÃO TOCOU!');
   const icon = el('div', 'orelhao-offer-icon', '');
   const name = el('div', 'orelhao-offer-name', '');
   const pitch = el('p', 'orelhao-offer-pitch', '');
@@ -90,7 +90,7 @@ export function createOrelhaoOverlay(actions: OrelhaoOverlayActions): OrelhaoOve
     acceptInputAt = performance.now() + INPUT_GUARD_MS;
 
     // Sempre textContent: texto vindo de dados nunca entra como HTML.
-    icon.textContent = def.icon;
+    paintArt(icon, def.id, 'proposta', def.icon);
     name.textContent = def.name;
     pitch.textContent = def.pitch;
     const duration = `${Math.round(def.durationSec)} s`;
@@ -99,9 +99,11 @@ export function createOrelhaoOverlay(actions: OrelhaoOverlayActions): OrelhaoOve
         ? `⚠️ Mate ${offer.killTarget} inimigos em ${duration}`
         : `⚠️ ${def.riskLine} por ${duration}`;
     reward.textContent = `🎁 ${def.rewardLine}`;
-    acceptSub.textContent = 'aceita o contrato';
-    declineSub.textContent =
-      offer.declineReward > 0 ? `leva ${offer.declineReward} 🍌 e segue o jogo` : 'segue o jogo';
+    acceptSub.textContent = 'fecha o bico';
+    setRichText(
+      declineSub,
+      offer.declineReward > 0 ? `leva ${offer.declineReward} 🍌 e segue o jogo` : 'segue o jogo',
+    );
   }
 
   function hide(): void {
@@ -146,7 +148,7 @@ const OVERLAY_CSS = `
   gap: var(--ui-gap);
   padding: calc(var(--ui-gap) * 1.5);
   overflow: auto;
-  background: rgba(8, 11, 17, 0.8);
+  background: var(--ui-halftone) 0 0 / 7px 7px, var(--ui-veil);
   color: var(--ui-text);
   font-weight: 500;
   text-align: center;
@@ -164,9 +166,9 @@ const OVERLAY_CSS = `
   letter-spacing: 0.04em;
   line-height: 1.05;
   background: var(--ui-panel);
-  border: 1px solid var(--ui-edge);
-  border-left: 6px solid var(--ui-yellow);
-  clip-path: ${SB_CHAMFER};
+  border: var(--ui-line) solid var(--ui-edge);
+  box-shadow: var(--ui-off) var(--ui-yellow);
+  border-radius: var(--ui-wobble);
   animation: sb-slide-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .orelhao-title::before {
@@ -189,9 +191,9 @@ const OVERLAY_CSS = `
   width: min(440px, 92vw);
   padding: 20px 18px 16px;
   background: var(--ui-panel);
-  border: 1px solid var(--ui-edge);
-  border-left: 5px solid var(--ui-blue);
-  clip-path: ${SB_CHAMFER};
+  border: var(--ui-line) solid var(--ui-edge);
+  box-shadow: var(--ui-off) var(--ui-blue);
+  border-radius: var(--ui-wobble);
   animation: orelhao-card-in 0.3s cubic-bezier(0.22, 1.2, 0.36, 1) both;
 }
 @keyframes orelhao-card-in {
@@ -218,8 +220,8 @@ const OVERLAY_CSS = `
   font-weight: 600;
   background: var(--ui-panel-2);
 }
-.orelhao-offer-line.risk { border-left: 4px solid var(--ui-danger); }
-.orelhao-offer-line.reward { border-left: 4px solid var(--ui-green); }
+.orelhao-offer-line.risk { box-shadow: var(--ui-off) var(--ui-danger); }
+.orelhao-offer-line.reward { box-shadow: var(--ui-off) var(--ui-green); }
 
 .orelhao-actions {
   display: flex;
@@ -237,14 +239,14 @@ const OVERLAY_CSS = `
   font: inherit;
   color: var(--ui-text);
   background: var(--ui-panel);
-  border: 1px solid var(--ui-edge);
-  clip-path: ${SB_CHAMFER};
+  border: var(--ui-line) solid var(--ui-edge);
+  border-radius: var(--ui-wobble);
   cursor: pointer;
 }
-#orelhao-accept { border-left: 5px solid var(--ui-green); }
-#orelhao-decline { border-left: 5px solid var(--ui-edge); }
+#orelhao-accept { box-shadow: var(--ui-off) var(--ui-green); }
+#orelhao-decline { box-shadow: var(--ui-off) var(--ui-edge); }
 #orelhao-accept:hover,
-#orelhao-decline:hover { background: var(--ui-panel-hover); border-left-width: 8px; }
+#orelhao-decline:hover { background: var(--ui-panel-hover); }
 /* Foco: anel interno (outline morre no clip-path — regra da casa). */
 #orelhao-accept:focus-visible,
 #orelhao-decline:focus-visible {

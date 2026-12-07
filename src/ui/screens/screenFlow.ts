@@ -5,6 +5,8 @@ import { createShopScreen } from './shopScreen';
 import { createAchievementsScreen } from './achievementsScreen';
 import { createAlbumScreen } from './albumScreen';
 import { createSettingsScreen } from './settingsScreen';
+import { createAccountScreen } from './accountScreen';
+import type { Account } from '../../net/account';
 import type { MetaStore } from '../../meta/metaStore';
 import type { GameSettings } from '../../meta/settingsStore';
 import { injectScreenThemeOnce, type Screen } from './screenTheme';
@@ -40,7 +42,15 @@ export interface ScreenFlow {
   hide(): void;
 }
 
-type ScreenId = 'start' | 'shop' | 'settings' | 'achievements' | 'album' | 'character' | 'map';
+type ScreenId =
+  | 'start'
+  | 'shop'
+  | 'settings'
+  | 'achievements'
+  | 'album'
+  | 'account'
+  | 'character'
+  | 'map';
 
 /**
  * Wizard linear das telas de menu: encadeia início → personagem → mapa, com
@@ -59,6 +69,8 @@ export function createScreenFlow(
   meta: MetaStore,
   settings: GameSettings,
   daily?: { describe(): DailyCard; start(): void },
+  /** Conta do jogador; ausente (build sem backend) = menu sem a tela de conta. */
+  account?: Account,
 ): ScreenFlow {
   injectScreenThemeOnce();
 
@@ -78,12 +90,27 @@ export function createScreenFlow(
     onAchievements: () => goTo('achievements'),
     onAlbum: () => goTo('album'),
     ...(daily === undefined ? {} : { describeDaily: daily.describe, onDaily: daily.start }),
+    ...(account === undefined
+      ? {}
+      : {
+          describeAccount: () => account.state.user?.displayName ?? 'Entrar',
+          onAccount: () => goTo('account'),
+        }),
   });
 
   const shopScreen = createShopScreen(container, meta, () => goTo('start'));
   const settingsScreen = createSettingsScreen(container, settings, () => goTo('start'));
   const achievementsScreen = createAchievementsScreen(container, meta, () => goTo('start'));
   const albumScreen = createAlbumScreen(container, meta, () => goTo('start'));
+  // Sem backend a tela não existe e nada navega para ela (o botão nem entra).
+  const accountScreen: Screen =
+    account === undefined
+      ? { show() {}, hide() {} }
+      : createAccountScreen(container, account, () => goTo('start'));
+  // Sessão restaurada depois do boot: o rótulo do botão do menu acompanha.
+  account?.subscribe(() => {
+    if (visible && current === 'start') startScreen.show();
+  });
 
   const characterScreen = createCharacterScreen(container, meta, {
     onConfirm(characterId) {
@@ -114,6 +141,7 @@ export function createScreenFlow(
     settings: settingsScreen,
     achievements: achievementsScreen,
     album: albumScreen,
+    account: accountScreen,
     character: characterScreen,
     map: mapScreen,
   };
@@ -138,7 +166,8 @@ export function createScreenFlow(
       current === 'shop' ||
       current === 'settings' ||
       current === 'achievements' ||
-      current === 'album'
+      current === 'album' ||
+      current === 'account'
     ) {
       event.preventDefault();
       goTo('start');

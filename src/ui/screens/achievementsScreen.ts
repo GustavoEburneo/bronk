@@ -16,6 +16,7 @@ import {
   MEDIA_COMPACT,
   type Screen,
 } from './screenTheme';
+import { richSpan } from '../itemArt';
 
 export function createAchievementsScreen(
   parent: HTMLElement,
@@ -38,7 +39,7 @@ export function createAchievementsScreen(
   backButton.textContent = '← Voltar (Esc)';
   backButton.addEventListener('click', () => onBack());
 
-  const title = el('h1', 'screen-title', 'Sala de troféus');
+  const title = el('h1', 'screen-title', 'Mural da fama');
   // Contador de progresso: visor LED próprio, como a carteira da loja.
   const counter = el('p', 'ach-counter', '');
 
@@ -71,11 +72,11 @@ export function createAchievementsScreen(
       );
       if (isUnlocked) {
         card.append(
-          el('span', 'card-chosen', 'CAMPEÃO!'),
-          el('span', 'card-key', `prêmio recebido: ${def.reward} 🍌`),
+          el('span', 'card-chosen', 'FEITO!'),
+          richSpan('card-key', `prêmio recebido: ${def.reward} 🍌`),
         );
       } else {
-        card.append(el('span', 'card-key', `prêmio: ${def.reward} 🍌`));
+        card.append(richSpan('card-key', `prêmio: ${def.reward} 🍌`));
       }
       cardsRow.append(card);
     });
@@ -103,7 +104,7 @@ const ACHIEVEMENTS_CSS = `
   padding: 6px 18px;
   background: var(--ui-led-bg);
   color: var(--ui-led);
-  border: 1px solid var(--ui-edge);
+  border: var(--ui-line) solid var(--ui-edge);
   font-size: 17px;
   font-weight: 700;
   letter-spacing: 0.08em;
