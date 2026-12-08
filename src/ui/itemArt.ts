@@ -1130,7 +1130,7 @@ const CSS = `
 .shop-icon.bk-art, .mastery-node-icon.bk-art, .death-card-icon.bk-art { width: 1.8em; height: 1.8em; }
 .flyer-icon.bk-art, .relic-card-icon.bk-art, .orelhao-offer-icon.bk-art,
 .scratch-prize-icon.bk-art { width: 1.55em; height: 1.55em; }
-.pause-passive-head .bk-art, .pause-talent .bk-art, .hud-toast .bk-art { width: 1.6em; height: 1.6em; vertical-align: -0.45em; }
+.pause-passive-head .bk-art, .hud-toast .bk-art { width: 1.6em; height: 1.6em; vertical-align: -0.45em; }
 .hud-bananas { flex-direction: row !important; align-items: center; gap: 4px; white-space: nowrap; }
 `;
 

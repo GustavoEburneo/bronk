@@ -911,6 +911,11 @@ escrever os valores finais. Os ids do harness (`#death-overlay`, `#death-stats`,
   não mudam). Por isso `validate.ts` tira os chefes do `MAX(enemyTypes.radius)`.
 - **`eventRng`** = `mulberry32(dropSeed ^ 0x0e7e17)`: toda aleatoriedade desta leva (ângulo de
   chegada, convocação do chefe, prêmios da raspadinha). O RNG da sim não ganha consumo.
+- **`updateEnemySeparation`** (logo após `updateEnemyAI`; 2026-12-08): colisão inimigo×inimigo.
+  Pares de corpos sobrepostos (raio efetivo × `enemies.separation.radiusScale`) são afastados em
+  `separation.pushPerTick` da sobreposição por tick (0 desliga). Só Chasing de chão participa
+  (`flyby`, Spawning e Dying ficam de fora); chefe empurra e não é empurrado. Grade espacial com
+  hash em buffers de módulo — sem RNG, sem alocação por tick; ~0,2 ms com 600 vivos.
 - **`updateScheduledSpawns`** (logo após `updateEnemySpawn`): laço por relógio como o dos
   orelhões; no-op exato antes do horário e em mapa sem `elite`/`boss`. Pool cheio não adia —
   o agendado toma o último slot. Com o chefe vivo, `world.spawnRateScale` reduz o spawn

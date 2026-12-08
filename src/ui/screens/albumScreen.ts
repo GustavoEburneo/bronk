@@ -1,11 +1,15 @@
 /**
  * Tela do Álbum de Figurinhas (GDD 2026-11-19): uma figurinha por tipo de
- * inimigo (`data.enemyTypes` — nome/ícone vêm de lá), com as cópias
+ * inimigo (`data.enemyTypes` — o nome vem de lá; a imagem é o RETRATO do
+ * modelo do jogo, entregue por `portraitOf`), com as cópias
  * acumuladas, o bônus de dano ATUAL contra o tipo e o próximo degrau
  * ("faltam K pra +10%") — o álbum é progressão legível: o jogador sempre sabe
  * o que ganha e quanto falta. Tipo sem figurinha fica desbotado com "???" no
- * lugar do ícone (mistério de álbum de banca). A tela só LÊ (MetaStore);
+ * lugar do retrato (mistério de álbum de banca). A tela só LÊ (MetaStore);
  * quem credita drops é o cofre, no fim da run.
+ *
+ * `portraitOf` vem do integrador (a UI não importa de `src/render`): devolve a
+ * URL da imagem do bicho ou null — aí vale o emoji da tabela, como antes.
  */
 import { gameData } from '../../data/tables';
 import { albumDamageBonus, nextAlbumTier } from '../../data/album';
@@ -24,7 +28,15 @@ function percentLabel(fraction: number): string {
   return `${Math.round(fraction * 100)}%`;
 }
 
-export function createAlbumScreen(parent: HTMLElement, meta: MetaStore, onBack: () => void): Screen {
+/** URL da imagem do inimigo (o modelo do jogo fotografado) ou null se não houver. */
+export type EnemyPortraitSource = (enemyTypeId: string) => string | null;
+
+export function createAlbumScreen(
+  parent: HTMLElement,
+  meta: MetaStore,
+  onBack: () => void,
+  portraitOf: EnemyPortraitSource = () => null,
+): Screen {
   injectScreenThemeOnce();
   injectStyleOnce('album-screen-style', ALBUM_CSS);
 
@@ -63,26 +75,44 @@ export function createAlbumScreen(parent: HTMLElement, meta: MetaStore, onBack: 
   // Arte-d'água das páginas: bichos gigantes desbotados em verde + logo torto,
   // como a arte de fundo impressa nos álbuns de banca (referência: álbum de
   // COPA, páginas creme com a arte verde-bandeira atrás dos slots).
-  function watermark(icons: string[], withLogo: boolean): HTMLElement {
-    const wm = el('div', 'album-watermark', null);
-    wm.setAttribute('aria-hidden', 'true');
-    icons.forEach((icon, i) => wm.append(el('span', `wm-icon wm-${i}`, icon)));
-    if (withLogo) wm.append(el('span', 'wm-logo', 'COLEÇÃO DO CAOS'));
-    return wm;
+  /** Retrato do bicho (sprite do modelo do jogo); sem ele, o emoji da tabela. */
+  function mobIcon(def: (typeof types)[number], className: string): HTMLElement {
+    const url = portraitOf(def.id);
+    if (url === null) return el('span', className, def.icon);
+    const image = document.createElement('img');
+    image.className = `${className} is-sprite`;
+    image.src = url;
+    image.alt = ''; // o nome do bicho já está escrito no slot
+    image.draggable = false;
+    return image;
   }
-  const icons = types.map((t) => t.icon);
-  const rightIcons = icons.slice(3, 6).length > 0 ? icons.slice(3, 6) : icons.slice(0, 3);
+
+  // Os bichos entram no primeiro show(): os retratos são gerados sob demanda
+  // e não devem custar nada no boot do menu.
+  const wmLeft = el('div', 'album-watermark', null);
+  const wmRight = el('div', 'album-watermark', null);
+  wmLeft.setAttribute('aria-hidden', 'true');
+  wmRight.setAttribute('aria-hidden', 'true');
+  let watermarksFilled = false;
+  function fillWatermarks(): void {
+    if (watermarksFilled) return;
+    watermarksFilled = true;
+    const right = types.slice(3, 6).length > 0 ? types.slice(3, 6) : types.slice(0, 3);
+    types.slice(0, 3).forEach((def, i) => wmLeft.append(mobIcon(def, `wm-icon wm-${i}`)));
+    right.forEach((def, i) => wmRight.append(mobIcon(def, `wm-icon wm-${i}`)));
+    wmRight.append(el('span', 'wm-logo', 'COLEÇÃO DO CAOS'));
+  }
 
   const pageLeft = el('div', 'album-page album-page-left', null);
   pageLeft.append(
-    watermark(icons.slice(0, 3), false),
+    wmLeft,
     el('p', 'album-page-title', 'Turma Bichos da Rua'),
     counter,
     leftGrid,
     el('span', 'album-page-num', '12'),
   );
   const pageRight = el('div', 'album-page album-page-right', null);
-  pageRight.append(watermark(rightIcons, true), hint, rightGrid, el('span', 'album-page-num', '13'));
+  pageRight.append(wmRight, hint, rightGrid, el('span', 'album-page-num', '13'));
 
   const book = el('div', 'album-book', null);
   book.append(pageLeft, pageRight);
@@ -110,9 +140,9 @@ export function createAlbumScreen(parent: HTMLElement, meta: MetaStore, onBack: 
       card.setAttribute('role', 'listitem');
 
       const sticker = el('div', collected ? `album-sticker p${index % 3}` : 'album-sticker', null);
-      // Sem figurinha: mistério de álbum — "???" no lugar do ícone, nome
+      // Sem figurinha: mistério de álbum — "???" no lugar do retrato, nome
       // visível (o jogador já viu o bicho na arena; o mistério é a figurinha).
-      sticker.append(el('span', 'album-icon', collected ? def.icon : '???'));
+      sticker.append(collected ? mobIcon(def, 'album-icon') : el('span', 'album-icon', '???'));
 
       card.append(
         el('span', 'album-num', `Nº ${String(index + 1).padStart(2, '0')}`),
@@ -150,6 +180,7 @@ export function createAlbumScreen(parent: HTMLElement, meta: MetaStore, onBack: 
 
   return {
     show(): void {
+      fillWatermarks();
       renderAll(); // a run pode ter dropado desde a última visita
       root.hidden = false;
       backButton.focus({ preventScroll: true });
@@ -237,11 +268,13 @@ const ALBUM_CSS = `
   position: absolute;
   font-size: clamp(120px, 16vw, 230px);
   line-height: 1;
-  /* hue-rotate é FILTRO DE COR (tinge o emoji de verde-bandeira), não
+  /* hue-rotate é FILTRO DE COR (tinge o bicho de verde-bandeira), não
      transform decorativo — era 165deg (azul), virou 80deg (verde). */
   filter: grayscale(1) sepia(1) hue-rotate(80deg) saturate(3.2) brightness(1.1);
   opacity: 0.16;
 }
+/* Retrato (imagem): mesmo tamanho que o emoji tinha pelo font-size. */
+img.wm-icon { width: clamp(120px, 16vw, 230px); height: auto; }
 .wm-0 { top: 4%; left: -4%; transform: rotate(-14deg); }
 .wm-1 { top: 34%; right: -6%; transform: rotate(10deg); }
 .wm-2 { bottom: -6%; left: 24%; transform: rotate(-6deg); }
@@ -368,6 +401,8 @@ const ALBUM_CSS = `
 .album-slot.empty .album-icon { color: #9ed4b4; font-weight: bold; }
 
 .album-icon { font-size: 34px; line-height: 1.1; letter-spacing: 2px; }
+/* Retrato do bicho: ocupa a figurinha inteira, sobre o fundo colorido. */
+img.album-icon { display: block; width: 100%; height: 100%; object-fit: contain; }
 .album-name { font-size: 14.5px; font-weight: bold; line-height: 1.1; }
 .album-copies { font-size: 12px; font-weight: bold; font-style: italic; }
 .album-slot.empty .album-copies { font-weight: normal; }

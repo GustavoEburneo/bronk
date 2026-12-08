@@ -39,6 +39,17 @@ export interface GameData {
   enemies: {
     /** Capacidade do pool (orçamento de desempenho do TECH; `?inimigos=`). */
     maxAlive: number;
+    /**
+     * Colisão inimigo×inimigo (`systems/enemySeparation`): `radiusScale`
+     * escala o raio do corpo só para esta colisão (< 1 deixa a horda se
+     * sobrepor um pouco); `pushPerTick` é a fração da sobreposição resolvida
+     * por tick, em [0, 1] (1 = rígido; menor = horda mais compressível;
+     * 0 = colisão desligada).
+     */
+    separation: {
+      radiusScale: number;
+      pushPerTick: number;
+    };
   };
   /** Tipos de inimigo (o Cone da POC é a 1ª linha). Ver `data/enemies.ts`. */
   enemyTypes: EnemyTypeDef[];
@@ -162,6 +173,8 @@ export interface GameData {
 export const gameData: GameData = {
   enemies: {
     maxAlive: 600,
+    // Hipótese (2026-12-08): corpo a 60% (horda compacta), metade da sobreposição por tick.
+    separation: { radiusScale: 0.6, pushPerTick: 0.5 },
   },
   enemyTypes: enemyTypeTable,
   spawn: {
@@ -171,8 +184,8 @@ export const gameData: GameData = {
     // acompanha (congelado na curva antiga; ver balance.sim.test.ts).
     baseRatePerSec: 2.0,
     rateGrowthPerMinute: 4.5,
-    ringMinRadius: 24,
-    ringMaxRadius: 32,
+    ringMinRadius: 48,
+    ringMaxRadius: 56,
   },
   xp: {
     maxOrbs: 1024,

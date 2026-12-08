@@ -21,9 +21,9 @@ import { artIcon, richSpan, setRichText } from '../itemArt';
  * compra VIA MetaStore — nunca toca o storage nem a simulação.
  *
  * Cada cartaz (2026-12-07) tem três blocos fixos: o que é (ícone, nome,
- * efeito), ONDE ESTÁ (nível atual/máximo em número grande + barra de
- * segmentos) e QUANTO CUSTA (plaquinha de preço). O preço sobe com os pontos
- * já distribuídos em qualquer talento, então cada compra re-renderiza todos.
+ * efeito), ONDE ESTÁ (barra de segmentos, um por nível) e QUANTO CUSTA
+ * (plaquinha de preço). O preço sobe com os pontos já distribuídos em
+ * qualquer talento, então cada compra re-renderiza todos.
  *
  * Interação: clique compra 1 nível; Esc/Voltar saem (screenFlow). Sem saldo
  * ou no teto, o clique dá o feedback de negado (balanço + aviso aria-live).
@@ -199,23 +199,17 @@ export function createShopScreen(
 }
 
 /**
- * Bloco "onde está": o nível atual em número grande, o máximo ao lado e uma
- * barra com um segmento por nível (a forma repete o número, não o substitui).
+ * Bloco "onde está": uma barra com um segmento por nível, sem texto (o número
+ * segue no aria-label do cartaz, para leitor de tela).
  */
 function levelBlock(def: TalentDef, rank: number): HTMLElement {
   const block = el('span', 'shop-level', null);
-  const numbers = el('span', 'shop-level-numbers', null);
-  numbers.append(
-    el('span', 'shop-level-label', 'nível'),
-    el('span', 'shop-level-now', String(rank)),
-    el('span', 'shop-level-max', `/${def.maxRank}`),
-  );
   const bar = el('span', 'shop-bar', null);
   bar.setAttribute('aria-hidden', 'true');
   for (let i = 0; i < def.maxRank; i++) {
     bar.append(el('span', i < rank ? 'shop-seg is-full' : 'shop-seg', null));
   }
-  block.append(numbers, bar);
+  block.append(bar);
   return block;
 }
 
@@ -244,49 +238,30 @@ const SHOP_CSS = `
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   width: 100%;
-  max-width: 1280px;
+  max-width: 980px;
 }
 #screens .shop-card {
   width: auto;
-  min-height: 280px;
-  padding: 20px 16px 14px;
-  gap: 8px;
+  min-height: 0;
+  padding: 16px 12px 10px;
+  gap: 5px;
 }
-.shop-icon { font-size: 44px; line-height: 1.1; }
-.shop-card .card-name { font-size: 25px; }
-.shop-card .card-line { font-size: 19px; }
+.shop-icon { font-size: 36px; line-height: 1.1; }
+.shop-card .card-name { font-size: 22px; }
+.shop-card .card-line { font-size: 17px; }
 
-/* Nível: o número atual é o maior texto do cartaz; o máximo vem colado. */
+/* Nível: só a barra de segmentos, ancorada no pé do cartaz. */
 .shop-level {
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 8px;
   align-self: stretch;
   margin-top: auto;
 }
-.shop-level-numbers {
-  display: flex;
-  align-items: baseline;
-  justify-content: center;
-  gap: 2px;
-  font-variant-numeric: tabular-nums;
-  line-height: 1;
-}
-.shop-level-label {
-  margin-right: 8px;
-  font-size: 16px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
-  color: var(--ui-text-dim);
-}
-.shop-level-now { font-size: 48px; font-weight: 800; color: var(--ui-red); }
-.shop-level-max { font-size: 30px; font-weight: 700; color: var(--ui-text); }
 .shop-bar { display: flex; gap: 5px; }
 .shop-seg {
   flex: 1;
-  height: 24px;
+  height: 20px;
   background: var(--ui-panel-2);
   border: 3px solid var(--ui-edge);
 }
@@ -296,11 +271,11 @@ const SHOP_CSS = `
 .shop-price { display: flex; align-self: stretch; }
 .shop-price-tag {
   flex: 1;
-  padding: 7px 10px;
+  padding: 5px 8px;
   background: var(--ui-led-bg);
   color: var(--ui-led);
   border: 2px solid var(--ui-edge);
-  font-size: 24px;
+  font-size: 21px;
   font-weight: 800;
   letter-spacing: 0.04em;
   font-variant-numeric: tabular-nums;
@@ -327,22 +302,17 @@ const SHOP_CSS = `
   color: var(--ui-locked-text);
   box-shadow: var(--ui-off) var(--ui-edge);
 }
-#screens .shop-card.maxed .shop-level-now,
-#screens .shop-card.maxed .shop-level-max { color: var(--ui-text); }
 
 @media ${MEDIA_COMPACT} {
   /* Tela estreita/baixa: 4 colunas esmagariam o texto — cai para 2. */
   .shop-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  #screens .shop-card { min-height: 230px; padding: 16px 10px 10px; }
+  #screens .shop-card { padding: 14px 10px 10px; }
   .shop-screen .screen-hint { font-size: 16px; }
   .shop-screen .screen-status { font-size: 15px; }
   .shop-wallet { font-size: 16px; }
   .shop-icon { font-size: 34px; }
   .shop-card .card-name { font-size: 19px; }
   .shop-card .card-line { font-size: 16px; }
-  .shop-level-label { font-size: 13px; }
-  .shop-level-now { font-size: 36px; }
-  .shop-level-max { font-size: 24px; }
   .shop-seg { height: 18px; }
   .shop-price-tag { font-size: 19px; }
 }

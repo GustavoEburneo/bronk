@@ -27,6 +27,7 @@ import type { DebugSection } from './ui/debugOverlay';
 import { createDebugOverlay } from './ui/debugOverlay';
 import type { GameLoopHandle } from './app/gameLoop';
 import { startGameLoop } from './app/gameLoop';
+import { renderEnemyPortraits } from './render/enemyPortraits';
 import { RENDER_STAGES, createRenderer } from './render/renderer';
 import { createAudio } from './audio/audio';
 import { setSnapEnabled } from './render/retro';
@@ -263,12 +264,20 @@ let runMaxCombo = 0;
 
 createDebugOverlay({ log: debugLog, frames: frameStats, sections: buildDebugSections });
 
+// Retratos do álbum: os modelos da horda fotografados UMA vez, na primeira
+// visita ao álbum (não pesa no boot); a UI recebe só a URL de cada um.
+let enemyPortraits: Map<string, string> | null = null;
+const enemyPortrait = (enemyTypeId: string): string | null => {
+  enemyPortraits ??= renderEnemyPortraits(gameData.enemyTypes);
+  return enemyPortraits.get(enemyTypeId) ?? null;
+};
+
 const flow = createScreenFlow((picked) => {
   // O clique de JOGAR é o gesto que destrava o autoplay (TECH, "Autoplay"):
   // o caminho normal sempre passa por aqui antes da partida.
   audio.unlock();
   startMatch(picked);
-}, meta, settings, account);
+}, meta, settings, account, enemyPortrait);
 
 const overlay = createDeathOverlay(
   () => {

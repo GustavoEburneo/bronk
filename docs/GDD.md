@@ -301,8 +301,7 @@ o primeiro Esc para soltar o cursor; o segundo pausa (P pausa de primeira).
 
 Conteúdo: linha da run (personagem, tempo, nível, bananas na mochila) e o **build atual** —
 habilidade equipada com os números efetivos de agora (dano/recarga/alcance já com melhorias e
-talentos), passivas da run com stacks (×n/teto) e linha de efeito, e os talentos da loja
-comprados (chips, pois valem sempre).
+talentos) e passivas da run com stacks (×n/teto) e linha de efeito.
 
 Ações, em coluna de panfletos:
 

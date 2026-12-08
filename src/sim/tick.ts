@@ -3,6 +3,7 @@ import { updatePlayerMovement } from './systems/playerMovement';
 import { updatePlayerRegen } from './systems/playerRegen';
 import { updateEnemySpawn } from './systems/enemySpawn';
 import { updateEnemyAI } from './systems/enemyAI';
+import { updateEnemySeparation } from './systems/enemySeparation';
 import { updateAbility } from './systems/ability';
 import { updateXpOrbs } from './systems/xpOrbs';
 import { updateContactDamage } from './systems/contactDamage';
@@ -60,6 +61,8 @@ export function tick(world: World, input: InputFrame, dt: number): void {
   // Elites e chefe pelo relógio (no-op antes do horário; só `eventRng`).
   updateScheduledSpawns(world, dt);
   updateEnemyAI(world, dt);
+  // Colisão inimigo×inimigo: desfaz o empilhamento do chase (sem RNG).
+  updateEnemySeparation(world);
   updateAbility(world, dt);
   // Armas de run (no-op sem arma; só `weaponRng`).
   updateWeapons(world, dt);

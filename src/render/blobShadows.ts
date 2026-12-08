@@ -5,6 +5,7 @@ import { EnemyState } from '../sim/enemyState';
 import { enemyRadius } from '../sim/enemyRank';
 import type { GroundHeightFn } from './terrain';
 import { flatGround } from './terrain';
+import { PLAYER_VISUAL_SCALE } from './playerAnim';
 
 /**
  * Sombras "de bolinha" (passe gráfico de 2026-12-03): um disco escuro e
@@ -124,7 +125,7 @@ export function createBlobShadows(
       const player = world.player;
       // Jogador: encolhe conforme sobe no pulo (até ~metade).
       const lift = player.prevJumpOffset + (player.jumpOffset - player.prevJumpOffset) * alpha;
-      write(0, playerX, playerZ, 0.85 / (1 + lift * 0.45));
+      write(0, playerX, playerZ, (0.85 * PLAYER_VISUAL_SCALE) / (1 + lift * 0.45));
 
       const enemies = world.enemies;
       for (let i = 0; i < enemies.count; i++) {

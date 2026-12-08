@@ -112,6 +112,11 @@ export function validateGameData(data: GameData): void {
     Number.isInteger(enemies.maxAlive) && enemies.maxAlive <= 4096,
     'gameData.enemies.maxAlive deve ser inteiro <= 4096',
   );
+  assertFinitePositive(enemies.separation.radiusScale, 'gameData.enemies.separation.radiusScale');
+  assert(
+    enemies.separation.pushPerTick >= 0 && enemies.separation.pushPerTick <= 1,
+    'gameData.enemies.separation.pushPerTick deve estar em [0, 1]',
+  );
   assert(
     Number.isInteger(xp.maxOrbs) && xp.maxOrbs <= 8192,
     'gameData.xp.maxOrbs deve ser inteiro <= 8192',

@@ -3,6 +3,7 @@ import { createCharacterScreen } from './characterScreen';
 import { createMapScreen } from './mapScreen';
 import { createShopScreen } from './shopScreen';
 import { createAchievementsScreen } from './achievementsScreen';
+import type { EnemyPortraitSource } from './albumScreen';
 import { createAlbumScreen } from './albumScreen';
 import { createSettingsScreen } from './settingsScreen';
 import { createAccountScreen } from './accountScreen';
@@ -71,6 +72,8 @@ export function createScreenFlow(
   settings: GameSettings,
   /** Conta do jogador; ausente (build sem backend) = menu sem a tela de conta. */
   account?: Account,
+  /** Retrato de cada inimigo para o álbum; ausente = ícone da tabela. */
+  enemyPortrait?: EnemyPortraitSource,
 ): ScreenFlow {
   injectScreenThemeOnce();
 
@@ -106,7 +109,7 @@ export function createScreenFlow(
   const shopScreen = createShopScreen(container, meta, () => goTo('start'));
   const settingsScreen = createSettingsScreen(container, settings, () => goTo('start'));
   const achievementsScreen = createAchievementsScreen(container, meta, () => goTo('start'));
-  const albumScreen = createAlbumScreen(container, meta, () => goTo('start'));
+  const albumScreen = createAlbumScreen(container, meta, () => goTo('start'), enemyPortrait);
   // Sem backend a tela não existe e nada navega para ela (o botão nem entra).
   const accountScreen: Screen =
     account === undefined

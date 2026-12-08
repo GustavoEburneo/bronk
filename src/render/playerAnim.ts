@@ -211,6 +211,14 @@ export function smoothstep(edge0: number, edge1: number, value: number): number 
 }
 
 /**
+ * Escala VISUAL do modelo do jogador (2026-12-08): só apresentação. O raio de
+ * colisão segue em `characters[].stats.radius` — crescer o boneco não muda o
+ * dano de contato nem o balanceamento. Os efeitos em unidades de mundo (arco
+ * da mordida, anel da fumaça) ficam no grupo de fora e não escalam.
+ */
+export const PLAYER_VISUAL_SCALE = 1.3;
+
+/**
  * Pose do grupo RAIZ do boneco, comum a todos: giro, inclinação na corrida e
  * na curva, estica na subida do pulo, amassa no pouso e no dano, mergulho da
  * esquiva — e o tombo da morte (cai de lado quicando). `deadLift` é a altura
@@ -227,8 +235,8 @@ export function applyRootPose(
     // Um pulinho de susto antes de desabar.
     const shock = motion.deadTime < 0.3 ? Math.sin((motion.deadTime / 0.3) * Math.PI) * 0.22 : 0;
     model.rotation.set(0, motion.yaw, (fall * Math.PI) / 2);
-    model.position.y = deadLift * fall + shock;
-    model.scale.set(1, 1, 1);
+    model.position.y = (deadLift * fall + shock) * PLAYER_VISUAL_SCALE;
+    model.scale.setScalar(PLAYER_VISUAL_SCALE);
     return;
   }
 
@@ -242,7 +250,11 @@ export function applyRootPose(
   const stretch =
     motion.air * Math.max(0, motion.rise) * 0.2 - motion.land * 0.22 - motion.hurtKick * 0.1;
   const wide = 1 - stretch * 0.5;
-  model.scale.set(wide, 1 + stretch, wide * (1 + 0.25 * motion.dash));
+  model.scale.set(
+    wide * PLAYER_VISUAL_SCALE,
+    (1 + stretch) * PLAYER_VISUAL_SCALE,
+    wide * (1 + 0.25 * motion.dash) * PLAYER_VISUAL_SCALE,
+  );
 }
 
 // ---------------------------------------------------------------------------

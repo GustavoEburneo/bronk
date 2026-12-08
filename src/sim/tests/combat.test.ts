@@ -244,9 +244,11 @@ describe('evento agregado enemyHit', () => {
 
   it('carta: 1 evento por carta por tick com count = feridos naquele tick', () => {
     const data = freezeEnemies(disableSpawn(cloneGameData()));
-    const world = makeTestWorld({ data, characterId: 'carteiro' });
     // Dois inimigos quase sobrepostos na rota da carta: ela cruza o raio de
     // acerto dos dois (0,6 + 0,45) no MESMO tick (passo de 14/60 ≈ 0,23 u).
+    // Colisão entre inimigos desligada: ela desfaria a sobreposição do cenário.
+    data.enemies.separation.pushPerTick = 0;
+    const world = makeTestWorld({ data, characterId: 'carteiro' });
     placeEnemy(world, { x: 3, z: 0.1, hp: 1000 });
     placeEnemy(world, { x: 3, z: -0.1, hp: 1000 });
 

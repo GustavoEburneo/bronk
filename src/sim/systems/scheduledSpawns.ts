@@ -1,6 +1,7 @@
 import type { World } from '../world';
 import { EnemyRank } from '../enemyRank';
 import { EnemyState } from '../enemyState';
+import { ringCoordInsideArena } from './enemySpawn';
 import { allocEnemy, freeEnemy } from '../pool';
 
 const TWO_PI = Math.PI * 2;
@@ -95,12 +96,14 @@ function spawnRanked(world: World, typeIndex: number, rank: number): number {
   const angle = world.eventRng.next() * TWO_PI;
   const radius = data.spawn.ringMinRadius;
   enemies.rank[index] = rank;
+  // Mesmo espelhamento do spawn normal: nunca nasce em cima do player na borda.
+  const limit = arenaLimit(world, index, typeIndex);
   placeEnemy(
     world,
     index,
     typeIndex,
-    player.x + Math.cos(angle) * radius,
-    player.z + Math.sin(angle) * radius,
+    ringCoordInsideArena(player.x, Math.cos(angle) * radius, limit),
+    ringCoordInsideArena(player.z, Math.sin(angle) * radius, limit),
     rank === EnemyRank.Elite ? data.elite.hpMult : 1,
   );
   return index;
@@ -135,6 +138,18 @@ function updateMiniBoss(world: World): void {
   }
 }
 
+/** Meia-largura útil da arena para o inimigo do slot (raio escalado pelo rank). */
+function arenaLimit(world: World, index: number, typeIndex: number): number {
+  const { enemies, data } = world;
+  const scale =
+    enemies.rank[index] === EnemyRank.Elite
+      ? data.elite.scale
+      : enemies.rank[index] === EnemyRank.MiniBoss && world.miniBossConfig !== null
+        ? world.miniBossConfig.scale
+        : 1;
+  return world.arenaHalfSize - data.enemyTypes[typeIndex]!.radius * scale;
+}
+
 function placeEnemy(
   world: World,
   index: number,
@@ -145,13 +160,7 @@ function placeEnemy(
 ): void {
   const { enemies, data, player } = world;
   const type = data.enemyTypes[typeIndex]!;
-  const scale =
-    enemies.rank[index] === EnemyRank.Elite
-      ? data.elite.scale
-      : enemies.rank[index] === EnemyRank.MiniBoss && world.miniBossConfig !== null
-        ? world.miniBossConfig.scale
-        : 1;
-  const limit = world.arenaHalfSize - type.radius * scale;
+  const limit = arenaLimit(world, index, typeIndex);
   const x = rawX < -limit ? -limit : rawX > limit ? limit : rawX;
   const z = rawZ < -limit ? -limit : rawZ > limit ? limit : rawZ;
   enemies.posX[index] = x;

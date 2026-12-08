@@ -8,7 +8,8 @@ const MIN_DIR_DISTANCE = 1e-6;
 
 /**
  * Spawn contínuo em anel ao redor do player (fora da vista da câmera), com
- * taxa crescente no tempo e teto de vivos. A fração de spawn acumula entre
+ * taxa crescente no tempo e teto de vivos. Ninguém nasce a menos de
+ * `spawn.ringMinRadius` do player (ver `ringCoordInsideArena`). A fração de spawn acumula entre
  * ticks. O TIPO de cada spawn é sorteado por peso na fase vigente do
  * cronograma compilado (1 `rng.next()` extra por spawn); hp, raio de clamp e
  * direção de voo saem do tipo sorteado.
@@ -36,8 +37,10 @@ export function updateEnemySpawn(world: World, dt: number): void {
     const radius =
       data.spawn.ringMinRadius + rng.next() * (data.spawn.ringMaxRadius - data.spawn.ringMinRadius);
     const limit = world.arenaHalfSize - type.radius;
-    const x = clamp(player.x + Math.cos(angle) * radius, -limit, limit);
-    const z = clamp(player.z + Math.sin(angle) * radius, -limit, limit);
+    // Espelha (não clampa) o eixo que sairia da arena: a distância ao player
+    // continua sendo `radius`, mesmo com ele encostado na borda ou no canto.
+    const x = ringCoordInsideArena(player.x, Math.cos(angle) * radius, limit);
+    const z = ringCoordInsideArena(player.z, Math.sin(angle) * radius, limit);
 
     enemies.posX[index] = x;
     enemies.posZ[index] = z;
@@ -79,6 +82,21 @@ function rollEnemyTypeIndex(phase: CompiledSpawnPhase, roll: number): number {
   }
   // roll < 1 garante target < total; a última entrada cobre qualquer resto.
   return phase.typeIndices[phase.typeIndices.length - 1]!;
+}
+
+/**
+ * Coordenada de um ponto do anel (`center + offset`) mantida dentro de
+ * ±limit. Se o ponto sairia da arena, o offset é ESPELHADO para o outro lado
+ * do player em vez de clampado na borda: o clamp encurtava a distância e, com
+ * o player no canto, o inimigo nascia em cima dele já dando dano. O espelho
+ * preserva |offset| (a distância do anel) e não consome RNG. O clamp final só
+ * atua se nem o lado espelhado couber (arena menor que o anel; a validação
+ * dos mapas jogáveis impede).
+ */
+export function ringCoordInsideArena(center: number, offset: number, limit: number): number {
+  const direct = center + offset;
+  if (direct >= -limit && direct <= limit) return direct;
+  return clamp(center - offset, -limit, limit);
 }
 
 function clamp(value: number, min: number, max: number): number {

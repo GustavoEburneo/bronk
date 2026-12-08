@@ -70,7 +70,7 @@ describe('spawn de inimigos', () => {
     }
   });
 
-  it('clampa o spawn na borda da arena quando o anel sai dela', () => {
+  it('com o player no canto, espelha o anel para dentro da arena sem encurtar a distância', () => {
     const data = cloneGameData();
     data.spawn.baseRatePerSec = 10;
     data.spawn.rateGrowthPerMinute = 0;
@@ -85,23 +85,14 @@ describe('spawn de inimigos', () => {
     const samples = collectSpawnPositions(world, 240);
     expect(samples.length).toBeGreaterThan(20);
 
-    let clampedCount = 0;
     for (const sample of samples) {
       expect(Math.abs(sample.x)).toBeLessThanOrEqual(limit + 1e-3);
       expect(Math.abs(sample.z)).toBeLessThanOrEqual(limit + 1e-3);
 
+      // Nunca nasce mais perto que o anel: nada de inimigo já em cima do player.
       const distance = Math.hypot(sample.x - world.player.x, sample.z - world.player.z);
-      // Clamp projeta para dentro da arena: nunca aumenta a distância ao player.
+      expect(distance).toBeGreaterThanOrEqual(data.spawn.ringMinRadius - 1e-3);
       expect(distance).toBeLessThanOrEqual(data.spawn.ringMaxRadius + 1e-3);
-
-      const touchedBorder =
-        Math.abs(sample.x) >= limit - 1e-3 || Math.abs(sample.z) >= limit - 1e-3;
-      if (touchedBorder) {
-        clampedCount++;
-      } else {
-        expect(distance).toBeGreaterThanOrEqual(data.spawn.ringMinRadius - 1e-3);
-      }
     }
-    expect(clampedCount).toBeGreaterThan(0);
   });
 });

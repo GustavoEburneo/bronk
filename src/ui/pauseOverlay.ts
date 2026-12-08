@@ -15,7 +15,7 @@ import { artIcon, richSpan, setRichText, upgradeCategory } from './itemArt';
  * Menu de pausa da run (GDD 2026-11-19): Esc (ou P) congela a sim — quem
  * deixa de chamar `tick` é o gameLoop, via `isPaused` — e abre um mural com o
  * BUILD atual (habilidade equipada com números efetivos, passivas da run com
- * stacks, talentos da loja) e as ações: Continuar, Configurações, Finalizar
+ * stacks) e as ações: Continuar, Configurações, Finalizar
  * run e Sair pro menu principal.
  *
  * CONFIGURAÇÕES (destravada em 2026-11-23): abre um sub-painel DENTRO da
@@ -28,7 +28,7 @@ import { artIcon, richSpan, setRichText, upgradeCategory } from './itemArt';
  * callbacks — nunca mexe na simulação por dentro. DOM e CSS nascem aqui;
  * reutiliza as classes do tema de placar (screenTheme) para painéis e botões.
  * No tema "lambe-lambe de mercadinho" (2026-12-06) a pausa é o CAFEZINHO: o build
- * vira a prancheta do técnico, os talentos viram flâmulas.
+ * vira a prancheta do técnico.
  */
 
 export interface PauseOverlayActions {
@@ -71,7 +71,7 @@ export function createPauseOverlay(
   const title = el('h1', 'sb-title pause-title', 'PAUSA PRO CAFEZINHO');
   const metaLine = el('p', 'pause-meta', '');
 
-  // Mural do build: carta da habilidade + passivas + talentos, re-render no show.
+  // Mural do build: carta da habilidade + passivas, re-render no show.
   let build = el('div', 'pause-build', null);
 
   const column = el('div', 'menu-column pause-actions', null);
@@ -194,22 +194,6 @@ export function createPauseOverlay(
       );
     }
     next.append(labeled(`Na sacola desta run (${passiveCount})`, passives));
-
-    // --- Talentos da loja (permanentes), só se houver algum comprado. -------
-    const talentItems: HTMLElement[] = [];
-    for (let i = 0; i < world.data.talents.length; i++) {
-      const rank = world.talentRanks[i] ?? 0;
-      if (rank <= 0) continue;
-      const def = world.data.talents[i]!;
-      const chip = richSpan('pause-talent', `${def.name} ×${rank}`, [def.id, 'talento', def.icon]);
-      chip.title = def.effectLine;
-      talentItems.push(chip);
-    }
-    if (talentItems.length > 0) {
-      const talents = el('div', 'pause-talents', null);
-      talents.append(...talentItems);
-      next.append(labeled('Comprado na banca (permanente)', talents));
-    }
 
     build.replaceWith(next);
     build = next;
@@ -405,20 +389,6 @@ const PAUSE_CSS = `
 }
 .pause-passive-line { font-size: 12.5px; color: var(--ui-text-dim); line-height: 1.25; }
 .pause-empty { margin: 0; font-size: 14px; color: var(--ui-text-dim); }
-
-/* Talentos da loja: flâmulas de bandeirinha (valem sempre = títulos do clube). */
-.pause-talents { display: flex; flex-wrap: wrap; gap: 6px; }
-.pause-talent {
-  padding: 4px 20px 4px 10px;
-  background: var(--ui-yellow);
-  color: var(--ui-ink);
-  font-size: 13px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  font-variant-numeric: tabular-nums;
-  clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 50%, calc(100% - 12px) 100%, 0 100%);
-}
 
 /* Sub-painel de configurações: formulário compartilhado + Voltar, no lugar do
    mural/ações (hidden precisa vencer o display:flex da classe). */
