@@ -71,8 +71,22 @@ export interface GameData {
   talents: TalentDef[];
   /** Moeda de meta-progressão (bananas). */
   bananas: {
-    /** Bananas ganhas por abate (creditadas ao cofre no fim da run). */
-    perKill: number;
+    /**
+     * Chance BASE (0..1) de um abate soltar banana — base do stat
+     * `banana.dropChance` (melhorias de run somam em cima). Rolada no RNG
+     * próprio `world.bananaRng`.
+     */
+    dropChance: number;
+    /**
+     * Bananas BASE por drop — base do stat `banana.dropAmount` (talentos
+     * somam em cima). Creditadas ao cofre no fim da run.
+     */
+    dropAmount: number;
+    /**
+     * "Cotação" do prêmio do orelhão: bananas por abate exigido
+     * (prêmio = requisito × orelhaoRate, mín. 1). Independe do drop.
+     */
+    orelhaoRate: number;
   };
   /** Álbum de Figurinhas (drop por abate + degraus de bônus); `album.ts`. */
   album: AlbumConfig;
@@ -81,7 +95,7 @@ export interface GameData {
   /**
    * Orelhões que tocam na run (2026-11-24): aparecem pelo relógio em posições
    * do RNG próprio (`world.orelhaoRng`), e ATENDER exige chegar perto com os
-   * abates mínimos do aparelho — prêmio em bananas igual ao requisito. A
+   * abates mínimos do aparelho — prêmio em bananas = requisito × `bananas.orelhaoRate`. A
    * sequência de requisitos é a rampa (um orelhão por entrada, na ordem).
    */
   orelhoes: {
@@ -165,15 +179,24 @@ export const gameData: GameData = {
     collectRadius: 0.8,
     magnetRadius: 3.5,
     magnetSpeed: 12,
-    baseToNext: 5,
-    growthPerLevel: 1.3,
+    // 2026-12-07: início mais lento (12/14,6/17,9… em vez de 5/6,5/8,5…) para
+    // as armas, de volta ao Panfleto, não chegarem todas no 1º minuto. A
+    // curva cruza a antiga perto do nível 19 (fim de run igual). Hipótese.
+    baseToNext: 12,
+    growthPerLevel: 1.22,
   },
   characters: characterTable,
   maps: mapTable,
   upgrades: upgradeTable,
   talents: talentTable,
   bananas: {
-    perKill: 1,
+    // 2026-12-07: banana deixa de cair em todo abate. Cada abate tem 5% de
+    // chance de soltar 1 (média 0,05/abate; era 1 fixa). A chance sobe na run
+    // (melhoria "Olho de Feirante"); a quantidade sobe na loja (talento
+    // "Penca Farta"). Chefes, orelhão e conquistas foram cortados no mesmo dia.
+    dropChance: 0.05,
+    dropAmount: 1,
+    orelhaoRate: 0.1,
   },
   album: albumConfig,
   achievements: achievementTable,

@@ -26,8 +26,6 @@ export interface LoadingInfo {
   bossName?: string | undefined;
   /** Relógio em que o chefe chega, já formatado ("10:00"). */
   bossAt?: string | undefined;
-  /** Desafio do dia: troca a chamada do cartaz. */
-  daily: boolean;
 }
 
 export interface LoadingScreen {
@@ -53,9 +51,8 @@ const FADE_MS = 280;
 const TIPS: readonly string[] = [
   'O ataque sai sozinho. Seu trabalho é não ficar parado.',
   'Dá pra pular por cima da horda. Use quando te cercarem.',
-  'Arma nova não vem no panfleto: ela cai do caminhão. Fique de olho.',
-  'Cabem 3 armas na sacola. Escolha o caixote com carinho.',
-  'Não pegou o caixote a tempo? O povo leva.',
+  'Arma nova vem no panfleto, junto com as melhorias. Fique de olho na tarja.',
+  'Cabem 3 armas na sacola. Escolha com carinho.',
   'Todo level-up tem uma troca de panfletos grátis.',
   'Inimigo dourado é elite: apanha mais, mas paga dez vezes o XP.',
   'O orelhão tocou? Atende — e leia a proposta até o fim antes de fechar.',
@@ -376,7 +373,7 @@ export function createLoadingScreen(parent: HTMLElement): LoadingScreen {
     show(info: LoadingInfo): void {
       window.clearTimeout(hideTimer);
       hideTimer = 0;
-      kicker.textContent = info.daily ? 'desafio do dia' : 'próxima parada';
+      kicker.textContent = 'próxima parada';
       mapName.textContent = info.mapName;
       tagline.textContent = info.tagline ?? '';
       tagline.hidden = info.tagline === undefined;

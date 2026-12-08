@@ -10,10 +10,8 @@ import {
 } from './screens/screenTheme';
 import { formatRunTime } from './hud';
 import type { RunCeremony } from '../meta/runCeremony';
-import { copyText, showManualCopyField } from './copyText';
 import { setRichText } from './itemArt';
 
-const SHARE_LABEL = '📋 Copiar resultado';
 
 /** O que o fim de run anuncia além dos números do world (vem do recordRun). */
 export interface RunCloseout {
@@ -26,8 +24,6 @@ export interface RunCloseout {
   ceremony?: RunCeremony | undefined;
   /** Sem animação (configuração "reduzir efeitos"). */
   instant?: boolean | undefined;
-  /** Desafio do dia (2026-12-03): linha do resultado e texto para copiar. */
-  daily?: DailyCloseout | undefined;
   /** Causa da morte + dica (só quando a run acabou em morte). */
   death?: DeathReport | undefined;
   /** Recordes do mapa batidos nesta run (rótulos prontos). */
@@ -51,15 +47,6 @@ function remainingText(goal: NextGoal['goal']): string {
   const left = Math.max(0, goal.target - goal.current);
   if (!goal.isTime) return `faltam ${left} (${goal.current}/${goal.target})`;
   return left < 60 ? `faltaram ${left} s nesta run` : `faltaram ${formatRunTime(left)} nesta run`;
-}
-
-export interface DailyCloseout {
-  /** Ex.: "📅 Desafio do dia 2026-12-03 — novo recorde!". */
-  headline: string;
-  /** Ex.: "melhor: 🏆 venceu em 9:41 · 812 abates · Nv 23". */
-  bestLine: string;
-  /** Texto copiado pelo botão "Copiar resultado". */
-  shareText: string;
 }
 
 export interface DeathOverlay {
@@ -110,18 +97,6 @@ export function createDeathOverlay(
     throw new Error('elementos do overlay de morte não encontrados no index.html');
   }
 
-  // Desafio do dia: criado uma vez, antes da súmula; escondido fora dele.
-  const dailyBox = el('div', 'death-daily', null);
-  const dailyHeadline = el('div', 'death-daily-head', '');
-  const dailyBest = el('div', 'death-daily-best', '');
-  const shareButton = document.createElement('button');
-  shareButton.type = 'button';
-  shareButton.id = 'share-btn';
-  shareButton.textContent = SHARE_LABEL;
-  dailyBox.append(dailyHeadline, dailyBest, shareButton);
-  dailyBox.hidden = true;
-  stats.before(dailyBox);
-
   // Causa da morte + dica: logo abaixo do título, antes dos números — é a
   // primeira coisa que o jogador lê depois de morrer.
   const deathBox = el('div', 'death-cause', null);
@@ -130,18 +105,6 @@ export function createDeathOverlay(
   deathBox.append(deathCause, deathTip);
   deathBox.hidden = true;
   stats.before(deathBox);
-  let shareText = '';
-  shareButton.addEventListener('click', () => {
-    const text = shareText;
-    void copyText(text).then((copied) => {
-      if (copied) {
-        shareButton.textContent = '✅ Copiado!';
-      } else {
-        shareButton.textContent = 'Copie daqui:';
-        showManualCopyField(dailyBox, 'death-share-field', text, 'Resultado do desafio do dia');
-      }
-    });
-  });
 
   let visible = false;
   /** Linha do tempo viva: timers a cancelar e o passo que conclui tudo. */
@@ -191,16 +154,6 @@ export function createDeathOverlay(
       const won = world.status === 'victory';
       heading.textContent = won ? '🏆 Bateu o ponto!' : 'Fim de jogo';
       root.classList.toggle('victory', won);
-
-      // Desafio do dia: faixa com o resultado e o botão de copiar.
-      dailyBox.hidden = closeout?.daily === undefined;
-      dailyBox.querySelector('.death-share-field')?.remove();
-      if (closeout?.daily !== undefined) {
-        dailyHeadline.textContent = closeout.daily.headline;
-        dailyBest.textContent = closeout.daily.bestLine;
-        shareText = closeout.daily.shareText;
-        shareButton.textContent = SHARE_LABEL;
-      }
 
       deathBox.hidden = closeout?.death === undefined;
       if (closeout?.death !== undefined) {
@@ -448,40 +401,6 @@ const DEATH_OVERLAY_CSS = `
   box-shadow: var(--ui-off) var(--ui-danger);
   border-radius: var(--ui-wobble);
   animation: sb-slide-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-.death-daily {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  padding: 8px 14px;
-  background: var(--ui-panel);
-  border: var(--ui-line) solid var(--ui-edge);
-  box-shadow: var(--ui-off) var(--ui-blue);
-  font-weight: 600;
-}
-.death-daily[hidden] { display: none; }
-.death-daily-head { font-size: 17px; text-transform: uppercase; letter-spacing: 0.04em; }
-.death-daily-best { font-size: 14px; color: var(--ui-text-dim); }
-#share-btn {
-  margin-top: 2px;
-  padding: 5px 14px;
-  font: inherit;
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--ui-text);
-  background: var(--ui-panel-2);
-  border: var(--ui-line) solid var(--ui-edge);
-  cursor: pointer;
-}
-#share-btn:hover { background: var(--ui-panel-hover); }
-#share-btn:focus-visible { outline: none; box-shadow: inset 0 0 0 3px var(--ui-focus); }
-.death-share-field {
-  width: min(360px, 80vw);
-  height: 4.2em;
-  font: inherit;
-  font-size: 13px;
-  resize: none;
 }
 #death-overlay.victory h1 { box-shadow: var(--ui-off) var(--ui-green); color: var(--ui-red); }
 #death-overlay h1::before {

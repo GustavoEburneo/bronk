@@ -33,8 +33,8 @@ export const WeaponFxKind = {
 
 export const SHOT_CAPACITY = 48;
 export const WEAPON_FX_CAPACITY = 32;
-/** Teto de inimigos num raio do Gato de Luz (o nível máximo usa 7). */
-export const CHAIN_MAX_TARGETS = 8;
+/** Teto de inimigos num raio do Gato de Luz (nível máximo 7 + 2 do acessório). */
+export const CHAIN_MAX_TARGETS = 10;
 
 export interface ShotPool {
   count: number;

@@ -375,7 +375,7 @@ export interface World {
   /** Níveis de talento da partida (fixos; a loja só existe no menu). */
   readonly talentRanks: readonly number[];
   /**
-   * Bananas ganhas NESTA run (1 por abate, `data.bananas.perKill`). O
+   * Bananas ganhas NESTA run (drop por chance no abate + prêmios fixos). O
    * integrador credita no cofre persistido no fim da run; a sim só conta.
    */
   bananasEarned: number;
@@ -401,6 +401,11 @@ export interface World {
   readonly albumDamageMult: readonly number[];
   /** RNG próprio dos drops de figurinha (1 roll por abate; ver `dropSeed`). */
   readonly dropRng: Rng;
+  /**
+   * RNG próprio do drop de BANANA (1 roll por abate; semente derivada do
+   * `dropSeed`): não toca o RNG da sim nem a sequência das figurinhas.
+   */
+  readonly bananaRng: Rng;
   /** Orelhões que já tocaram (spawn pelo relógio; ver `updateOrelhoes`). */
   orelhoes: OrelhaoState[];
   /**
@@ -682,6 +687,7 @@ export function createWorld(data: GameData, rng: Rng, selection: MatchSelection)
     cardsEarned: new Array<number>(data.enemyTypes.length).fill(0),
     albumDamageMult,
     dropRng: mulberry32((selection.dropSeed ?? DEFAULT_DROP_SEED) >>> 0),
+    bananaRng: mulberry32((baseDropSeed ^ 0x0ba7a7a) >>> 0),
     orelhoes: [],
     orelhaoRng: mulberry32((((selection.dropSeed ?? DEFAULT_DROP_SEED) >>> 0) ^ 0x03e1f0e) >>> 0),
     eventRng: mulberry32((baseDropSeed ^ 0x0e7e17) >>> 0),

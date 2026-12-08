@@ -29,8 +29,8 @@ export function openScratchCard(world: World): void {
     }
   }
 
-  // Quais: mesma elegibilidade do Panfleto (`isOfferable` — nunca arma
-  // nova), contando os stacks JÁ prometidos por este cartão — dois prêmios
+  // Quais: mesma elegibilidade do Panfleto (`isOfferable` — arma
+  // nova só com vaga), contando os stacks JÁ prometidos por este cartão — dois prêmios
   // não podem estourar o teto juntos.
   const promised = world.upgradeStacks.slice();
   let fallbackIndex = -1;

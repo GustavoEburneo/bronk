@@ -57,7 +57,10 @@ export interface MapDef {
   explosives?: { x: number; z: number }[];
   /** Veículo que atravessa a arena (2026-12-03, "a cidade participa"). */
   hazard?: HazardDef;
-  /** "Caiu do Caminhão" (2026-12-04): a ÚNICA fonte de arma nova da run. */
+  /**
+   * "Caiu do Caminhão" (2026-12-04). DESLIGADO em 2026-12-07: nenhum mapa
+   * oficial declara entrega — a arma nova voltou ao Panfleto.
+   */
   delivery?: DeliveryDef;
 }
 
@@ -92,8 +95,11 @@ export interface DeliveryDef {
  * Entregas em 1:15, 3:30 e 6:45 — longe dos elites (2/4/6/8 min), do
  * mini-chefe (5:00) e do chefe (10:00). Três entregas = três vagas de arma.
  * Hipótese: calibrar por playtest.
+ *
+ * DESLIGADO em 2026-12-07 (arma nova voltou ao Panfleto): nenhum mapa usa
+ * esta base; ela fica exportada para os testes do sistema dormente.
  */
-const DELIVERY_BASE: DeliveryDef = {
+export const DELIVERY_BASE: DeliveryDef = {
   atSec: [75, 210, 405],
   warnSec: 2,
   speed: 30,
@@ -170,7 +176,7 @@ const MINI_BOSS_BASE = {
   damageMult: 3,
   xpMult: 40,
   scale: 3.2,
-  bananas: 60,
+  bananas: 6,
 } as const;
 
 export interface BossDef {
@@ -211,7 +217,6 @@ export const mapTable: MapDef[] = [
     spawnSchedule: cidadeSpawnSchedule,
     elite: { typeId: 'britadeira', atSec: ELITE_TIMES },
     hazard: { vehicle: 'onibus', name: 'Ônibus Lotado', icon: '🚌', ...HAZARD_BASE },
-    delivery: { ...DELIVERY_BASE, atSec: [...DELIVERY_BASE.atSec] },
     boss: {
       typeId: 'betoneira',
       atSec: BOSS_AT_SEC,
@@ -220,7 +225,7 @@ export const mapTable: MapDef[] = [
       summonEverySec: 10,
       summonRadius: 5,
       spawnRateMult: 0.5,
-      victoryBananas: 150,
+      victoryBananas: 15,
     },
   },
   {
@@ -239,7 +244,6 @@ export const mapTable: MapDef[] = [
     spawnSchedule: feiraSpawnSchedule,
     elite: { typeId: 'abacaxi', atSec: ELITE_TIMES },
     hazard: { vehicle: 'frutas', name: 'Caminhão de Frutas', icon: '🚚', ...HAZARD_BASE },
-    delivery: { ...DELIVERY_BASE, atSec: [...DELIVERY_BASE.atSec] },
     boss: {
       typeId: 'carroovo',
       atSec: BOSS_AT_SEC,
@@ -248,7 +252,7 @@ export const mapTable: MapDef[] = [
       summonEverySec: 10,
       summonRadius: 5,
       spawnRateMult: 0.5,
-      victoryBananas: 150,
+      victoryBananas: 15,
     },
   },
   {
@@ -271,7 +275,6 @@ export const mapTable: MapDef[] = [
     spawnSchedule: rioSpawnSchedule,
     elite: { typeId: 'coco', atSec: ELITE_TIMES },
     hazard: { vehicle: 'mudanca', name: 'Caminhão de Mudança', icon: '🚛', ...HAZARD_BASE },
-    delivery: { ...DELIVERY_BASE, atSec: [...DELIVERY_BASE.atSec] },
     boss: {
       typeId: 'trio',
       atSec: BOSS_AT_SEC,
@@ -280,7 +283,7 @@ export const mapTable: MapDef[] = [
       summonEverySec: 10,
       summonRadius: 6,
       spawnRateMult: 0.5,
-      victoryBananas: 150,
+      victoryBananas: 15,
     },
   },
   { id: 'laje', name: 'Festa na Laje', playable: false, arena: { halfSize: 60 } },

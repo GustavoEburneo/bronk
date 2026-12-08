@@ -39,6 +39,7 @@ describe('drop de figurinha por abate', () => {
   it('com dropChance 1, todo abate dropa a figurinha do TIPO abatido', () => {
     const data = disableSpawn(cloneGameData());
     data.album.dropChance = 1;
+    data.bananas.dropChance = 1;
     const world = makeTestWorld({ data });
     const ratoIndex = data.enemyTypes.findIndex((type) => type.id === 'rato');
 
@@ -48,7 +49,7 @@ describe('drop de figurinha por abate', () => {
     expect(world.kills).toBe(1);
     expect(world.killsByType[ratoIndex]).toBe(1);
     expect(world.cardsEarned[ratoIndex]).toBe(1);
-    expect(world.bananasEarned).toBe(data.bananas.perKill);
+    expect(world.bananasEarned).toBe(data.bananas.dropAmount);
   });
 
   it('com dropChance ínfima, o abate conta mas não dropa', () => {

@@ -43,7 +43,22 @@ export type UpgradeStatId =
   | 'xp.magnetRadius'
   | 'xp.gainMultiplier'
   /** Recarga da esquiva (s; base em `data.dash.cooldownSec`) — 2026-12-03. */
-  | 'dash.cooldown';
+  | 'dash.cooldown'
+  /**
+   * ACESSÓRIOS DE ARMA (2026-12-07): valem para TODAS as armas de run.
+   * `weapon.count` é derivado de base 0 (projéteis/ataques a mais, inteiro);
+   * `weapon.cooldown` e `weapon.area` são multiplicadores de base 1 sobre a
+   * recarga e a área do nível da arma.
+   */
+  | 'weapon.count'
+  | 'weapon.cooldown'
+  | 'weapon.area'
+  /**
+   * DROP DE BANANA (2026-12-07): chance (0..1) de um abate soltar banana e
+   * quantas caem por drop. Bases em `data.bananas` (`dropChance`/`dropAmount`).
+   */
+  | 'banana.dropChance'
+  | 'banana.dropAmount';
 
 export const ALL_UPGRADE_STATS: readonly UpgradeStatId[] = [
   'ability.damage',
@@ -59,6 +74,11 @@ export const ALL_UPGRADE_STATS: readonly UpgradeStatId[] = [
   'xp.magnetRadius',
   'xp.gainMultiplier',
   'dash.cooldown',
+  'weapon.count',
+  'weapon.cooldown',
+  'weapon.area',
+  'banana.dropChance',
+  'banana.dropAmount',
 ];
 
 export interface UpgradeEffect {
@@ -115,6 +135,11 @@ export interface UpgradeDef {
    * nível uma arma (`data/weapons.ts`) — o stack é o nível. Não tem `effect`.
    */
   weapon?: WeaponDef;
+  /**
+   * ACESSÓRIO DE ARMA (2026-12-07): só entra no sorteio (Panfleto e
+   * raspadinha) quando o jogador já tem pelo menos uma arma de run.
+   */
+  requiresWeapon?: boolean;
 }
 
 /** Panfletos oferecidos por escolha de level-up. */
@@ -133,6 +158,12 @@ export const CONTACT_ARMOR_BASE = 0;
 export const HP_REGEN_BASE = 0;
 export const CRIT_CHANCE_BASE = 0;
 export const KNOCKBACK_BASE = 0;
+/** Bases dos acessórios de arma: nenhum projétil a mais; recarga e área ×1. */
+export const WEAPON_COUNT_BASE = 0;
+export const WEAPON_COOLDOWN_BASE_MULTIPLIER = 1;
+export const WEAPON_AREA_BASE_MULTIPLIER = 1;
+/** Teto de projéteis/ataques a mais por arma (a apresentação dimensiona por ele). */
+export const WEAPON_EXTRA_COUNT_MAX = 2;
 
 /** Multiplicador de dano do crítico (regra do Dado Viciado, GDD). */
 export const CRIT_DAMAGE_MULTIPLIER = 2;
@@ -243,6 +274,50 @@ export const upgradeTable: UpgradeDef[] = [
   },
   // Armas de run (2026-12-03): entram no mesmo sorteio; ver `data/weapons.ts`.
   ...weaponUpgrades,
+  // Acessórios de arma (2026-12-07): valem para todas as armas em mãos e só
+  // são oferecidos a quem já tem uma. Números: hipótese.
+  {
+    id: 'levemais',
+    icon: '🏷️',
+    name: 'Leve 3, Pague 2',
+    effectLine: '+1 projétil ou ataque em todas as armas',
+    maxStacks: WEAPON_EXTRA_COUNT_MAX,
+    requiresWeapon: true,
+    effect: {
+      stat: 'weapon.count',
+      percentPerStack: 0,
+      flatPerStack: 1,
+      max: WEAPON_EXTRA_COUNT_MAX,
+    },
+  },
+  {
+    id: 'pilha',
+    icon: '🔋',
+    name: 'Pilha do Controle Remoto',
+    effectLine: '-10% de recarga em todas as armas',
+    maxStacks: 3,
+    requiresWeapon: true,
+    effect: { stat: 'weapon.cooldown', percentPerStack: -0.1, flatPerStack: 0, min: 0.5 },
+  },
+  {
+    id: 'fermento',
+    icon: '🧁',
+    name: 'Fermento em Pó',
+    effectLine: '+15% de área em todas as armas',
+    maxStacks: 3,
+    requiresWeapon: true,
+    effect: { stat: 'weapon.area', percentPerStack: 0.15, flatPerStack: 0 },
+  },
+  // Drop de banana (2026-12-07): só a chance sobe na run; a quantidade por
+  // drop é do talento "Penca Farta". Números: hipótese.
+  {
+    id: 'feirante',
+    icon: '🍌',
+    name: 'Olho de Feirante',
+    effectLine: '+3% de chance de banana por abate',
+    maxStacks: 5,
+    effect: { stat: 'banana.dropChance', percentPerStack: 0, flatPerStack: 0.03, max: 1 },
+  },
   {
     id: 'trocado',
     icon: '🪙',
@@ -293,6 +368,16 @@ export function baseStatValue(
       return XP_GAIN_BASE_MULTIPLIER;
     case 'dash.cooldown':
       return data.dash.cooldownSec;
+    case 'weapon.count':
+      return WEAPON_COUNT_BASE;
+    case 'weapon.cooldown':
+      return WEAPON_COOLDOWN_BASE_MULTIPLIER;
+    case 'weapon.area':
+      return WEAPON_AREA_BASE_MULTIPLIER;
+    case 'banana.dropChance':
+      return data.bananas.dropChance;
+    case 'banana.dropAmount':
+      return data.bananas.dropAmount;
   }
 }
 

@@ -34,6 +34,15 @@ export interface EffectiveStats {
   xpGainMultiplier: number;
   /** Recarga da esquiva (s). */
   dashCooldown: number;
+  /** Acessórios de arma: projéteis/ataques a mais por arma (inteiro; base 0). */
+  weaponExtraCount: number;
+  /** Multiplicadores sobre a recarga e a área do nível de cada arma (base 1). */
+  weaponCooldownMultiplier: number;
+  weaponAreaMultiplier: number;
+  /** Chance (0..1) de um abate soltar banana (base `data.bananas.dropChance`). */
+  bananaDropChance: number;
+  /** Bananas por drop (base `data.bananas.dropAmount`). */
+  bananaDropAmount: number;
 }
 
 export function createEffectiveStats(
@@ -58,6 +67,11 @@ export function createEffectiveStats(
     magnetRadius: 0,
     xpGainMultiplier: 0,
     dashCooldown: 0,
+    weaponExtraCount: 0,
+    weaponCooldownMultiplier: 1,
+    weaponAreaMultiplier: 1,
+    bananaDropChance: 0,
+    bananaDropAmount: 0,
   };
   fillEffectiveStats(data, character, stacks, talentRanks, extras, stats);
   return stats;
@@ -110,4 +124,15 @@ function fillEffectiveStats(
     'xp.gainMultiplier',
     stacks, talentRanks, extras);
   out.dashCooldown = effectiveStatValue(data, character, 'dash.cooldown', stacks, talentRanks, extras);
+  out.weaponExtraCount = Math.round(
+    effectiveStatValue(data, character, 'weapon.count', stacks, talentRanks, extras),
+  );
+  out.weaponCooldownMultiplier = effectiveStatValue(
+    data,
+    character,
+    'weapon.cooldown',
+    stacks, talentRanks, extras);
+  out.weaponAreaMultiplier = effectiveStatValue(data, character, 'weapon.area', stacks, talentRanks, extras);
+  out.bananaDropChance = effectiveStatValue(data, character, 'banana.dropChance', stacks, talentRanks, extras);
+  out.bananaDropAmount = effectiveStatValue(data, character, 'banana.dropAmount', stacks, talentRanks, extras);
 }

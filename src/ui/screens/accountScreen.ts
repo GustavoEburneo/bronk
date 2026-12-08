@@ -266,7 +266,9 @@ const ACCOUNT_CSS = `
   font: inherit;
   font-size: 17px;
   padding: 9px 10px;
-  color: var(--ui-text);
+  /* Plaquinha preta com giz amarelo: --ui-text é a mesma tinta do fundo. */
+  color: var(--ui-led);
+  caret-color: var(--ui-led);
   background: var(--ui-led-bg);
   border: var(--ui-line) solid var(--ui-edge);
   box-shadow: var(--ui-off) var(--ui-blue);

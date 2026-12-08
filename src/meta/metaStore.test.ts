@@ -5,6 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { gameData } from '../data/tables';
+import { talentPrice } from '../data/talents';
 import type { MetaStorage, RunRecord } from './metaStore';
 import { createMetaStore, META_STORAGE_KEY } from './metaStore';
 
@@ -56,14 +57,34 @@ describe('createMetaStore', () => {
     expect(meta.isUnlocked('cliente-da-casa')).toBe(true);
     expect(meta.bananas).toBe(5 + clienteReward);
     expect(meta.rankOf(firstTalent.id)).toBe(1);
-    // O próximo nível custa a 2ª entrada da tabela.
-    expect(meta.nextCost(firstTalent.id)).toBe(firstTalent.costPerRank[1] ?? null);
+    // O próximo nível custa a 2ª entrada da tabela, encarecida pelo ponto já gasto.
+    expect(meta.talentPoints).toBe(1);
+    expect(meta.nextCost(firstTalent.id)).toBe(talentPrice(firstTalent.costPerRank[1]!, 1));
 
     const reloaded = createMetaStore(gameData, storage);
     expect(reloaded.rankOf(firstTalent.id)).toBe(1);
     expect(reloaded.bananas).toBe(5 + clienteReward);
     // O desbloqueio persiste: recarregar não re-premia.
     expect(reloaded.isUnlocked('cliente-da-casa')).toBe(true);
+  });
+
+  it('cada ponto distribuído encarece TODOS os talentos (preço = base × (1 + 10% × pontos))', () => {
+    expect(talentPrice(50, 0)).toBe(50);
+    expect(talentPrice(50, 1)).toBe(55);
+    expect(talentPrice(100, 3)).toBe(130);
+    // Arredonda para múltiplo de 5.
+    expect(talentPrice(60, 1) % 5).toBe(0);
+
+    const meta = createMetaStore(gameData, fakeStorage());
+    const other = gameData.talents[1]!;
+    meta.credit(1_000_000);
+    expect(meta.nextCost(other.id)).toBe(other.costPerRank[0]!);
+    expect(meta.buy(firstTalent.id)).toBe(true);
+    expect(meta.buy(firstTalent.id)).toBe(true);
+    // Dois pontos em OUTRO talento: o 1º nível deste já saiu 20% mais caro.
+    expect(meta.nextCost(other.id)).toBe(talentPrice(other.costPerRank[0]!, 2));
+    expect(meta.buy(other.id)).toBe(true);
+    expect(meta.talentPoints).toBe(3);
   });
 
   it('buy sem saldo falha sem alterar nada', () => {
@@ -283,41 +304,3 @@ describe('vitória e raspadinha no cofre (2026-12-03, campos aditivos)', () => {
   });
 });
 
-describe('desafio do dia no cofre (2026-12-03, campo aditivo)', () => {
-  const lost = { timeSec: 200, kills: 150, level: 8, won: false };
-  const won = { timeSec: 640, kills: 900, level: 24, won: true };
-
-  it('guarda só o melhor resultado do dia e persiste', () => {
-    const storage = fakeStorage();
-    const meta = createMetaStore(gameData, storage);
-    expect(meta.dailyBest('2026-12-03')).toBeNull();
-    expect(meta.recordDaily('2026-12-03', lost)).toBe(true);
-    expect(meta.recordDaily('2026-12-03', { ...lost, timeSec: 90 })).toBe(false);
-    expect(meta.recordDaily('2026-12-03', won)).toBe(true);
-    expect(meta.recordDaily('2026-12-03', lost)).toBe(false);
-    expect(createMetaStore(gameData, storage).dailyBest('2026-12-03')).toEqual(won);
-  });
-
-  it('mantém só os 30 dias mais recentes', () => {
-    const meta = createMetaStore(gameData, fakeStorage());
-    for (let day = 1; day <= 31; day++) {
-      meta.recordDaily(`2026-10-${String(day).padStart(2, '0')}`, lost);
-    }
-    meta.recordDaily('2026-11-01', lost);
-    expect(meta.dailyBest('2026-10-01')).toBeNull();
-    expect(meta.dailyBest('2026-10-02')).toBeNull();
-    expect(meta.dailyBest('2026-10-03')).toEqual(lost);
-    expect(meta.dailyBest('2026-11-01')).toEqual(lost);
-  });
-
-  it('data inválida lança; lixo no storage é ignorado', () => {
-    const meta = createMetaStore(gameData, fakeStorage());
-    expect(() => meta.recordDaily('hoje', lost)).toThrow(/inválida/);
-    const dirty = JSON.stringify({
-      daily: { '2026-12-01': { timeSec: 'x' }, lixo: won, '2026-12-02': won },
-    });
-    const loaded = createMetaStore(gameData, fakeStorage(dirty));
-    expect(loaded.dailyBest('2026-12-01')).toBeNull();
-    expect(loaded.dailyBest('2026-12-02')).toEqual(won);
-  });
-});

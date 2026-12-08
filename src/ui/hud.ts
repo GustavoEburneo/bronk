@@ -378,7 +378,7 @@ export function createHud(element: HTMLElement): Hud {
     if (!pouch.hidden) {
       for (let n = 0; n < MAX_WEAPONS; n++) {
         const empty = el('div', 'hud-passive hud-passive-weapon hud-weapon-empty', null);
-        empty.title = 'Vaga de arma — espere o caminhão';
+        empty.title = 'Vaga de arma — pegue uma no panfleto';
         empty.append(artIcon('hud-passive-icon', 'caixote', 'solto', '📦'));
         pouch.append(empty);
       }

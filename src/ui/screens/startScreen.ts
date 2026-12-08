@@ -46,7 +46,7 @@ export const PIX_PAYLOAD: string | null =
  */
 const MENU_BUTTONS = [
   { label: 'JOGAR', action: 'play' },
-  { label: 'LOJA DE TALENTOS', action: 'shop' },
+  { label: 'TALENTOS', action: 'shop' },
   { label: 'CONFIGURAÇÕES', action: 'settings' },
   { label: 'CONQUISTAS', action: 'achievements' },
   { label: 'ÁLBUM', action: 'album' },
@@ -85,7 +85,7 @@ async function copyPixPayload(
 export interface StartScreenCallbacks {
   /** JOGAR confirmado (segue para a seleção de personagem). */
   onStart(): void;
-  /** LOJA DE TALENTOS confirmada (abre a loja). */
+  /** TALENTOS confirmado (abre a loja). */
   onShop(): void;
   /** CONFIGURAÇÕES confirmada (abre a tela de ajustes). */
   onSettings(): void;
@@ -94,27 +94,12 @@ export interface StartScreenCallbacks {
   /** ÁLBUM confirmado (abre o álbum de figurinhas). */
   onAlbum(): void;
   /**
-   * Desafio do dia (2026-12-03): `describeDaily` é relido a cada `show()`
-   * (o dia vira e o melhor resultado muda); `onDaily` inicia a partida.
-   * Ausentes = menu sem o botão.
-   */
-  describeDaily?(): DailyCard;
-  onDaily?(): void;
-  /**
    * Conta do jogador (2026-12-06): `describeAccount` dá o rótulo do botão do
    * canto ("Entrar" ou o apelido), relido a cada `show()`; `onAccount` abre a
    * tela de conta. Ausentes (build sem backend) = menu sem o botão.
    */
   describeAccount?(): string;
   onAccount?(): void;
-}
-
-/** Textos do botão do desafio do dia (quem monta é o integrador). */
-export interface DailyCard {
-  /** Ex.: "Capivara · Avenida em Obras". */
-  combo: string;
-  /** Ex.: "melhor: 🏆 venceu em 9:41 · …" ou "ainda sem tentativa hoje". */
-  best: string;
 }
 
 /**
@@ -186,28 +171,6 @@ export function createStartScreen(parent: HTMLElement, callbacks: StartScreenCal
 
     buttons.push(button);
     column.append(button);
-  }
-
-  // Desafio do dia: logo abaixo do JOGAR — mesma run para todo mundo hoje,
-  // sem talentos nem álbum. O botão já diz o combo e o melhor resultado.
-  let refreshDaily: (() => void) | null = null;
-  if (callbacks.describeDaily !== undefined && callbacks.onDaily !== undefined) {
-    const describeDaily = callbacks.describeDaily;
-    const dailyButton = document.createElement('button');
-    dailyButton.type = 'button';
-    dailyButton.id = 'daily-btn';
-    dailyButton.className = 'screen-card menu-btn menu-daily';
-    const dailyCombo = el('span', 'card-key', '');
-    const dailyBest = el('span', 'card-key daily-best', '');
-    dailyButton.append(el('span', 'card-name', 'DESAFIO DO DIA'), dailyCombo, dailyBest);
-    dailyButton.addEventListener('click', guarded(callbacks.onDaily));
-    buttons[0]!.after(dailyButton);
-    buttons.splice(1, 0, dailyButton);
-    refreshDaily = () => {
-      const card = describeDaily();
-      dailyCombo.textContent = card.combo;
-      dailyBest.textContent = card.best;
-    };
   }
 
   // Caixinha do dev (desde 2026-11-23, com o payload real): interativa — o
@@ -290,7 +253,6 @@ export function createStartScreen(parent: HTMLElement, callbacks: StartScreenCal
     show(): void {
       visible = true;
       acceptInputAt = performance.now() + INPUT_GUARD_MS;
-      refreshDaily?.();
       refreshAccount?.();
       root.hidden = false;
       buttons[0]!.focus({ preventScroll: true });

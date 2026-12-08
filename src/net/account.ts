@@ -38,6 +38,11 @@ export interface Account {
   readonly state: AccountState;
   /** Storage a entregar ao cofre de meta (avisa as gravações à sincronização). */
   readonly storage: Pick<Storage, 'getItem' | 'setItem'> | null;
+  /**
+   * Resolve quando o cliente termina de restaurar a sessão guardada (com ou
+   * sem usuário). Antes disso `state.user` é null mesmo para quem está logado.
+   */
+  readonly ready: Promise<void>;
   subscribe(listener: () => void): () => void;
   /** Devolve a mensagem de erro para o jogador, ou null se entrou. */
   signIn(email: string, password: string): Promise<string | null>;
@@ -62,6 +67,10 @@ export function createAccount(options: AccountOptions): Account {
   const { client } = options;
   const listeners = new Set<() => void>();
   let user: AccountUser | null = null;
+  let markReady: () => void = () => undefined;
+  const ready = new Promise<void>((resolve) => {
+    markReady = resolve;
+  });
 
   const notify = (): void => {
     for (const listener of listeners) listener();
@@ -102,6 +111,7 @@ export function createAccount(options: AccountOptions): Account {
     user = sessionUser === null ? null : toAccountUser(sessionUser);
     if (user !== null && user.id !== previousId) void sync.signedIn(user.id);
     if (user === null && previousId !== null) sync.signedOut();
+    markReady();
     notify();
   }
 
@@ -123,6 +133,7 @@ export function createAccount(options: AccountOptions): Account {
       return { user, sync: sync.status };
     },
     storage: sync.storage,
+    ready,
     subscribe(listener: () => void): () => void {
       listeners.add(listener);
       return () => listeners.delete(listener);

@@ -115,6 +115,7 @@ describe('veículo da cidade', () => {
       delete map.boss;
     }
     for (const type of data.enemyTypes) type.moveSpeed = 0;
+    data.bananas.dropChance = 1; // drop garantido: o teste mede que o abate rende
     const world = makeTestWorld({ seed: 9, data });
     const config = mapById(world.data, 'cidade').hazard!;
     world.player.hp = 1e9;

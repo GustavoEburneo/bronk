@@ -68,6 +68,8 @@ export function updateOrelhoes(world: World): void {
     // Uma proposta por vez: o próximo aparelho espera a decisão desta.
     if (world.orelhaoOffer !== null) break;
     orelhao.answered = true;
+    // Prêmio: o requisito na cotação do orelhão (`bananas.orelhaoRate`), nunca menos que 1.
+    const reward = Math.max(1, Math.round(orelhao.requirement * world.data.bananas.orelhaoRate));
     // PROPOSTA (2026-12-03): com a run viva e sem contrato em andamento, a
     // ligação oferece um contrato sorteado no RNG do orelhão; as bananas só
     // saem na RECUSA (`declineOffer`). Contrato ativo ou morte neste tick →
@@ -77,15 +79,15 @@ export function updateOrelhoes(world: World): void {
         world.data.orelhaoOffers.length - 1,
         Math.floor(world.orelhaoRng.next() * world.data.orelhaoOffers.length),
       );
-      openOffer(world, offerIndex, order, orelhao.requirement);
+      openOffer(world, offerIndex, order, reward);
     } else {
-      world.bananasEarned += orelhao.requirement;
+      world.bananasEarned += reward;
     }
     world.events.push({
       type: 'orelhaoAnswered',
       x: orelhao.x,
       z: orelhao.z,
-      reward: orelhao.requirement,
+      reward,
     });
   }
 }

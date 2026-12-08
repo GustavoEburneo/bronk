@@ -1,6 +1,11 @@
 import type { World } from '../world';
 import type { WeaponDef, WeaponLevel } from '../../data/weapons';
-import { BALL_REHIT_SEC, PUDDLE_TICK_SEC, SALVO_SPREAD } from '../../data/weapons';
+import {
+  BALL_REHIT_SEC,
+  PUDDLE_EXTRA_OFFSET,
+  PUDDLE_TICK_SEC,
+  SALVO_SPREAD,
+} from '../../data/weapons';
 import { applyFlatHit, beginHitBatch, emitHitBatch } from '../combat';
 import { enemyRadius } from '../enemyRank';
 import { EnemyState } from '../enemyState';
@@ -53,7 +58,14 @@ export function updateWeapons(world: World, dt: number): void {
     const level = stacks[upgradeIndex]!;
     if (level <= 0) continue;
     const def = world.data.upgrades[upgradeIndex]!.weapon!;
-    const tier = def.levels[Math.min(level, def.levels.length) - 1]!;
+    const base = def.levels[Math.min(level, def.levels.length) - 1]!;
+    // Acessórios de arma: +projéteis/ataques, recarga e área. Sem acessório
+    // os fatores são 0/1/1 e o nível sai idêntico ao da tabela.
+    const tier = effectiveTier;
+    tier.damage = base.damage;
+    tier.cooldown = base.cooldown * world.stats.weaponCooldownMultiplier;
+    tier.count = base.count + world.stats.weaponExtraCount;
+    tier.area = base.area * world.stats.weaponAreaMultiplier;
     const damage = tier.damage * damageScale;
 
     if (def.kind === 'orbit') {
@@ -70,6 +82,9 @@ export function updateWeapons(world: World, dt: number): void {
 
   updateShots(world, dt);
 }
+
+/** Nível da arma já com os acessórios (reaproveitado: sem alocar por tick). */
+const effectiveTier: WeaponLevel = { damage: 0, cooldown: 0, count: 0, area: 0, line: '' };
 
 function fire(world: World, def: WeaponDef, tier: WeaponLevel, damage: number): boolean {
   switch (def.kind) {
@@ -196,22 +211,30 @@ function fireChain(world: World, def: WeaponDef, tier: WeaponLevel, damage: numb
 // --- Dendê Fervendo (puddle) ---------------------------------------------------
 
 function firePuddle(world: World, def: WeaponDef, tier: WeaponLevel, damage: number): boolean {
-  const { player } = world;
-  if (nearestEnemy(world, player.x, player.z, def.range, 0) < 0) return false;
-  const slot = allocShot(
-    world.weapons,
-    ShotKind.Puddle,
-    player.x,
-    player.z,
-    def.duration,
-    damage,
-    tier.area,
-  );
-  if (slot < 0) return false;
-  // Primeiro pulso logo: quem já está em cima sente a poça cair.
-  world.weapons.shots.pulse[slot] = 0.1;
-  pushFx(world.weapons, WeaponFxKind.PuddleDrop, player.x, player.z, tier.area);
-  return true;
+  const { player, enemies } = world;
+  const target = nearestEnemy(world, player.x, player.z, def.range, 0);
+  if (target < 0) return false;
+  // 1ª poça aos pés; as extras (acessório) em volta, a começar pelo lado do
+  // inimigo mais próximo.
+  const aim = Math.atan2(enemies.posZ[target]! - player.z, enemies.posX[target]! - player.x);
+  const extras = tier.count - 1;
+  let dropped = false;
+  for (let k = 0; k < tier.count; k++) {
+    let x = player.x;
+    let z = player.z;
+    if (k > 0) {
+      const angle = aim + ((k - 1) / extras) * Math.PI * 2;
+      x += Math.cos(angle) * tier.area * PUDDLE_EXTRA_OFFSET;
+      z += Math.sin(angle) * tier.area * PUDDLE_EXTRA_OFFSET;
+    }
+    const slot = allocShot(world.weapons, ShotKind.Puddle, x, z, def.duration, damage, tier.area);
+    if (slot < 0) break;
+    // Primeiro pulso logo: quem já está em cima sente a poça cair.
+    world.weapons.shots.pulse[slot] = 0.1;
+    pushFx(world.weapons, WeaponFxKind.PuddleDrop, x, z, tier.area);
+    dropped = true;
+  }
+  return dropped;
 }
 
 // --- Chuva de Coco (drop) ------------------------------------------------------

@@ -35,7 +35,7 @@ describe('orelhões', () => {
     expect(world.orelhoes.map((o) => o.requirement)).toEqual([5, 15, 30]);
   });
 
-  it('atender exige proximidade E os abates mínimos; prêmio = requisito', () => {
+  it('atender exige proximidade E os abates mínimos; prêmio = requisito × banana por abate', () => {
     const data = cloneGameData();
     data.spawn.baseRatePerSec = 0.0001;
     data.orelhoes.firstAtSec = 0.1;
@@ -63,17 +63,19 @@ describe('orelhões', () => {
     // bananas do requisito saem na recusa.
     world.player.x = orelhao.x;
     const bananasBefore = world.bananasEarned;
+    // Requisito 5 na cotação da banana por abate, com piso de 1.
+    const reward = Math.max(1, Math.round(5 * world.data.bananas.orelhaoRate));
     runTicks(world, 1);
     expect(orelhao.answered).toBe(true);
     expect(world.orelhaoOffer).not.toBeNull();
     expect(world.bananasEarned).toBe(bananasBefore);
     declineOffer(world);
     expect(world.orelhaoOffer).toBeNull();
-    expect(world.bananasEarned).toBe(bananasBefore + 5);
-    expect(world.events.some((e) => e.type === 'orelhaoAnswered' && e.reward === 5)).toBe(true);
+    expect(world.bananasEarned).toBe(bananasBefore + reward);
+    expect(world.events.some((e) => e.type === 'orelhaoAnswered' && e.reward === reward)).toBe(true);
 
     // Atendido não atende de novo (nem re-credita).
     runTicks(world, 1);
-    expect(world.bananasEarned).toBe(bananasBefore + 5);
+    expect(world.bananasEarned).toBe(bananasBefore + reward);
   });
 });

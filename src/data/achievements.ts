@@ -112,7 +112,7 @@ export const achievementTable: AchievementDef[] = [
     name: 'Estreia no Asfalto',
     description: 'Jogue a sua primeira run',
     icon: '🎬',
-    reward: 10,
+    reward: 2,
     condition: { kind: 'runsPlayed', count: 1 },
   },
   {
@@ -120,7 +120,7 @@ export const achievementTable: AchievementDef[] = [
     name: 'Primeiro Cascudo',
     description: 'Derrote 1 inimigo',
     icon: '👊',
-    reward: 5,
+    reward: 2,
     condition: { kind: 'lifetimeKills', count: 1 },
   },
   // ——— Elenco: as conquistas que LIBERAM personagem (data/unlocks.ts) ———
@@ -129,7 +129,7 @@ export const achievementTable: AchievementDef[] = [
     name: 'Carteira Assinada',
     description: 'Sobreviva 3 minutos numa run — libera o CARTEIRO',
     icon: '📮',
-    reward: 30,
+    reward: 4,
     condition: { kind: 'runTime', seconds: 180 },
   },
   {
@@ -137,7 +137,7 @@ export const achievementTable: AchievementDef[] = [
     name: 'Carvão em Brasa',
     description: 'Derrote 3 elites — libera o CHURRASQUEIRO',
     icon: '🔥',
-    reward: 60,
+    reward: 6,
     condition: { kind: 'eliteKills', count: 3 },
   },
   {
@@ -145,7 +145,7 @@ export const achievementTable: AchievementDef[] = [
     name: 'Déjà Vu',
     description: 'Jogue 10 runs',
     icon: '🔁',
-    reward: 50,
+    reward: 4,
     condition: { kind: 'runsPlayed', count: 10 },
   },
   {
@@ -153,7 +153,7 @@ export const achievementTable: AchievementDef[] = [
     name: 'Síndico do Caos',
     description: 'Jogue 50 runs',
     icon: '📋',
-    reward: 150,
+    reward: 16,
     condition: { kind: 'runsPlayed', count: 50 },
   },
 
@@ -163,7 +163,7 @@ export const achievementTable: AchievementDef[] = [
     name: 'Cem na Conta',
     description: 'Derrote 100 inimigos numa única run',
     icon: '💯',
-    reward: 30,
+    reward: 4,
     condition: { kind: 'runKills', count: 100 },
   },
   {
@@ -171,7 +171,7 @@ export const achievementTable: AchievementDef[] = [
     name: 'Dizimador de Esquina',
     description: 'Derrote 400 inimigos numa única run',
     icon: '🌪️',
-    reward: 80,
+    reward: 8,
     condition: { kind: 'runKills', count: 400 },
   },
   {
@@ -179,7 +179,7 @@ export const achievementTable: AchievementDef[] = [
     name: 'Mil e Uma Utilidades',
     description: 'Derrote 1.000 inimigos no total',
     icon: '🧮',
-    reward: 60,
+    reward: 6,
     condition: { kind: 'lifetimeKills', count: 1000 },
   },
   {
@@ -187,7 +187,7 @@ export const achievementTable: AchievementDef[] = [
     name: 'Praga Urbana',
     description: 'Derrote 10.000 inimigos no total',
     icon: '😈',
-    reward: 200,
+    reward: 20,
     condition: { kind: 'lifetimeKills', count: 10000 },
   },
   {
@@ -195,7 +195,7 @@ export const achievementTable: AchievementDef[] = [
     name: 'Xô, Pombo!',
     description: 'Derrote 100 Pombos de Obra',
     icon: '🐦',
-    reward: 40,
+    reward: 4,
     condition: { kind: 'lifetimeKills', count: 100, enemyTypeId: 'pombo' },
   },
   {
@@ -203,7 +203,7 @@ export const achievementTable: AchievementDef[] = [
     name: 'Férias pro Britador',
     description: 'Derrote 50 Britadeiras Desgovernadas',
     icon: '⚒️',
-    reward: 40,
+    reward: 4,
     condition: { kind: 'lifetimeKills', count: 50, enemyTypeId: 'britadeira' },
   },
   {
@@ -211,7 +211,7 @@ export const achievementTable: AchievementDef[] = [
     name: 'Depenador',
     description: 'Derrote 100 Galinhas de Quintal',
     icon: '🐔',
-    reward: 40,
+    reward: 4,
     condition: { kind: 'lifetimeKills', count: 100, enemyTypeId: 'galinha' },
   },
   {
@@ -219,7 +219,7 @@ export const achievementTable: AchievementDef[] = [
     name: 'Flanelinha Vingador',
     description: 'Derrote 30 Carrinhos de Feira Desembestados',
     icon: '🛒',
-    reward: 40,
+    reward: 4,
     condition: { kind: 'lifetimeKills', count: 30, enemyTypeId: 'carrinho' },
   },
 
@@ -229,7 +229,7 @@ export const achievementTable: AchievementDef[] = [
     name: 'Aguenta Mão',
     description: 'Sobreviva 5 minutos numa run',
     icon: '⏱️',
-    reward: 40,
+    reward: 4,
     condition: { kind: 'runTime', seconds: 300 },
   },
   {
@@ -237,7 +237,7 @@ export const achievementTable: AchievementDef[] = [
     name: 'Hora Extra',
     description: 'Sobreviva 10 minutos numa run',
     icon: '🕙',
-    reward: 120,
+    reward: 12,
     condition: { kind: 'runTime', seconds: 600 },
   },
   {
@@ -245,7 +245,7 @@ export const achievementTable: AchievementDef[] = [
     name: 'Subiu na Vida',
     description: 'Alcance o nível 10 numa run',
     icon: '📈',
-    reward: 30,
+    reward: 4,
     condition: { kind: 'runLevel', level: 10 },
   },
   {
@@ -253,7 +253,7 @@ export const achievementTable: AchievementDef[] = [
     name: 'Lenda do Bairro',
     description: 'Alcance o nível 20 numa run',
     icon: '👑',
-    reward: 100,
+    reward: 10,
     condition: { kind: 'runLevel', level: 20 },
   },
   {
@@ -261,7 +261,7 @@ export const achievementTable: AchievementDef[] = [
     name: 'Rapidinha',
     description: 'Morra em menos de 30 segundos (acontece nas melhores famílias)',
     icon: '💀',
-    reward: 15,
+    reward: 2,
     condition: { kind: 'runDeathUnder', seconds: 30 },
   },
 
@@ -271,7 +271,7 @@ export const achievementTable: AchievementDef[] = [
     name: 'Cliente da Casa',
     description: 'Compre 1 nível de talento na loja',
     icon: '🛍️',
-    reward: 20,
+    reward: 2,
     condition: { kind: 'talentRanksBought', count: 1 },
   },
   {
@@ -279,7 +279,7 @@ export const achievementTable: AchievementDef[] = [
     name: 'Investidor Anjo',
     description: 'Compre todos os níveis de um talento',
     icon: '😇',
-    reward: 80,
+    reward: 8,
     condition: { kind: 'talentsMaxed', count: 1 },
   },
   {
@@ -287,7 +287,7 @@ export const achievementTable: AchievementDef[] = [
     name: 'Cacho Cheio',
     description: 'Acumule 1.000 bananas ganhas em abates',
     icon: '🍌',
-    reward: 100,
+    reward: 10,
     condition: { kind: 'lifetimeBananas', count: 1000 },
   },
   {
@@ -295,7 +295,7 @@ export const achievementTable: AchievementDef[] = [
     name: 'Rodízio de Heróis',
     description: 'Jogue com os 3 personagens',
     icon: '🎭',
-    reward: 40,
+    reward: 4,
     condition: { kind: 'charactersPlayed', count: 3 },
   },
   {
@@ -303,7 +303,7 @@ export const achievementTable: AchievementDef[] = [
     name: 'Turista Local',
     description: 'Jogue em 2 mapas',
     icon: '🗺️',
-    reward: 40,
+    reward: 4,
     condition: { kind: 'mapsPlayed', count: 2 },
   },
 
@@ -313,7 +313,7 @@ export const achievementTable: AchievementDef[] = [
     name: 'Colecionador Iniciante',
     description: 'Ganhe a sua primeira figurinha do álbum',
     icon: '🃏',
-    reward: 20,
+    reward: 2,
     condition: { kind: 'albumCards', count: 1 },
   },
   {
@@ -321,7 +321,7 @@ export const achievementTable: AchievementDef[] = [
     name: 'Zoológico Urbano',
     description: 'Tenha figurinha de 8 tipos de inimigo diferentes',
     icon: '🦁',
-    reward: 60,
+    reward: 6,
     condition: { kind: 'albumTypesCollected', count: 8 },
   },
   {
@@ -329,7 +329,7 @@ export const achievementTable: AchievementDef[] = [
     name: 'Página Virada',
     description: 'Complete o set de figurinhas de um inimigo (último degrau)',
     icon: '📖',
-    reward: 100,
+    reward: 10,
     condition: { kind: 'albumSetsMaxed', count: 1 },
   },
 
@@ -339,7 +339,7 @@ export const achievementTable: AchievementDef[] = [
     name: 'Mico Não É Pet',
     description: 'Derrote 100 saguis',
     icon: '🐒',
-    reward: 40,
+    reward: 4,
     condition: { kind: 'lifetimeKills', count: 100, enemyTypeId: 'sagui' },
   },
   {
@@ -347,7 +347,7 @@ export const achievementTable: AchievementDef[] = [
     name: 'Água de Coco Grátis',
     description: 'Derrote 50 cocos',
     icon: '🥥',
-    reward: 50,
+    reward: 4,
     condition: { kind: 'lifetimeKills', count: 50, enemyTypeId: 'coco' },
   },
 
@@ -357,7 +357,7 @@ export const achievementTable: AchievementDef[] = [
     name: 'Fezinha',
     description: 'Raspe a sua primeira raspadinha',
     icon: '🎟️',
-    reward: 20,
+    reward: 2,
     condition: { kind: 'scratchCards', count: 1 },
   },
   {
@@ -365,7 +365,7 @@ export const achievementTable: AchievementDef[] = [
     name: 'Cliente da Lotérica',
     description: 'Raspe 25 raspadinhas',
     icon: '🍀',
-    reward: 80,
+    reward: 8,
     condition: { kind: 'scratchCards', count: 25 },
   },
   {
@@ -373,7 +373,7 @@ export const achievementTable: AchievementDef[] = [
     name: 'Obra Embargada',
     description: 'Derrote a Betoneira na Avenida — libera a FEIRA DE DOMINGO',
     icon: '🚧',
-    reward: 100,
+    reward: 10,
     condition: { kind: 'mapWon', mapId: 'cidade' },
   },
   {
@@ -381,7 +381,7 @@ export const achievementTable: AchievementDef[] = [
     name: 'Omelete de Domingo',
     description: 'Derrote o Carro do Ovo na Feira — libera o RIO DE JANEIRO',
     icon: '🍳',
-    reward: 100,
+    reward: 10,
     condition: { kind: 'mapWon', mapId: 'feira' },
   },
   {
@@ -389,7 +389,7 @@ export const achievementTable: AchievementDef[] = [
     name: 'Desligou o Som',
     description: 'Derrote o Trio Elétrico no Rio',
     icon: '🔇',
-    reward: 100,
+    reward: 10,
     condition: { kind: 'mapWon', mapId: 'rio' },
   },
   {
@@ -397,7 +397,7 @@ export const achievementTable: AchievementDef[] = [
     name: 'Tríplice Coroa',
     description: 'Vença nos 3 mapas',
     icon: '👑',
-    reward: 250,
+    reward: 24,
     condition: { kind: 'mapsWon', count: 3 },
   },
   {
@@ -405,7 +405,7 @@ export const achievementTable: AchievementDef[] = [
     name: 'Funcionário do Mês',
     description: 'Vença 10 runs',
     icon: '🏅',
-    reward: 200,
+    reward: 20,
     condition: { kind: 'victories', count: 10 },
   },
 ];

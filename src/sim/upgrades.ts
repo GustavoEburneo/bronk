@@ -35,14 +35,23 @@ export function countOwnedWeapons(world: World, stacks: readonly number[]): numb
 /**
  * A melhoria `index` pode ser OFERECIDA (Panfleto, raspadinha) com os stacks
  * `stacks`? Não-fallback, abaixo do teto, sem filtro de outro personagem e —
- * desde 2026-12-04 — arma só se o jogador JÁ tem: arma nova vem só do "Caiu
- * do Caminhão" (`systems/delivery.ts`).
+ * desde 2026-12-07 — arma NOVA só enquanto houver vaga (`MAX_WEAPONS`); com
+ * as vagas cheias, só nível de arma que o jogador já tem. Acessório de arma
+ * (`requiresWeapon`) só para quem já tem pelo menos uma arma.
  */
 export function isOfferable(world: World, index: number, stacks: readonly number[]): boolean {
   const def = world.data.upgrades[index]!;
   if (def.isFallback === true) return false;
   if (stacks[index]! >= def.maxStacks) return false;
-  if (def.weapon !== undefined && stacks[index]! === 0) return false;
+  if (
+    def.weapon !== undefined &&
+    stacks[index]! === 0 &&
+    countOwnedWeapons(world, stacks) >= MAX_WEAPONS
+  ) {
+    return false;
+  }
+  // Acessório de arma: inútil (e poluição) para quem ainda não tem arma.
+  if (def.requiresWeapon === true && countOwnedWeapons(world, stacks) === 0) return false;
   const equippedId = world.data.characters[world.characterIndex]!.id;
   return def.characterId === undefined || def.characterId === equippedId;
 }

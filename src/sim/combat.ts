@@ -140,9 +140,13 @@ function resolveDeath(world: World, enemyIndex: number): void {
     // Posição pós-knockback: o corpo morre empurrado e o orbe cai lá.
     deathX.push(enemies.posX[enemyIndex]!);
     deathZ.push(enemies.posZ[enemyIndex]!);
-    // Moeda de meta-progressão: cada abate rende bananas na hora (o cofre
-    // persistido só é creditado no fim da run, pelo integrador).
-    world.bananasEarned += world.data.bananas.perKill * world.mods.banana;
+    // Moeda de meta-progressão: o abate tem CHANCE de soltar banana
+    // (`stats.bananaDropChance`), creditada na hora na run (o cofre persistido
+    // só é creditado no fim, pelo integrador). 1 roll por abate no RNG
+    // PRÓPRIO (`bananaRng`), como a figurinha: não toca o RNG da sim.
+    if (world.bananaRng.next() < world.stats.bananaDropChance) {
+      world.bananasEarned += world.stats.bananaDropAmount * world.mods.banana;
+    }
     // Contadores de abate (conquistas e álbum leem no fim da run).
     world.kills++;
     world.killsByType[typeIndex] = world.killsByType[typeIndex]! + 1;

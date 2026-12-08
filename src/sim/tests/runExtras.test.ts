@@ -146,9 +146,10 @@ describe('mini-chefe', () => {
     }
     world.enemies.state[index] = EnemyState.Chasing;
     const before = world.bananasEarned;
+    world.stats.bananaDropChance = 0; // isola o prêmio fixo do drop por chance
     killWithHit(world, index);
     expect(world.miniBoss.state).toBe('defeated');
-    expect(world.bananasEarned).toBe(before + config.bananas + world.data.bananas.perKill);
+    expect(world.bananasEarned).toBe(before + config.bananas);
     expect(world.pickups).toHaveLength(1);
     expect(world.pickups[0]!.kind).toBe('bau');
     expect(world.status).toBe('running');

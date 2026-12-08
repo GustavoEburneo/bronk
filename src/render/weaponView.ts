@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { World } from '../sim/world';
 import { CHAIN_MAX_TARGETS, ShotKind } from '../sim/weaponState';
+import { WEAPON_EXTRA_COUNT_MAX } from '../data/upgrades';
 import { applyVertexSnap } from './retro';
 import type { GroundHeightFn } from './terrain';
 import {
@@ -25,7 +26,7 @@ export interface WeaponView {
   update(world: World, alpha: number, frameDt: number): void;
 }
 
-const TOP_SLOTS = 4;
+const TOP_SLOTS = 4 + WEAPON_EXTRA_COUNT_MAX;
 const ROCKET_SLOTS = 8;
 const BALL_SLOTS = 6;
 const PUDDLE_SLOTS = 5;

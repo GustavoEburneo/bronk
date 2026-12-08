@@ -76,7 +76,7 @@ export const orelhaoOfferTable: OrelhaoOfferDef[] = [
     icon: '💸',
     pitch: '"É sobre aquela continha em aberto. Vamos resolver hoje?"',
     riskLine: 'Inimigos 50% mais rápidos',
-    rewardLine: 'Bananas em triplo por abate enquanto durar',
+    rewardLine: 'Cada banana que cair vale por três enquanto durar',
     durationSec: 20,
     effect: { kind: 'modifier', spawnRateMult: 1, xpMult: 1, bananaMult: 3, enemySpeedMult: 1.5 },
   },

@@ -210,7 +210,7 @@ export function createDebugOverlay(deps: DebugOverlayDeps): DebugOverlay {
     // Tecla ' (apóstrofo). No teclado ABNT2 ela é a tecla física à esquerda do
     // 1 (`Backquote`); com Shift ela vira " — por isso os três testes.
     if (event.code !== 'Backquote' && event.key !== "'" && event.key !== '"') return;
-    // Digitando num campo (cópia manual do desafio): a tecla é texto, não atalho.
+    // Digitando num campo (cópia manual de texto): a tecla é texto, não atalho.
     const target = event.target;
     if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return;
     event.preventDefault();

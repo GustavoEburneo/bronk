@@ -529,8 +529,8 @@ const THEME_CSS = `
 }
 
 /* Coluna de botões do início: panfletos empilhados. */
-/* Desde 2026-12-03 (botão do desafio do dia): grade de 2 colunas — JOGAR e
-   DESAFIO ocupam a linha inteira, os secundários ficam 2×2. Cabe em 720p. */
+/* Grade de 2 colunas: JOGAR ocupa a linha inteira, os secundários ficam
+   2×2. Cabe em 720p. */
 .menu-column {
   display: grid;
   grid-template-columns: repeat(2, auto);
@@ -538,7 +538,7 @@ const THEME_CSS = `
   justify-items: stretch;
   gap: 14px;
 }
-.menu-play, .menu-daily { grid-column: 1 / -1; justify-self: center; }
+.menu-play { grid-column: 1 / -1; justify-self: center; }
 .menu-btn {
   width: clamp(220px, 32vw, 300px);
   min-height: 0;
@@ -550,9 +550,6 @@ const THEME_CSS = `
 /* JOGAR: o cartaz principal — amarelo, maior e com verde fora de registro. */
 .menu-play { background: var(--ui-yellow); box-shadow: 8px 8px 0 0 var(--ui-green); padding-top: 22px; padding-bottom: 16px; }
 .menu-play .card-name { font-size: 40px; color: var(--ui-red); letter-spacing: 0.08em; }
-/* Desafio do dia: segundo botão, com o combo e o melhor resultado. */
-.menu-daily { box-shadow: 8px 8px 0 0 var(--ui-blue); }
-.menu-daily .daily-best { color: var(--ui-red); }
 /* Botão compacto: a placa sobe para o canto e não cobre o rótulo. */
 .menu-btn .card-stamp { top: -10px; right: -8px; font-size: 12px; }
 
@@ -649,8 +646,6 @@ const THEME_CSS = `
   .menu-btn .card-key { font-size: 11px; padding-top: 3px; }
   .menu-play { padding-top: 11px; padding-bottom: 6px; }
   .menu-play .card-name { font-size: 24px; }
-  /* Celular deitado: JOGAR e DESAFIO lado a lado (a altura é o recurso raro). */
-  .menu-play, .menu-daily { grid-column: auto; justify-self: stretch; }
   .dev-box {
     right: 8px;
     bottom: 8px;
@@ -675,8 +670,8 @@ const THEME_CSS = `
   .dev-box { position: static; width: 100%; max-width: 380px; margin-top: 14px; flex-shrink: 0; }
 }
 /* Celular EM PÉ (2026-12-03): a grade de dois botões de largura fixa vazava
-   pela esquerda. Aqui ela ocupa a largura da tela (colunas iguais), JOGAR e
-   DESAFIO voltam a ser linhas inteiras e o título desce para o "Voltar" do
+   pela esquerda. Aqui ela ocupa a largura da tela (colunas iguais), JOGAR
+   estica na linha inteira e o título desce para o "Voltar" do
    canto não cobri-lo. */
 @media (max-width: 520px) {
   #screens .screen { padding-left: 12px; padding-right: 12px; }
@@ -687,7 +682,7 @@ const THEME_CSS = `
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .menu-btn { width: auto; }
-  .menu-play, .menu-daily { grid-column: 1 / -1; justify-self: stretch; }
+  .menu-play { grid-column: 1 / -1; justify-self: stretch; }
   .screen-back + .screen-title { margin-top: 34px; }
   /* Em pé a placa do Pix sai do canto e vira uma faixa no fim da coluna. */
   .dev-box { position: static; width: 100%; max-width: 380px; margin-top: 14px; flex-shrink: 0; }

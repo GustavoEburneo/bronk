@@ -94,7 +94,7 @@ describe('XP: orbes e level-up', () => {
     runTicks(world, 1);
 
     expect(world.player.level).toBe(3);
-    expect(world.player.xp).toBe(1);
+    expect(world.player.xp).toBeCloseTo(1, 4); // o valor do orbe vive em Float32
     expect(world.player.xpToNext).toBe(xpRequiredForLevel(data, 3));
     expect(world.events).toContainEqual({ type: 'levelUp', level: 2 });
     expect(world.events).toContainEqual({ type: 'levelUp', level: 3 });

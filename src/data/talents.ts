@@ -16,8 +16,12 @@
  *
  * `name`/`effectLine`/`icon` são exibíveis (loja e telas): a UI só consome.
  * Custos em bananas POR NÍVEL, crescentes (números: hipótese a calibrar
- * pelo systems-engineer com runs reais — ~1 banana/abate, run típica da POC
- * rende dezenas a poucas centenas).
+ * pelo systems-engineer com runs reais — ~0,1 banana/abate desde 2026-12-07, run típica da POC
+ * rendia dezenas a poucas centenas quando era 1/abate).
+ *
+ * `costPerRank` é o preço BASE. O preço cobrado sobe com o total de pontos
+ * já distribuídos em QUALQUER talento (2026-12-07, ver `talentPrice`): como
+ * no Vampire Survivors, cada compra encarece todas as seguintes.
  */
 import type { UpgradeEffect } from './upgrades';
 
@@ -31,17 +35,36 @@ export interface TalentDef {
   icon: string;
   /** Níveis compráveis (equivale ao maxStacks das melhorias). */
   maxRank: number;
-  /** Custo em bananas de cada nível, 1º ao último. length === maxRank. */
+  /** Custo BASE em bananas de cada nível, 1º ao último. length === maxRank. */
   costPerRank: number[];
   /** Efeito por nível, na fórmula das melhorias ("per stack" = por nível). */
   effect: UpgradeEffect;
+}
+
+/**
+ * Quanto cada ponto já distribuído (em qualquer talento) encarece os próximos:
+ * fração do preço base, somada por ponto. Hipótese a calibrar.
+ */
+export const TALENT_PRICE_STEP = 0.1;
+/** Os preços cobrados são arredondados para múltiplos disto. */
+const TALENT_PRICE_ROUND = 5;
+
+/**
+ * Preço cobrado por um nível de custo base `baseCost` quando o jogador já
+ * distribuiu `pointsSpent` pontos no total:
+ *
+ *   preço = base × (1 + TALENT_PRICE_STEP × pontos), arredondado a múltiplo de 5
+ */
+export function talentPrice(baseCost: number, pointsSpent: number): number {
+  const raw = baseCost * (1 + TALENT_PRICE_STEP * Math.max(0, pointsSpent));
+  return Math.round(raw / TALENT_PRICE_ROUND) * TALENT_PRICE_ROUND;
 }
 
 export const talentTable: TalentDef[] = [
   {
     id: 'feijoada',
     name: 'Feijoada Completa',
-    effectLine: '+5% de dano por nível',
+    effectLine: '+5% de dano',
     icon: '🍛',
     maxRank: 5,
     costPerRank: [50, 100, 200, 350, 550],
@@ -50,7 +73,7 @@ export const talentTable: TalentDef[] = [
   {
     id: 'casca',
     name: 'Bulking de Coxinha',
-    effectLine: '+10 de HP máximo por nível',
+    effectLine: '+10 de HP máximo',
     icon: '🍗',
     maxRank: 3,
     costPerRank: [60, 140, 260],
@@ -59,7 +82,7 @@ export const talentTable: TalentDef[] = [
   {
     id: 'tenis',
     name: 'Tênis de Camelô',
-    effectLine: '+4% de velocidade por nível',
+    effectLine: '+4% de velocidade',
     icon: '👟',
     maxRank: 3,
     costPerRank: [50, 120, 240],
@@ -70,7 +93,7 @@ export const talentTable: TalentDef[] = [
     // e o mais apertado vence (ver effectiveStatValue).
     id: 'despertador',
     name: 'Pré-Treino',
-    effectLine: '-5% de recarga por nível',
+    effectLine: '-5% de recarga',
     icon: '⚡',
     maxRank: 3,
     costPerRank: [80, 180, 320],
@@ -79,7 +102,7 @@ export const talentTable: TalentDef[] = [
   {
     id: 'cha',
     name: 'Chá da Vizinha',
-    effectLine: '+0,2 de HP por segundo por nível',
+    effectLine: '+0,2 de HP por segundo',
     icon: '🍵',
     maxRank: 2,
     costPerRank: [120, 280],
@@ -88,7 +111,7 @@ export const talentTable: TalentDef[] = [
   {
     id: 'bolso',
     name: 'Bolso Fundo',
-    effectLine: '+20% no raio do ímã de XP por nível',
+    effectLine: '+20% no raio do ímã de XP',
     icon: '👖',
     maxRank: 2,
     costPerRank: [40, 90],
@@ -97,7 +120,7 @@ export const talentTable: TalentDef[] = [
   {
     id: 'cracha',
     name: 'Crachá de Esforçado',
-    effectLine: '+10% de XP por orbe por nível',
+    effectLine: '+10% de XP por orbe',
     icon: '📛',
     maxRank: 3,
     costPerRank: [70, 160, 300],
@@ -106,10 +129,21 @@ export const talentTable: TalentDef[] = [
   {
     id: 'coelho',
     name: 'Pé de Coelho Falsificado',
-    effectLine: '+2% de chance de crítico por nível',
+    effectLine: '+2% de chance de crítico',
     icon: '🐰',
     maxRank: 3,
     costPerRank: [100, 220, 400],
     effect: { stat: 'ability.critChance', percentPerStack: 0, flatPerStack: 0.02 },
+  },
+  {
+    // Drop de banana (2026-12-07): 1 → 2 → 3 por drop. É o talento que
+    // acelera todos os outros, por isso o mais caro da loja. Hipótese.
+    id: 'penca',
+    name: 'Penca Farta',
+    effectLine: '+1 banana a cada drop',
+    icon: '🍌',
+    maxRank: 2,
+    costPerRank: [150, 400],
+    effect: { stat: 'banana.dropAmount', percentPerStack: 0, flatPerStack: 1 },
   },
 ];

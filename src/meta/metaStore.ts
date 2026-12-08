@@ -27,8 +27,7 @@ import type {
   NextGoal,
   RunFacts,
 } from '../data/achievements';
-import type { DailyResult } from '../data/daily';
-import { isBetterDaily, isDateKey } from '../data/daily';
+import { talentPrice } from '../data/talents';
 import { evaluateAchievements, nextGoals } from '../data/achievements';
 import type { MasteryLevel, MasteryNodeDef, MasteryTreeDef } from '../data/mastery';
 import { masteryLevelFor, masteryNodes, masteryXpForRun } from '../data/mastery';
@@ -65,11 +64,6 @@ export interface RunRecord {
   eliteKills?: number;
   /** Maior combo da run (o integrador mede; a sim não conhece combo). Ausente = 0. */
   maxCombo?: number;
-  /**
-   * Run do desafio do dia: talentos/árvore não valem nela, então ela não
-   * rende XP de maestria (o resto fecha igual). Ausente = run normal.
-   */
-  daily?: boolean;
 }
 
 /** Recordes pessoais num mapa (2026-12-03). */
@@ -117,7 +111,12 @@ export interface MetaStore {
   talentRanksArray(): number[];
   /** Credita bananas (override `?bananas=`). Valores <= 0 são no-op. Persiste. */
   credit(amount: number): void;
-  /** Custo do PRÓXIMO nível do talento, ou null se está no teto. */
+  /** Total de pontos (níveis) já distribuídos, somando todos os talentos. */
+  readonly talentPoints: number;
+  /**
+   * Custo do PRÓXIMO nível do talento, ou null se está no teto. Já inclui o
+   * acréscimo pelos pontos distribuídos (`talentPrice`).
+   */
   nextCost(id: string): number | null;
   /** true se há saldo para o próximo nível (false também quando no teto). */
   canBuy(id: string): boolean;
@@ -176,18 +175,7 @@ export interface MetaStore {
   masterySources(characterId: string): StatSource[];
   /** Credita XP de maestria direto (override `?maestria=`). Persiste. */
   creditMasteryXp(characterId: string, amount: number): void;
-  /** Melhor resultado do desafio do dia `dateKey`, ou null. */
-  dailyBest(dateKey: string): DailyResult | null;
-  /**
-   * Registra uma tentativa do desafio do dia; guarda só se for a melhor.
-   * Devolve se virou o melhor resultado. Mantém os `DAILY_HISTORY_DAYS` dias
-   * mais recentes.
-   */
-  recordDaily(dateKey: string, result: DailyResult): boolean;
 }
-
-/** Quantos dias de desafio o cofre guarda. */
-export const DAILY_HISTORY_DAYS = 30;
 
 export function createMetaStore(data: GameData, storage?: MetaStorage): MetaStore {
   const store = storage ?? resolveLocalStorage();
@@ -272,10 +260,13 @@ export function createMetaStore(data: GameData, storage?: MetaStorage): MetaStor
     return null;
   }
 
-  /** Melhor resultado por dia do desafio (aditivo de 2026-12-03). */
-  const daily = new Map<string, DailyResult>();
-
   load();
+
+  function talentPointsSpent(): number {
+    let total = 0;
+    for (const rank of ranks) total += rank;
+    return total;
+  }
 
   function talentIndex(id: string): number {
     const index = data.talents.findIndex((def) => def.id === id);
@@ -346,20 +337,6 @@ export function createMetaStore(data: GameData, storage?: MetaStorage): MetaStor
         if (!data.achievements.some((def) => def.id === id)) continue; // removida
         unlocked.add(id);
       }
-    }
-
-    const rawDaily = record['daily'];
-    if (typeof rawDaily === 'object' && rawDaily !== null) {
-      for (const [key, value] of Object.entries(rawDaily as Record<string, unknown>)) {
-        if (!isDateKey(key) || typeof value !== 'object' || value === null) continue;
-        const entry = value as Record<string, unknown>;
-        const timeSec = sanitizeCount(entry['timeSec']);
-        const kills = sanitizeCount(entry['kills']);
-        const level = sanitizeCount(entry['level']);
-        if (timeSec === null || kills === null || level === null) continue;
-        daily.set(key, { timeSec, kills, level, won: entry['won'] === true });
-      }
-      trimDaily();
     }
 
     const rawBests = record['mapBests'];
@@ -451,13 +428,6 @@ export function createMetaStore(data: GameData, storage?: MetaStorage): MetaStor
     }
   }
 
-  /** Mantém só os dias mais recentes (a chave ISO ordena como data). */
-  function trimDaily(): void {
-    if (daily.size <= DAILY_HISTORY_DAYS) return;
-    const keys = [...daily.keys()].sort();
-    for (const key of keys.slice(0, keys.length - DAILY_HISTORY_DAYS)) daily.delete(key);
-  }
-
   function save(): void {
     if (store === null) return;
     const talentRanks: Record<string, number> = {};
@@ -479,7 +449,6 @@ export function createMetaStore(data: GameData, storage?: MetaStorage): MetaStor
           talentRanks,
           album: albumRecord,
           achievements: [...unlocked],
-          daily: Object.fromEntries(daily),
           mapBests: Object.fromEntries(mapBests),
           mastery: Object.fromEntries(
             [...mastery].map(([id, entry]) => [
@@ -622,6 +591,9 @@ export function createMetaStore(data: GameData, storage?: MetaStorage): MetaStor
     rankOf(id: string): number {
       return ranks[talentIndex(id)]!;
     },
+    get talentPoints(): number {
+      return talentPointsSpent();
+    },
     talentRanksArray(): number[] {
       return ranks.slice();
     },
@@ -635,7 +607,7 @@ export function createMetaStore(data: GameData, storage?: MetaStorage): MetaStor
       const def = data.talents[index]!;
       const rank = ranks[index]!;
       if (rank >= def.maxRank) return null;
-      return def.costPerRank[rank]!;
+      return talentPrice(def.costPerRank[rank]!, talentPointsSpent());
     },
     canBuy(id: string): boolean {
       const cost = this.nextCost(id);
@@ -646,7 +618,7 @@ export function createMetaStore(data: GameData, storage?: MetaStorage): MetaStor
       const def = data.talents[index]!;
       const rank = ranks[index]!;
       if (rank >= def.maxRank) return false;
-      const cost = def.costPerRank[rank]!;
+      const cost = talentPrice(def.costPerRank[rank]!, talentPointsSpent());
       if (cost > bananas) return false;
       bananas -= cost;
       ranks[index] = rank + 1;
@@ -740,23 +712,6 @@ export function createMetaStore(data: GameData, storage?: MetaStorage): MetaStor
       masteryEntry(characterId).xp += Math.floor(amount);
       save();
     },
-    dailyBest(dateKey: string): DailyResult | null {
-      return daily.get(dateKey) ?? null;
-    },
-    recordDaily(dateKey: string, result: DailyResult): boolean {
-      if (!isDateKey(dateKey)) throw new Error(`data de desafio inválida: ${dateKey}`);
-      const clean: DailyResult = {
-        timeSec: Math.max(0, Math.floor(result.timeSec)),
-        kills: Math.max(0, Math.floor(result.kills)),
-        level: Math.max(0, Math.floor(result.level)),
-        won: result.won,
-      };
-      if (!isBetterDaily(clean, daily.get(dateKey) ?? null)) return false;
-      daily.set(dateKey, clean);
-      trimDaily();
-      save();
-      return true;
-    },
     recordRun(run: RunRecord): RunOutcome {
       if (run.killsByType.length !== data.enemyTypes.length) {
         throw new Error(
@@ -799,7 +754,7 @@ export function createMetaStore(data: GameData, storage?: MetaStorage): MetaStor
         died: run.died,
       });
       outcome.newRecords = updateMapBest(run, runKills);
-      if (run.daily !== true && data.characters.some((def) => def.id === run.characterId)) {
+      if (data.characters.some((def) => def.id === run.characterId)) {
         const entry = masteryEntry(run.characterId);
         const levelBefore = masteryLevelFor(entry.xp).level;
         outcome.masteryXp = masteryXpForRun(run.timeSec, runKills, run.won === true);

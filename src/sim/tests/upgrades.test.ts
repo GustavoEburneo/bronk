@@ -314,7 +314,8 @@ describe('escolha pendente no level-up', () => {
     const data = disableSpawn(cloneGameData());
     const world = makeTestWorld({ data });
     // Um orbe que cobre os custos dos níveis 1 e 2 de uma vez.
-    baseEnemyType(data).xpValue = world.player.xpToNext * (1 + data.xp.growthPerLevel);
+    // (+0,5 de folga: a soma dos custos não é exata em ponto flutuante.)
+    baseEnemyType(data).xpValue = world.player.xpToNext * (1 + data.xp.growthPerLevel) + 0.5;
     placeOrb(world, 0.1, 0);
     runTicks(world, 1);
 

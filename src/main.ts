@@ -16,14 +16,6 @@ import { claimScratchCard, openScratchCard } from './sim/scratchCard';
 import { chooseRelic, grantRelicsById, openRelicChest, tradeChestForScratchCard } from './sim/relics';
 import { buildDeathReport } from './meta/deathReport';
 import { createRelicOverlay } from './ui/relicOverlay';
-import type { DailyChallenge, DailyResult } from './data/daily';
-import {
-  brasiliaDateKey,
-  dailyChallengeFor,
-  dailyResultLine,
-  dailyShareText,
-  isDateKey,
-} from './data/daily';
 import { applyUpgradesById, chooseUpgrade, findUpgradeIndex, rerollChoice } from './sim/upgrades';
 import { mulberry32 } from './sim/rng';
 import { createKeyboardInput, rotateFrameToCamera } from './app/input';
@@ -39,7 +31,6 @@ import { RENDER_STAGES, createRenderer } from './render/renderer';
 import { createAudio } from './audio/audio';
 import { setSnapEnabled } from './render/retro';
 import { createHud } from './ui/hud';
-import type { DailyCloseout } from './ui/deathOverlay';
 import { createDeathOverlay } from './ui/deathOverlay';
 import { createUpgradeOverlay } from './ui/upgradeOverlay';
 import { createPauseOverlay } from './ui/pauseOverlay';
@@ -91,7 +82,6 @@ import {
 //                     (ids de src/data/relics.ts); id inválido → Error
 //   ?maestria=2000  → credita N de XP de maestria ao personagem de
 //                     ?personagem= (ou à capivara) ANTES do menu; persiste
-//   ?desafio=2026-12-03 → força a data do desafio do dia (menu e partida)
 //   ?pos=80,-60     → nasce em (x, z) em vez do centro: conferir um canto do
 //                     mapa sem atravessá-lo a pé (vale na criação e no restart)
 //   ?tempo=400      → inicia world.time em N segundos: fases tardias do
@@ -121,12 +111,6 @@ const startingUpgrades = readStartingUpgrades(params);
 // Fail fast: id inválido em ?melhorias= estoura AQUI, no boot — sem ?personagem=
 // o mundo só nasce depois das telas, e o erro tardio deixaria a tela preta.
 for (const id of startingUpgrades) findUpgradeIndex(data, id);
-// ?desafio=AAAA-MM-DD: força a data do desafio do dia (o menu mostra e joga
-// o desafio daquele dia). Data inválida → Error no boot, como os demais.
-const dailyDateOverride = params.get('desafio');
-if (dailyDateOverride !== null && !isDateKey(dailyDateOverride)) {
-  throw new Error(`data de desafio inválida em ?desafio=: ${dailyDateOverride}`);
-}
 
 // ?raspadinha=1: abre uma raspadinha na criação do mundo (teste do overlay).
 const scratchOverride = params.get('raspadinha') === '1';
@@ -200,6 +184,8 @@ let lastPhase = '';
 // Quando o save da conta substitui o local, o cofre já carregado fica velho:
 // recarrega a página — no menu na hora, numa partida só ao voltar ao menu.
 let reloadForCloudSave = false;
+/** Teto da espera pela sessão no boot, antes de abrir o menu mesmo assim. */
+const BOOT_SESSION_WAIT_MS = 2500;
 const account =
   supabase === null
     ? undefined
@@ -270,8 +256,6 @@ let appState: AppState = 'menu';
 let world: World | null = null;
 let selection: MatchSelection | null = null;
 let loop: GameLoopHandle | null = null;
-/** Desafio do dia em jogo, ou null em partida normal. */
-let activeDaily: DailyChallenge | null = null;
 /** Combo do último frame (só para a tela de diagnóstico). */
 let debugCombo = 0;
 /** Maior combo da run em curso (vai para os recordes do mapa). */
@@ -279,33 +263,12 @@ let runMaxCombo = 0;
 
 createDebugOverlay({ log: debugLog, frames: frameStats, sections: buildDebugSections });
 
-/** O desafio de HOJE (fuso de Brasília), ou o da data forçada por URL. */
-function todaysChallenge(): DailyChallenge {
-  return dailyChallengeFor(dailyDateOverride ?? brasiliaDateKey(Date.now()), data);
-}
-
 const flow = createScreenFlow((picked) => {
   // O clique de JOGAR é o gesto que destrava o autoplay (TECH, "Autoplay"):
   // o caminho normal sempre passa por aqui antes da partida.
   audio.unlock();
   startMatch(picked);
-}, meta, settings, {
-  describe() {
-    const challenge = todaysChallenge();
-    const character = data.characters.find((def) => def.id === challenge.characterId)!;
-    const map = data.maps.find((def) => def.id === challenge.mapId)!;
-    const best = meta.dailyBest(challenge.dateKey);
-    return {
-      combo: `${character.name} · ${map.name} · sem talentos`,
-      best: best === null ? 'ainda sem tentativa hoje' : `melhor: ${dailyResultLine(best)}`,
-    };
-  },
-  start() {
-    audio.unlock();
-    const challenge = todaysChallenge();
-    startMatch({ characterId: challenge.characterId, mapId: challenge.mapId }, challenge);
-  },
-}, account);
+}, meta, settings, account);
 
 const overlay = createDeathOverlay(
   () => {
@@ -317,8 +280,7 @@ const overlay = createDeathOverlay(
   () => {
     // "Menu": encerra a partida e volta à SELEÇÃO DE PERSONAGEM (DECISIONS
     // 2026-11-17: re-jogar trocando de personagem é o caso comum pós-morte).
-    // No desafio do dia não há personagem a trocar: volta ao início.
-    returnToMenu(activeDaily !== null ? 'start' : 'character');
+    returnToMenu('character');
   },
   // Sons da cerimônia de fim de run: o overlay avisa, o áudio toca.
   { onCardReveal: () => audio.uiClick(), onAchievementReveal: () => audio.uiClick() },
@@ -482,11 +444,23 @@ if (characterOverride !== null) {
   window.addEventListener('pointerdown', unlockOnce);
   window.addEventListener('keydown', unlockOnce);
   startMatch({ characterId: characterOverride, mapId: params.get('mapa') ?? undefined });
+  dismissBootSplash();
 } else {
   hudElement.hidden = true;
-  flow.show();
+  const openMenu = (): void => {
+    flow.show();
+    dismissBootSplash();
+  };
+  if (account === undefined) {
+    openMenu();
+  } else {
+    // Sem sessão o menu abre na tela de conta: espera o cliente restaurar a
+    // sessão guardada (o cartaz do boot segura a tela) para não mandar ao
+    // login quem já está logado. O teto cobre rede lenta na renovação.
+    const sessionWait = new Promise<void>((resolve) => window.setTimeout(resolve, BOOT_SESSION_WAIT_MS));
+    void Promise.race([account.ready, sessionWait]).then(openMenu);
+  }
 }
-dismissBootSplash();
 
 /**
  * Arranca o splash estático do index.html (o cartaz que segura a tela enquanto
@@ -505,7 +479,7 @@ function dismissBootSplash(): void {
  * primeiro o CARTAZ de carregamento sobe e é pintado, e só depois a montagem
  * roda por baixo dele. O cartaz sai quando a cena já desenhou.
  */
-function startMatch(picked: MatchSelection, daily: DailyChallenge | null = null): void {
+function startMatch(picked: MatchSelection): void {
   if (appState !== 'menu') throw new Error(`startMatch em estado ${appState}`);
   appState = 'loading';
   // Celular: a partida ocupa a tela inteira (melhor esforço; ver o módulo).
@@ -514,13 +488,13 @@ function startMatch(picked: MatchSelection, daily: DailyChallenge | null = null)
 
   flow.hide();
   hudElement.hidden = true;
-  loadingScreen.show(describeMatch(picked, daily !== null));
+  loadingScreen.show(describeMatch(picked));
   // Dois quadros: o primeiro aplica o DOM, o segundo garante que o cartaz já
   // foi pintado antes de a montagem segurar a thread.
   requestAnimationFrame(() => {
     requestAnimationFrame(() => {
       try {
-        beginMatch(picked, daily);
+        beginMatch(picked);
       } catch (error) {
         // Id inválido etc.: o cartaz não pode ficar cobrindo o erro.
         loadingScreen.hide(true);
@@ -535,7 +509,7 @@ function startMatch(picked: MatchSelection, daily: DailyChallenge | null = null)
 
 /** O que o cartaz de carregamento anuncia; ids desconhecidos caem no genérico
  *  (o erro de verdade estoura no beginMatch, como sempre). */
-function describeMatch(picked: MatchSelection, daily: boolean): Parameters<typeof loadingScreen.show>[0] {
+function describeMatch(picked: MatchSelection): Parameters<typeof loadingScreen.show>[0] {
   const map =
     data.maps.find((def) => def.id === picked.mapId) ?? data.maps.find((def) => def.playable);
   const character = data.characters.find((def) => def.id === picked.characterId);
@@ -552,12 +526,10 @@ function describeMatch(picked: MatchSelection, daily: boolean): Parameters<typeo
     characterName: character?.name ?? picked.characterId,
     bossName: bossType?.name,
     bossAt,
-    daily,
   };
 }
 
-function beginMatch(picked: MatchSelection, daily: DailyChallenge | null): void {
-  activeDaily = daily;
+function beginMatch(picked: MatchSelection): void {
   // Cena antes do world: id inválido falha aqui ou no createWorld — nos dois
   // casos é Error no boot, como manda o TECH.
   renderer.beginMatch(data, picked);
@@ -665,7 +637,6 @@ function beginMatch(picked: MatchSelection, daily: DailyChallenge | null): void 
         const outcome = meta.recordRun(record);
         const character = currentWorld.data.characters[currentWorld.characterIndex]!;
         overlay.show(currentWorld, {
-          daily: closeDaily(currentWorld),
           newAchievements: outcome.newAchievements,
           // Causa da morte + dica, recordes do mapa, maestria e a próxima meta.
           death: buildDeathReport(currentWorld) ?? undefined,
@@ -698,10 +669,7 @@ function beginMatch(picked: MatchSelection, daily: DailyChallenge | null): void 
   appState = 'match';
   frameStats.reset();
   lastPhase = '';
-  logEvent(
-    `partida iniciada: ${world.data.characters[world.characterIndex]!.id} em ${world.mapId}` +
-      (daily !== null ? ` (desafio ${daily.dateKey})` : ''),
-  );
+  logEvent(`partida iniciada: ${world.data.characters[world.characterIndex]!.id} em ${world.mapId}`);
 }
 
 /**
@@ -722,7 +690,6 @@ function returnToMenu(entry: ScreenFlowEntry = 'character'): void {
   // Pools da sim são arrays simples: soltar a referência basta.
   world = null;
   selection = null;
-  activeDaily = null;
   hudElement.hidden = true;
 
   appState = 'menu';
@@ -927,37 +894,11 @@ function buildRunRecord(currentWorld: World): RunRecord {
     scratchCards: currentWorld.scratchCardsClaimed,
     eliteKills: currentWorld.elitesKilled,
     maxCombo: runMaxCombo,
-    daily: activeDaily !== null,
-  };
-}
-
-/**
- * Desafio do dia: registra a tentativa no cofre (só o melhor fica) e monta a
- * faixa da tela de fim. Fora do desafio, undefined.
- */
-function closeDaily(currentWorld: World): DailyCloseout | undefined {
-  const challenge = activeDaily;
-  if (challenge === null) return undefined;
-  const result: DailyResult = {
-    timeSec: Math.floor(currentWorld.time),
-    kills: currentWorld.kills,
-    level: currentWorld.player.level,
-    won: currentWorld.status === 'victory',
-  };
-  const improved = meta.recordDaily(challenge.dateKey, result);
-  const best = meta.dailyBest(challenge.dateKey) ?? result;
-  return {
-    headline: `📅 Desafio do dia ${challenge.dateKey}${improved ? ' — novo recorde!' : ''}`,
-    bestLine: `melhor: ${dailyResultLine(best)}`,
-    shareText: dailyShareText(challenge, result, data),
   };
 }
 
 function createStartingWorld(matchSelection: MatchSelection): World {
-  // Desafio do dia: a semente é a do dia (igual para todos) e talentos/álbum
-  // entram ZERADOS — a run tem de ser a mesma em qualquer cofre.
-  const daily = activeDaily;
-  const simSeed = daily !== null ? daily.seed : Math.floor(seedOverride ?? newSeed());
+  const simSeed = Math.floor(seedOverride ?? newSeed());
   const freshWorld = createWorld(
     data,
     mulberry32(simSeed),
@@ -967,10 +908,10 @@ function createStartingWorld(matchSelection: MatchSelection): World {
     // incluídos) é reproduzível, sem compartilhar o MESMO stream do RNG.
     {
       ...matchSelection,
-      talentRanks: daily !== null ? data.talents.map(() => 0) : meta.talentRanksArray(),
-      albumCopies: daily !== null ? data.enemyTypes.map(() => 0) : meta.albumCopiesArray(),
-      // Árvore de habilidades do personagem (zerada no desafio, como os talentos).
-      masterySources: daily !== null ? [] : meta.masterySources(matchSelection.characterId),
+      talentRanks: meta.talentRanksArray(),
+      albumCopies: meta.albumCopiesArray(),
+      // Árvore de habilidades do personagem.
+      masterySources: meta.masterySources(matchSelection.characterId),
       dropSeed: (simSeed ^ 0x5eed) >>> 0,
     },
   );

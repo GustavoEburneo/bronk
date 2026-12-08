@@ -955,23 +955,12 @@ escrever os valores finais. Os ids do harness (`#death-overlay`, `#death-stats`,
   imortal do `difficulty.sim.test.ts` passou a usá-lo (mede o mix de spawn, não os eventos).
 - **Depuração**: `?tempo=119` chega ao primeiro veículo em 1 s.
 
-### Desafio do dia (`data/daily.ts`, `meta/metaStore.ts`, `main.ts`)
+### Desafio do dia *(removido em 2026-12-07)*
 
-- **Puro**: `dailyChallengeFor(dateKey, data)` devolve semente, personagem e mapa por hash
-  FNV-1a da data (três hashes independentes). `brasiliaDateKey(nowMs)` converte um instante
-  na chave do dia (UTC−3 fixo). A sim não conhece "desafio": recebe só a semente e os arrays
-  de talentos/álbum zerados.
-- **Integração**: `main.ts` guarda `activeDaily`; `createStartingWorld` troca a semente pela
-  do dia (o `?seed=` é ignorado no desafio) e zera talentos/álbum. "Jogar de novo" repete a
-  mesma run. Bananas, figurinhas e conquistas entram no cofre como em qualquer run.
-- **Cofre (aditivo)**: `daily: { "AAAA-MM-DD": { timeSec, kills, level, won } }`, só o melhor
-  por dia (`isBetterDaily`), 30 dias mais recentes. API: `dailyBest`, `recordDaily`.
-- **UI**: botão `#daily-btn` na tela de início (textos relidos a cada `show()`); faixa
-  `.death-daily` com `#share-btn` na tela de fim. `ui/copyText.ts` é o helper único de cópia
-  (Clipboard API → campo manual), usado também pelo Pix.
-- **Menu**: `.menu-column` virou grade de 2 colunas (JOGAR e DESAFIO na linha inteira no
-  desktop; lado a lado no celular deitado) para caber sem rolagem.
-- **Depuração**: `?desafio=AAAA-MM-DD` força a data.
+`data/daily.ts`, o campo `daily` do cofre, `#daily-btn`, a faixa `.death-daily` e o override
+`?desafio=` saíram do código. Cofres antigos com `daily` carregam normalmente: o campo é
+ignorado e some na próxima gravação. Ficaram: `ui/copyText.ts` (usado pelo Pix e pela tela de
+diagnóstico) e a grade de 2 colunas do menu (JOGAR na linha inteira, secundários 2×2).
 
 ### Picos do olhar por mouse (`app/mouseLook.ts`, `app/lookSpikeFilter.ts`) *(2026-12-03)*
 

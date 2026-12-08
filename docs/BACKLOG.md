@@ -2,16 +2,28 @@
 
 > Mantido pelo `orchestrator`. O que entrou, o que está em andamento e o que foi concluído.
 
-## Armas fora do Panfleto: "Caiu do Caminhão" (2026-12-04)
+## Arma nova de volta ao Panfleto + XP mais lento no início (2026-12-07)
+
+Escopo (pedido do autor em 2026-12-07): GDD seção "Armas de run"; DECISIONS 2026-12-07. Substitui o bloco abaixo.
+
+| # | Tarefa | Estado |
+|---|---|---|
+| 53 | Arma nova no Panfleto (limite de 3 mantido), caminhão desligado nos mapas, curva de XP 12 × 1,22^(n-1), textos da HUD/carregamento | feito (2026-12-07): 413 testes verdes, build OK |
+| 54 | Playtest humano do ritmo de level-up nos 2 primeiros minutos e de quando chega a 1ª arma | pendente |
+| 55 | Apagar o código dormente do caminhão (sim, render, HUD, som) se o playtest confirmar a troca | pendente |
+| 56 | Acessórios de arma (Leve 3, Pague 2 / Pilha / Fermento): stats `weapon.*`, oferta só com arma em mãos, ícones | feito (2026-12-07): 417 testes verdes, build OK |
+| 57 | Playtest dos acessórios: o +1 projétil com 3 armas no nível 5 fica forte demais? Medir com bot que pega arma | pendente |
+
+## Armas fora do Panfleto: "Caiu do Caminhão" (2026-12-04) — SUBSTITUÍDO em 2026-12-07
 
 Escopo (pedido do autor em 2026-12-04): GDD seção "Armas de run"; DECISIONS 2026-12-04.
 
 | # | Tarefa | Estado |
 |---|---|---|
 | 49 | Arma nova só pelo caminhão (3 entregas, 3 caixotes), Panfleto/raspadinha só com nível de arma em mãos, limite de 3 armas, vagas na HUD, rótulos e setas dos caixotes, sons | feito (2026-12-04): 397 testes verdes, build OK, headless sem erros de console (aviso, caixotes com rótulo, vagas na HUD) |
-| 50 | Playtest humano dos horários (1:15 / 3:30 / 6:45), do prazo de 25 s e da distância da faixa; conferir rótulos e setas no celular | pendente |
+| 50 | Playtest humano dos horários (1:15 / 3:30 / 6:45), do prazo de 25 s e da distância da faixa; conferir rótulos e setas no celular | cancelado (2026-12-07) |
 | 51 | Medir o impacto das armas na dificuldade: os bots de `balance.sim.test.ts`/`difficulty.sim.test.ts` rodam com `removeWeapons`; ensinar o bot a pegar caixote | pendente |
-| 52 | Variações da entrega (caixote com "produto errado", caminhão diferente por mapa) | ideia |
+| 52 | Variações da entrega (caixote com "produto errado", caminhão diferente por mapa) | cancelado (2026-12-07) |
 
 ## Preparo da v0 pública (2026-12-04)
 
@@ -19,7 +31,7 @@ Escopo (pedido do autor em 2026-12-04): GDD seção "Armas de run"; DECISIONS 20
 |---|---|---|
 | 46 | Página de entrada: título, descrição, favicon, Open Graph + `npm run brand:og` | feito (2026-12-04); **pendente: preencher `VITE_SITE_URL` no `.env` com o domínio final** e, se quiser, trocar `public/og.png` por captura de GPU real com horda mais densa |
 | 47 | Dica de controles e objetivo nas 3 primeiras runs (`ui/controlsHint.ts`) | feito (2026-12-04): verificado em headless (desktop e toque), sem erros de console |
-| 48 | Publicar (hospedagem + domínio), métricas de uso e link no texto do Desafio do Dia | pendente |
+| 48 | Publicar (hospedagem + domínio), métricas de uso | pendente |
 
 ## Em andamento (2026-12-03) — Leva "Dopamina e Identidade"
 

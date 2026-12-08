@@ -61,32 +61,36 @@ Casos de borda:
 - Morte e level-up no mesmo tick → a morte vence; nenhuma tela abre.
 
 Alternativas descartadas para a v1 (registro em DECISIONS): "Caiu do Caminhão" (escolha espacial sem
-pausa — **adotada em 2026-12-04 como a fonte das armas**, ver "Armas de run") e "Pega ou Passa" (raspadinha sequencial — candidata a
+pausa — adotada em 2026-12-04 como a fonte das armas e **desligada em 2026-12-07**, ver "Armas de run") e "Pega ou Passa" (raspadinha sequencial — candidata a
 evento especial no futuro).
 
-### Armas de run *(novo em 2026-12-04; comportamento: decidido; números: hipótese)*
+### Armas de run *(revisto em 2026-12-07; comportamento: decidido; números: hipótese)*
 
 Seis armas que disparam sozinhas, em paralelo à habilidade do personagem: Pião de Madeira, Rojão de
 São João, Chute de Capotão, Gato de Luz, Dendê Fervendo e Chuva de Coco. Cada uma tem 5 níveis.
 
-- **Arma nova só vem do "Caiu do Caminhão".** Em **1:15, 3:30 e 6:45** toca uma buzina alegre, uma
-  faixa verde aparece a ~6 u do jogador e um caminhão de carga mal amarrada passa por ela **sem
-  ferir ninguém**, derrubando **3 caixotes abertos**. Cada caixote mostra o que tem dentro.
-- **A escolha é no espaço, sem pausa:** encostar em um caixote leva a arma (nível 1) e os outros
-  dois somem. Ninguém pegou em **25 s** → "o povo levou"; a entrega seguinte acontece normalmente.
+- **Arma nova vem no Panfleto**, no mesmo sorteio das melhorias, com a tarja "ARMA NOVA". O "Caiu
+  do Caminhão" (2026-12-04) foi **desligado** em 2026-12-07: nenhum mapa tem entrega.
 - **Cabem 3 armas por run** ("só cabe 3 na pochete"). As vagas ficam sempre visíveis na HUD.
-- **Vagas cheias:** os caixotes passam a trazer **+1 nível** de uma arma em mãos. Sem nada que
-  caiba, o caixote traz uma raspadinha.
-- **Subir de nível** continua no Panfleto (tarja "ARMA · NÍVEL n"), mas **só das armas que o
-  jogador já tem**. A raspadinha segue a mesma regra: nunca dá arma nova.
+- **Vagas cheias:** o Panfleto só oferece **+1 nível** das armas em mãos (tarja "ARMA · NÍVEL n").
+  A raspadinha segue a mesma regra.
+- **Subir de nível é mais lento no começo:** o 1º nível custa **12 XP** (antes 5) e cada nível
+  seguinte custa **22% a mais** (antes 30%). A curva cruza a antiga perto do nível 19, então o fim
+  da run não muda; o começo tem menos Panfletos e as armas não chegam todas no 1º minuto.
+- **Acessórios de arma** *(2026-12-07; números: hipótese)*: três melhorias do Panfleto que valem
+  para **todas** as armas em mãos e só aparecem para quem já tem pelo menos uma arma:
 
-Por quê: com as armas no sorteio o Panfleto tinha 18 opções para 3 cartas, a arma saía no 1º
-level-up e dava para ter as seis. Agora o Panfleto tem 12 passivas mais até 3 reforços, e cada arma
-é um momento da partida em que a cidade participa.
+  | Acessório | Efeito por stack | Teto |
+  |---|---|---|
+  | Leve 3, Pague 2 | +1 projétil ou ataque (pião, rojão, bola, coco, poça; +1 salto no raio) | 2 |
+  | Pilha do Controle Remoto | −10% de recarga | 3 |
+  | Fermento em Pó | +15% de área (explosão, poça, bola, órbita, salto do raio) | 3 |
 
-Como saber se funcionou: o jogador para o que está fazendo para ir buscar o caixote; a escolha
-entre os três gera hesitação (não é sempre o mais próximo); ninguém reclama de "opção demais" no
-Panfleto; quem morre entre 4 e 6 min chegou a ter pelo menos 1 arma.
+Por quê: o autor preferiu a arma como escolha do level-up; o que incomodava era o excesso de
+escolhas no começo, resolvido pelo ritmo de XP e pelo limite de 3 armas.
+
+Como saber se funcionou: a 1ª arma não chega antes de ~30 s; ninguém reclama de "opção demais" no
+Panfleto nos dois primeiros minutos; quem morre entre 4 e 6 min chegou a ter pelo menos 1 arma.
 
 ### Melhorias iniciais
 
@@ -946,13 +950,25 @@ elétrica, baixar o teto ou alargar a faixa de pitch; de olhos fechados dá para
 
 Referência direta: PowerUps do Vampire Survivors. Primeira progressão ENTRE runs do jogo.
 
-- **Moeda: banana.** Cada abate rende 1 banana (`gameData.bananas.perKill`), contada na HUD
+- **Moeda: banana.** Desde 2026-12-07 a banana **não cai em todo abate**: cada abate tem
+  **5% de chance** de soltar **1 banana** (`gameData.bananas.dropChance`/`dropAmount`; era 1 fixa por
+  abate). A **chance** sobe durante a run com a melhoria **Olho de Feirante** (+3% por stack, até 5
+  stacks → 20%); a **quantidade por drop** sobe na loja com o talento **Penca Farta** (+1 por nível,
+  2 níveis → 3 por drop; 150 e 400 bananas de preço base). Maldições e o contrato "Cobrança"
+  multiplicam a quantidade do drop. Chefes, orelhão e conquistas pagam valores fixos (ver
+  DECISIONS para os cortes do mesmo dia). Contada na HUD
   durante a run e creditada no cofre UMA vez, no fim da run (tela de morte mostra o ganho).
   O cofre persiste em localStorage (`bronk.meta.v1`) — sem backend na POC.
 - **Loja no menu principal:** botão LOJA DE TALENTOS (atalho 2) na tela de início, no mesmo
   mural de cartazes das outras telas. Cada talento é um cartaz com ícone, efeito por nível,
-  pips de nível (●●○○○) e o preço do próximo nível; sem saldo ou esgotado, o clique dá o
-  feedback de negado padrão. Esc/Voltar retornam ao início.
+  o nível atual/máximo em número grande com uma barra de segmentos e a plaquinha de preço do
+  próximo nível (apagada e com "faltam N" quando não há saldo); o topo mostra o saldo e os
+  pontos distribuídos (N/26). Sem saldo ou esgotado, o clique dá o feedback de negado padrão.
+  Esc/Voltar retornam ao início.
+- **Preço crescente por pontos distribuídos** *(2026-12-07; valor: hipótese)*: o preço cobrado
+  é o custo base do nível × (1 + 10% × pontos já distribuídos em QUALQUER talento),
+  arredondado a múltiplo de 5 (`talentPrice` em `data/talents.ts`). Cada compra encarece todas
+  as seguintes, como nos PowerUps do Vampire Survivors: a ordem de compra vira decisão.
 - **Talentos são bônus permanentes e genéricos** (valem para qualquer personagem), aplicados
   na MESMA fórmula linear das melhorias da run: percentual/absoluto somados sobre o valor
   base do stat, antes do clamp (o piso/teto mais apertado entre melhorias e talentos vence).
@@ -1061,7 +1077,7 @@ Como saber se funcionou: jogadores comentam o som/impacto sem serem perguntados;
 da rampa 5/15/30/60/100/150.
 
 **Novo em 2026-12-03 — a ligação faz uma proposta.** Ao atender, a sim pausa (como no Panfleto) e
-o orelhão oferece um contrato. **Recusar** paga o prêmio antigo (bananas = requisito): é a opção
+o orelhão oferece um contrato. **Recusar** paga o prêmio antigo (bananas = requisito × `bananas.orelhaoRate`, mín. 1): é a opção
 segura. **Aceitar** troca as bananas por risco e recompensa:
 
 | Proposta | Ao aceitar | Recompensa |
@@ -1091,7 +1107,7 @@ atender (hoje o orelhão é ignorado sem custo).
   Ovo** (Feira, investida), **Trio Elétrico** (Rio). Surge aos **10:00**, HP 2200–2800 e contato 28–32 (por chefe, em `data/enemies.ts`),
   imune a empurrão, e a cada 10 s convoca 8 corredores do mapa ao seu redor. Enquanto vive, a
   taxa de spawn normal cai pela metade (a horda "abre alas"). Barra de vida no topo da HUD.
-- **Vitória — "BATEU O PONTO!"**: derrotar o chefe encerra a run com vitória, +150 bananas e a
+- **Vitória — "BATEU O PONTO!"**: derrotar o chefe encerra a run com vitória, +15 bananas (eram 150 até 2026-12-07) e a
   figurinha do chefe garantida. Não há modo infinito depois (v1).
 - Conquistas novas: vitória em cada mapa, primeira raspadinha, e as que faltavam para o Rio.
 
@@ -1111,22 +1127,11 @@ de mudança** (Rio).
 
 Como saber se funcionou: jogadores passam a posicionar a horda na faixa de propósito.
 
-### 5. Desafio do dia
+### 5. Desafio do dia *(removido em 2026-12-07)*
 
-A simulação é determinística: a mesma seed dá a mesma run. **Uma seed por dia** (fuso de
-Brasília), com personagem e mapa do dia sorteados pela data, igual para todo mundo.
-
-- Talentos e álbum entram **zerados** (run igual para todos); bananas e figurinhas ganhas contam
-  normalmente no cofre.
-- Tentativas ilimitadas; vale o melhor resultado do dia (vitória > tempo > abates), guardado por
-  30 dias.
-- O fim de run ganha **"copiar resultado"**: um texto curto (data, mapa, personagem, tempo,
-  abates, nível, vitória ou não) para colar onde quiser. Sem backend, sem ranking.
-- **No menu**: botão "📅 DESAFIO DO DIA" logo abaixo do JOGAR, já mostrando o combo do dia e o
-  melhor resultado; um clique começa a partida (sem tela intermediária). Melhor resultado:
-  vitória ganha de derrota; entre vitórias, a mais rápida; entre derrotas, a que durou mais.
-
-Como saber se funcionou: resultados colados aparecem em conversas; retorno no dia seguinte.
+Existiu de 2026-12-03 a 2026-12-07: uma seed por dia, com personagem e mapa sorteados pela
+data, talentos e álbum zerados e "copiar resultado" no fim da run. Removido do jogo a pedido
+do autor (ver DECISIONS 2026-12-07).
 
 ## Mecânicas candidatas
 

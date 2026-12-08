@@ -131,11 +131,12 @@ describe('contrato do orelhão', () => {
     runTicks(world, 1);
     expect(10 - world.enemies.posX[index]!).toBeCloseTo(speed * 1.5 * SIM_DT, 5);
 
-    // Abate dentro do contrato: 3 bananas no lugar de 1.
+    // Drop dentro do contrato (chance forçada a 100%): 3 bananas no lugar de 1.
+    world.stats.bananaDropChance = 1;
     placeEnemy(world, { x: 0.5, z: 0, hp: 1 });
     const before = world.bananasEarned;
     runTicks(world, 60);
-    expect(world.bananasEarned - before).toBeGreaterThanOrEqual(3 * world.data.bananas.perKill);
+    expect(world.bananasEarned - before).toBeGreaterThanOrEqual(3 * world.data.bananas.dropAmount);
   });
 
   it('orelhão atendido com contrato em andamento paga direto, sem proposta', () => {
@@ -154,6 +155,7 @@ describe('contrato do orelhão', () => {
     runTicks(world, 1);
     expect(orelhao.answered).toBe(true);
     expect(world.orelhaoOffer).toBeNull();
-    expect(world.bananasEarned).toBe(5);
+    // Requisito 5 na cotação do orelhão, com piso de 1.
+    expect(world.bananasEarned).toBe(Math.max(1, Math.round(5 * world.data.bananas.orelhaoRate)));
   });
 });

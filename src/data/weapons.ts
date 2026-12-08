@@ -1,9 +1,10 @@
 /**
  * ARMAS DE RUN (2026-12-03): armas extras da partida. Cada arma é uma
  * melhoria comum (`UpgradeDef` com o campo `weapon`): o stack É o nível da
- * arma. Desde 2026-12-04 a arma NOVA só vem do "Caiu do Caminhão"
- * (`sim/systems/delivery.ts`); o "Panfleto na Esquina" só oferece NÍVEL de
- * arma que o jogador já tem, e cabem `MAX_WEAPONS` por run. Elas atiram sozinhas, em paralelo à
+ * arma. Desde 2026-12-07 a arma NOVA vem do "Panfleto na Esquina" enquanto
+ * houver vaga (cabem `MAX_WEAPONS` por run); com as vagas cheias ele só
+ * oferece NÍVEL de arma em mãos. O "Caiu do Caminhão"
+ * (`sim/systems/delivery.ts`) está desligado. Elas atiram sozinhas, em paralelo à
  * habilidade do personagem, e nenhuma repete o desenho das três habilidades
  * base (mordida em leque, carta bumerangue, pulso de fumaça).
  *
@@ -13,6 +14,9 @@
  * - sem crítico, sem empurrão e sem figurinha do álbum (não consome o RNG da
  *   sim — o que precisa de sorteio usa o `weaponRng` próprio);
  * - sem alvo no alcance a arma NÃO dispara e a recarga não gasta.
+ *
+ * - ACESSÓRIOS DE ARMA (2026-12-07, em `data/upgrades.ts`): melhorias que
+ *   valem para todas as armas em mãos — +1 projétil/ataque, recarga, área.
  *
  * Os números são hipótese de balanceamento: ajustar AQUI.
  */
@@ -49,7 +53,8 @@ export interface WeaponLevel {
   cooldown: number;
   /**
    * orbit: peças girando · rocket/ball/drop: projéteis por disparo ·
-   * chain: inimigos atingidos por raio · puddle: sempre 1.
+   * chain: inimigos atingidos por raio · puddle: poças por disparo (1 na
+   * tabela; o acessório "+1 projétil" soma aqui em todos os desenhos).
    */
   count: number;
   /**
@@ -86,6 +91,8 @@ export const MAX_WEAPONS = 3;
 
 /** Intervalo entre pulsos de dano da poça (s). */
 export const PUDDLE_TICK_SEC = 0.5;
+/** Distância das poças extras (acessório) ao jogador, em raios de poça. */
+export const PUDDLE_EXTRA_OFFSET = 1.6;
 /** Janela em que um inimigo atravessado pela bola não leva outro acerto dela (s). */
 export const BALL_REHIT_SEC = 0.45;
 /** Abertura entre projéteis de um mesmo disparo múltiplo (rad). */

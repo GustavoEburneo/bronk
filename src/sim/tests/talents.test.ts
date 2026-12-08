@@ -8,6 +8,7 @@ import { cloneGameData, disableSpawn, makeTestWorld, placeEnemy, runTicks } from
 import { createWorld } from '../world';
 import { mulberry32 } from '../rng';
 import { applyUpgradesById } from '../upgrades';
+import { recomputeEffectiveStats } from '../stats';
 import type { GameData } from '../../data/tables';
 
 /** Ranks zerados com o talento `id` em `rank`; lança se o id não existir. */
@@ -19,9 +20,10 @@ function ranksWith(data: GameData, id: string, rank: number): number[] {
   return ranks;
 }
 
-describe('bananas por abate', () => {
-  it('cada abate soma data.bananas.perKill em bananasEarned', () => {
+describe('drop de banana no abate', () => {
+  it('com chance 100%, cada abate solta data.bananas.dropAmount', () => {
     const data = disableSpawn(cloneGameData());
+    data.bananas.dropChance = 1;
     const world = makeTestWorld({ data });
     // Dois inimigos de 1 HP no alcance da mordida (alvo único): 1 morre por golpe.
     placeEnemy(world, { x: 0, z: 1, hp: 1 });
@@ -29,11 +31,11 @@ describe('bananas por abate', () => {
 
     expect(world.bananasEarned).toBe(0);
     runTicks(world, 1); // 1ª mordida (cooldown começa zerado)
-    expect(world.bananasEarned).toBe(data.bananas.perKill);
+    expect(world.bananasEarned).toBe(data.bananas.dropAmount);
 
     // Espera a recarga e abate o segundo.
     runTicks(world, Math.ceil(world.stats.abilityCooldown / (1 / 60)) + 1);
-    expect(world.bananasEarned).toBe(2 * data.bananas.perKill);
+    expect(world.bananasEarned).toBe(2 * data.bananas.dropAmount);
   });
 
   it('golpe que não mata não rende banana', () => {
@@ -42,6 +44,47 @@ describe('bananas por abate', () => {
     placeEnemy(world, { x: 0, z: 1, hp: 9999 });
     runTicks(world, 1);
     expect(world.bananasEarned).toBe(0);
+  });
+
+  it('com chance 0, o abate conta mas não solta banana', () => {
+    const data = disableSpawn(cloneGameData());
+    data.bananas.dropChance = 0;
+    const world = makeTestWorld({ data });
+    placeEnemy(world, { x: 0, z: 1, hp: 1 });
+    runTicks(world, 1);
+    expect(world.kills).toBe(1);
+    expect(world.bananasEarned).toBe(0);
+  });
+
+  it('base da tabela: 5% de chance, 1 banana por drop', () => {
+    const world = makeTestWorld({ data: cloneGameData() });
+    expect(world.stats.bananaDropChance).toBeCloseTo(0.05, 10);
+    expect(world.stats.bananaDropAmount).toBe(1);
+  });
+
+  it('a melhoria "Olho de Feirante" soma chance de drop por stack', () => {
+    const data = cloneGameData();
+    const index = data.upgrades.findIndex((def) => def.id === 'feirante');
+    const def = data.upgrades[index]!;
+    const world = makeTestWorld({ data });
+    world.upgradeStacks[index] = def.maxStacks;
+    recomputeEffectiveStats(world);
+    expect(world.stats.bananaDropChance).toBeCloseTo(
+      data.bananas.dropChance + def.effect!.flatPerStack * def.maxStacks,
+      10,
+    );
+    expect(world.stats.bananaDropAmount).toBe(data.bananas.dropAmount);
+  });
+
+  it('o talento "Penca Farta" aumenta as bananas por drop (1 → 3 no teto)', () => {
+    const data = disableSpawn(cloneGameData());
+    data.bananas.dropChance = 1;
+    const penca = data.talents.find((def) => def.id === 'penca')!;
+    const world = makeTestWorld({ data, talentRanks: ranksWith(data, 'penca', penca.maxRank) });
+    expect(world.stats.bananaDropAmount).toBe(3);
+    placeEnemy(world, { x: 0, z: 1, hp: 1 });
+    runTicks(world, 1);
+    expect(world.bananasEarned).toBe(3);
   });
 });
 

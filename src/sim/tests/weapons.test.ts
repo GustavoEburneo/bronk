@@ -208,27 +208,30 @@ describe('armas de run', () => {
     expect(world.events.some((event) => event.type === 'enemyDied')).toBe(true);
   });
 
-  it('o Panfleto nunca oferece arma nova, só nível de arma que o jogador já tem', () => {
+  it('o Panfleto oferece arma nova enquanto há vaga; com as vagas cheias, só nível das armas em mãos', () => {
+    const full = ['peao', 'rojao', 'capotao'];
+    let freshOffers = 0;
     let ownedOffers = 0;
     for (let seed = 1; seed <= 40; seed++) {
       const fresh = makeTestWorld({ seed });
       fresh.pendingLevelUps = 1;
       runTicks(fresh, 1);
       for (const index of fresh.upgradeChoice!.options) {
-        expect(fresh.data.upgrades[index]!.weapon).toBeUndefined();
+        if (fresh.data.upgrades[index]!.weapon !== undefined) freshOffers++;
       }
 
       const armed = makeTestWorld({ seed });
-      applyUpgradesById(armed, ['peao']);
+      applyUpgradesById(armed, full);
       armed.pendingLevelUps = 1;
       runTicks(armed, 1);
       for (const index of armed.upgradeChoice!.options) {
         const def = armed.data.upgrades[index]!;
         if (def.weapon === undefined) continue;
-        expect(def.id).toBe('peao');
+        expect(full).toContain(def.id);
         ownedOffers++;
       }
     }
+    expect(freshOffers).toBeGreaterThan(0);
     expect(ownedOffers).toBeGreaterThan(0);
   });
 
@@ -240,15 +243,94 @@ describe('armas de run', () => {
     expect(world.upgradeStacks[findUpgradeIndex(world.data, 'peao')]).toBe(2);
   });
 
-  it('a raspadinha nunca premia arma nova', () => {
+  it('a raspadinha nunca estoura o limite de armas (prêmios do mesmo cartão contam)', () => {
     for (let dropSeed = 1; dropSeed <= 40; dropSeed++) {
       const world = makeTestWorld({ dropSeed, data: disableSpawn(cloneGameData()) });
-      applyUpgradesById(world, ['dende']);
+      applyUpgradesById(world, ['dende', 'peao']);
       openScratchCard(world);
+      const weapons = new Set(['dende', 'peao']);
       for (const index of world.scratchCard!.prizes) {
         const def = world.data.upgrades[index]!;
-        if (def.weapon !== undefined) expect(def.id).toBe('dende');
+        if (def.weapon !== undefined) weapons.add(def.id);
+      }
+      expect(weapons.size).toBeLessThanOrEqual(MAX_WEAPONS);
+    }
+  });
+
+  // --- Acessórios de arma (2026-12-07) -------------------------------------
+
+  it('acessório só é oferecido a quem já tem arma (Panfleto e raspadinha)', () => {
+    const accessories = ['levemais', 'pilha', 'fermento'];
+    let offers = 0;
+    for (let seed = 1; seed <= 40; seed++) {
+      const fresh = makeTestWorld({ seed, dropSeed: seed, data: disableSpawn(cloneGameData()) });
+      fresh.pendingLevelUps = 1;
+      runTicks(fresh, 1);
+      for (const index of fresh.upgradeChoice!.options) {
+        expect(accessories).not.toContain(fresh.data.upgrades[index]!.id);
+      }
+
+      const armed = makeTestWorld({ seed, data: disableSpawn(cloneGameData()) });
+      applyUpgradesById(armed, ['peao']);
+      armed.pendingLevelUps = 1;
+      runTicks(armed, 1);
+      for (const index of armed.upgradeChoice!.options) {
+        if (accessories.includes(armed.data.upgrades[index]!.id)) offers++;
       }
     }
+    expect(offers).toBeGreaterThan(0);
+  });
+
+  it('Leve 3, Pague 2: +1 projétil/ataque por stack em cada desenho de arma', () => {
+    const rocket = makeWorld();
+    applyUpgradesById(rocket, ['rojao', 'levemais']);
+    placeEnemy(rocket, { x: 10, z: 0, hp: 1000 });
+    step(rocket, SIM_DT);
+    expect(rocket.weapons.shots.count).toBe(weaponOf(rocket, 'rojao').levels[0]!.count + 1);
+
+    const orbit = makeWorld();
+    applyUpgradesById(orbit, ['peao', 'levemais', 'levemais']);
+    step(orbit, SIM_DT);
+    expect(orbit.weapons.orbitCount).toBe(weaponOf(orbit, 'peao').levels[0]!.count + 2);
+
+    const puddle = makeWorld();
+    applyUpgradesById(puddle, ['dende', 'levemais']);
+    placeEnemy(puddle, { x: 6, z: 0, hp: 1000 });
+    step(puddle, SIM_DT);
+    expect(puddle.weapons.shots.count).toBe(2);
+    // A extra cai do lado do inimigo mais próximo, não em cima da primeira.
+    expect(puddle.weapons.shots.x[1]!).toBeGreaterThan(puddle.weapons.shots.x[0]!);
+
+    const chain = makeWorld();
+    applyUpgradesById(chain, ['gatoluz', 'levemais']);
+    const jumps = weaponOf(chain, 'gatoluz').levels[0]!.count + 1;
+    for (let n = 0; n < jumps + 2; n++) placeEnemy(chain, { x: 3 + n, z: 0, hp: 1000 });
+    step(chain, SIM_DT);
+    expect(chain.weapons.chain.count).toBe(jumps);
+
+    // O teto da melhoria é o teto do efeito.
+    expect(() => applyUpgradesById(orbit, ['levemais'])).toThrow(/teto/);
+  });
+
+  it('Pilha encurta a recarga e Fermento aumenta a área de todas as armas', () => {
+    const world = makeWorld();
+    applyUpgradesById(world, ['rojao', 'pilha', 'pilha', 'fermento']);
+    const tier = weaponOf(world, 'rojao').levels[0]!;
+    expect(world.stats.weaponCooldownMultiplier).toBeCloseTo(0.8, 6);
+    expect(world.stats.weaponAreaMultiplier).toBeCloseTo(1.15, 6);
+
+    placeEnemy(world, { x: 16, z: 0, hp: 1000 });
+    step(world, SIM_DT);
+    const slot = world.weapons.slots.indexOf(findUpgradeIndex(world.data, 'rojao'));
+    expect(world.weapons.cooldown[slot]!).toBeCloseTo(tier.cooldown * 0.8, 1);
+    expect(world.weapons.shots.area[0]!).toBeCloseTo(tier.area * 1.15, 4);
+  });
+
+  it('sem acessório os fatores são neutros (0 / ×1 / ×1)', () => {
+    const world = makeWorld();
+    applyUpgradesById(world, ['rojao']);
+    expect(world.stats.weaponExtraCount).toBe(0);
+    expect(world.stats.weaponCooldownMultiplier).toBe(1);
+    expect(world.stats.weaponAreaMultiplier).toBe(1);
   });
 });

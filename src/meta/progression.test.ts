@@ -92,16 +92,13 @@ describe('árvore de habilidades', () => {
     expect(masteryXpForRun(90, 50, true)).toBeGreaterThan(masteryXpForRun(90, 50, false));
   });
 
-  it('a run rende XP ao personagem jogado — menos no desafio do dia', () => {
+  it('a run rende XP ao personagem jogado', () => {
     const meta = createMetaStore(gameData, memoryStorage());
     const outcome = meta.recordRun(run({ timeSec: 300, killsByType: withKills(200) }));
     expect(outcome.masteryXp).toBe(masteryXpForRun(300, 200, false));
     expect(outcome.masteryLevelsGained).toBeGreaterThan(0);
     expect(meta.masteryStatus('capivara').pointsFree).toBe(outcome.masteryLevelsGained);
     expect(meta.masteryStatus('carteiro').level).toBe(1);
-
-    const daily = meta.recordRun(run({ timeSec: 300, daily: true }));
-    expect(daily.masteryXp).toBe(0);
   });
 
   it('nó exige ponto livre e o anterior do ramo no máximo', () => {

@@ -6,6 +6,7 @@ import { applyUpgradesById, findUpgradeIndex } from '../upgrades';
 import { CRATE_SCRATCH } from '../systems/delivery';
 import { validateGameData } from '../../data/validate';
 import { MAX_WEAPONS } from '../../data/weapons';
+import { DELIVERY_BASE } from '../../data/maps';
 import type { GameData } from '../../data/tables';
 import {
   cloneGameData,
@@ -17,7 +18,9 @@ import {
 } from './helpers';
 
 /**
- * "CAIU DO CAMINHÃO" (2026-12-04): a única fonte de arma nova. Os cenários
+ * "CAIU DO CAMINHÃO" (2026-12-04). DESLIGADO nos mapas oficiais desde
+ * 2026-12-07 (arma nova voltou ao Panfleto); o sistema segue coberto aqui,
+ * com a entrega injetada pela `DELIVERY_BASE`. Os cenários
  * tiram os outros eventos do relógio (elite, chefe, veículo…) e deixam só a
  * entrega, com o primeiro horário adiantado para 1 s.
  */
@@ -30,7 +33,7 @@ function deliveryData(atSec: number[] = [1]): GameData {
     delete map.hazard;
     delete map.miniBoss;
     delete map.explosives;
-    if (map.delivery !== undefined) map.delivery.atSec = atSec;
+    if (map.playable) map.delivery = { ...DELIVERY_BASE, atSec };
   }
   data.shrines.count = 0;
   return data;
@@ -67,14 +70,16 @@ function isWeapon(world: World, index: number): boolean {
 }
 
 describe('caiu do caminhão', () => {
-  it('a tabela oficial valida e todo mapa jogável tem entrega antes do chefe', () => {
+  it('desligado em 2026-12-07: nenhum mapa oficial tem entrega; a base ainda valida', () => {
     const data = cloneGameData();
     expect(() => validateGameData(data)).not.toThrow();
+    for (const map of data.maps) expect(map.delivery).toBeUndefined();
+
     for (const map of data.maps) {
-      if (!map.playable) continue;
-      expect(map.delivery).toBeDefined();
-      expect(map.delivery!.atSec).toHaveLength(MAX_WEAPONS);
+      if (map.playable) map.delivery = { ...DELIVERY_BASE, atSec: [...DELIVERY_BASE.atSec] };
     }
+    expect(() => validateGameData(data)).not.toThrow();
+    expect(DELIVERY_BASE.atSec).toHaveLength(MAX_WEAPONS);
   });
 
   it('antes do horário nada acontece; no horário avisa, passa e derruba os caixotes', () => {

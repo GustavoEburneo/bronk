@@ -43,6 +43,19 @@ export function validateGameData(data: GameData): void {
   validateRunExtras(data);
 
   // Orelhões: rampa de requisitos não vazia e crescente (a ordem É a rampa).
+  const { dropChance, dropAmount, orelhaoRate } = data.bananas;
+  assert(
+    Number.isFinite(dropChance) && dropChance >= 0 && dropChance <= 1,
+    `gameData.bananas.dropChance deve estar em [0, 1] (${dropChance})`,
+  );
+  assert(
+    Number.isFinite(dropAmount) && dropAmount > 0,
+    `gameData.bananas.dropAmount deve ser > 0 (${dropAmount})`,
+  );
+  assert(
+    Number.isFinite(orelhaoRate) && orelhaoRate > 0,
+    `gameData.bananas.orelhaoRate deve ser > 0 (${orelhaoRate})`,
+  );
   const requirements = data.orelhoes.killRequirements;
   assert(requirements.length > 0, 'gameData.orelhoes.killRequirements não pode ser vazio');
   for (let i = 1; i < requirements.length; i++) {

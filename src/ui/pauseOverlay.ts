@@ -149,7 +149,7 @@ export function createPauseOverlay(
     setRichText(
       metaLine,
       `${characterName} · ${formatRunTime(world.time)} de run · ` +
-        `nível ${world.player.level} · 🍌 ${world.bananasEarned} na mochila`,
+        `nível ${world.player.level} · 🍌 ${Math.floor(world.bananasEarned)} na mochila`,
     );
 
     const next = el('div', 'pause-build', null);
