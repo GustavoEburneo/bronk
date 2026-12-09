@@ -49,7 +49,7 @@ export function atlasSwatch(index: number): readonly [number, number] {
 type Ctx = CanvasRenderingContext2D;
 type Rnd = () => number;
 
-function startAtlas(seed: number, base: string, swatches: readonly string[]): [Ctx, Rnd] {
+function startFixedAtlas(seed: number, base: string, swatches: readonly string[]): [Ctx, Rnd] {
   const ctx = makeCanvas(SIZE, SIZE);
   ctx.fillStyle = base;
   ctx.fillRect(0, 0, SIZE, SIZE);
@@ -200,7 +200,7 @@ function bandAid(ctx: Ctx, x: number, y: number, tilt: number): void {
  * Amostras: 0 borracha, 1 amarelo, 2 preto, 3 branco, 4 laranja queimado.
  */
 export function createConeRevoltadoTexture(): THREE.CanvasTexture {
-  const [ctx, rnd] = startAtlas(7701, '#ff5a14', ['#2b2622', '#ffd21a', '#151515', '#f4f0e6', '#c93a08']);
+  const [ctx, rnd] = startFixedAtlas(7701, '#ff5a14', ['#2b2622', '#ffd21a', '#151515', '#f4f0e6', '#c93a08']);
   inBody(ctx, () => {
     blotches(ctx, rnd, 26, ['#ff6a22', '#f04c0c', '#ff7a30'], [0, 0, SIZE, BODY_H], 9);
     wobblyBand(ctx, rnd, 9, 8, '#fff6e0');
@@ -277,7 +277,7 @@ export function createConeRevoltadoTexture(): THREE.CanvasTexture {
  * 4 escuro, 5 lilás, 6 esparadrapo, 7 lata.
  */
 export function createRatoTexture(): THREE.CanvasTexture {
-  const [ctx, rnd] = startAtlas(1913, '#b9a3ea', [
+  const [ctx, rnd] = startFixedAtlas(1913, '#b9a3ea', [
     '#ff6fa5',
     '#c2386e',
     '#e3202b',
@@ -388,7 +388,7 @@ export function createRatoTexture(): THREE.CanvasTexture {
  * 4 vermelho, 5 faísca, 6 cobre, 7 aço escuro.
  */
 export function createBritadeiraTexture(): THREE.CanvasTexture {
-  const [ctx, rnd] = startAtlas(515, '#ffc21a', [
+  const [ctx, rnd] = startFixedAtlas(515, '#ffc21a', [
     '#9aa3ad',
     '#1c1a20',
     '#ff7a1a',
@@ -502,7 +502,7 @@ export function createBritadeiraTexture(): THREE.CanvasTexture {
  * 3 chumbo, 4 branco, 5 azul da cabeça, 6 cotoco, 7 cera do bico.
  */
 export function createPomboTexture(): THREE.CanvasTexture {
-  const [ctx, rnd] = startAtlas(737, '#62b4f0', [
+  const [ctx, rnd] = startFixedAtlas(737, '#62b4f0', [
     '#ff8a1f',
     '#ff3fa0',
     '#f2a82a',
@@ -609,7 +609,7 @@ export function createPomboTexture(): THREE.CanvasTexture {
  * 3 escuro, 4 creme, 5 marfim do esporão.
  */
 export function createGalinhaTexture(): THREE.CanvasTexture {
-  const [ctx, rnd] = startAtlas(1717, '#fff3d6', ['#f0202a', '#ffc21f', '#ff6f8a', '#2a1a1a', '#fff3d6', '#fff0c8']);
+  const [ctx, rnd] = startFixedAtlas(1717, '#fff3d6', ['#f0202a', '#ffc21f', '#ff6f8a', '#2a1a1a', '#fff3d6', '#fff0c8']);
   inBody(ctx, () => {
     blotches(ctx, rnd, 12, ['#f6e4bc', '#fffaf0'], [0, 0, SIZE, BODY_H], 9);
     // Malhas ferrugem no lombo (x≈32) — é o que se vê de cima.
@@ -727,7 +727,7 @@ export function createGalinhaTexture(): THREE.CanvasTexture {
  * 4 banana, 5 tomate, 6 branco, 7 cebolinha.
  */
 export function createCarrinhoTexture(): THREE.CanvasTexture {
-  const [ctx, rnd] = startAtlas(3131, '#fff6e0', [
+  const [ctx, rnd] = startFixedAtlas(3131, '#fff6e0', [
     '#ffd21a',
     '#1c1a20',
     '#7fe84a',
@@ -838,7 +838,7 @@ export function createCarrinhoTexture(): THREE.CanvasTexture {
  * 4 marrom do pé, 5 madeira, 6 rosa neon, 7 ouro.
  */
 export function createAbacaxiTexture(): THREE.CanvasTexture {
-  const [ctx, rnd] = startAtlas(4545, '#ffb81f', [
+  const [ctx, rnd] = startFixedAtlas(4545, '#ffb81f', [
     '#2fbf4a',
     '#a8f04a',
     '#121218',
@@ -1000,7 +1000,7 @@ export function createAbacaxiTexture(): THREE.CanvasTexture {
  * 4 escuro, 5 casca do mamão, 6 semente, 7 branco do anel do olho.
  */
 export function createMaritacaAtlasTexture(): THREE.CanvasTexture {
-  const [ctx, rnd] = startAtlas(9393, '#35d94a', [
+  const [ctx, rnd] = startFixedAtlas(9393, '#35d94a', [
     '#ff8a1f',
     '#ffe14a',
     '#ff4a2a',

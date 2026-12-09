@@ -1,7 +1,5 @@
 import type { World } from '../world';
-import { applyFlatHit, beginHitBatch, emitHitBatch } from '../combat';
-import { enemyRadius } from '../enemyRank';
-import { EnemyState } from '../enemyState';
+import { blast } from '../combat';
 
 /**
  * CENÁRIO COMO ARMA (2026-12-03): botijões do mapa. Encostar acende o pavio
@@ -15,7 +13,7 @@ export function updateExplosives(world: World, dt: number): void {
   const list = world.explosives;
   if (list.length === 0) return;
   const config = world.data.explosives;
-  const { player, enemies } = world;
+  const { player } = world;
   const trigger = config.triggerRadius + world.stats.playerRadius;
   const triggerSq = trigger * trigger;
 
@@ -41,16 +39,7 @@ export function updateExplosives(world: World, dt: number): void {
     }
 
     // Pavio no fim: explode.
-    beginHitBatch();
-    for (let i = 0; i < enemies.count; i++) {
-      if (enemies.state[i] !== EnemyState.Chasing) continue;
-      const reach = config.blastRadius + enemyRadius(world, i);
-      const dx = enemies.posX[i]! - barrel.x;
-      const dz = enemies.posZ[i]! - barrel.z;
-      if (dx * dx + dz * dz > reach * reach) continue;
-      applyFlatHit(world, i, config.damage);
-    }
-    emitHitBatch(world);
+    blast(world, barrel.x, barrel.z, config.blastRadius, config.damage);
     barrel.state = 'cooldown';
     barrel.timer = config.respawnSec;
     barrel.blastTick = world.tickCount;

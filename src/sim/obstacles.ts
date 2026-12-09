@@ -1,3 +1,4 @@
+import { EPSILON } from '../core/math';
 import type { MapProp } from '../data/mapProps';
 
 /**
@@ -127,7 +128,7 @@ export function pushOutOfObstacles(
     const distSq = dx * dx + dz * dz;
     if (distSq >= min * min) continue;
     const dist = Math.sqrt(distSq);
-    if (dist > 1e-6) {
+    if (dist > EPSILON) {
       x = field.x[i]! + (dx / dist) * min;
       z = field.z[i]! + (dz / dist) * min;
     } else {
@@ -141,4 +142,24 @@ export function pushOutOfObstacles(
     pushed.z = z;
   }
   return moved;
+}
+
+/**
+ * Posição livre para ALGO QUE NASCE em (x, z) — drop, orbe, orelhão,
+ * santinho: a própria posição, ou a borda do obstáculo que a cobre. Devolve
+ * sempre `pushed` (REUSADO: copie x e z antes da próxima chamada). Entidade
+ * que se move todo tick usa `pushOutOfObstacles` direto, que não escreve nada
+ * quando não há o que corrigir.
+ */
+export function spotOutsideObstacles(
+  field: ObstacleField,
+  x: number,
+  z: number,
+  clearance: number,
+): Readonly<{ x: number; z: number }> {
+  if (!pushOutOfObstacles(field, x, z, clearance)) {
+    pushed.x = x;
+    pushed.z = z;
+  }
+  return pushed;
 }

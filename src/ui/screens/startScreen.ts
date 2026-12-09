@@ -3,8 +3,7 @@ import {
   injectScreenThemeOnce,
   injectStyleOnce,
   blurWithin,
-  hasModifier,
-  swallowEnterRepeat,
+  guardEnterRepeat,
   INPUT_GUARD_MS,
   MEDIA_COMPACT,
   type Screen,
@@ -34,7 +33,7 @@ const FEEDBACK_FORM_URL = 'https://forms.gle/rSCMH7aAy899CQ7r7';
  *
  * `null` volta a esconder a caixinha inteira (sem UI morta no mural).
  */
-export const PIX_PAYLOAD: string | null =
+const PIX_PAYLOAD: string | null =
   '00020126580014BR.GOV.BCB.PIX01366c9908c2-db64-4a76-808d-49d10befec15' +
   '5204000053039865802BR5920Luiz Gustavo Eburneo6009SAO PAULO' +
   '62140510HNABXVtoD063046E43';
@@ -82,6 +81,52 @@ async function copyPixPayload(
   showManualCopyField(devBox, 'dev-payload', payload, 'Código Pix copia e cola');
 }
 
+/** Caixinha do dev: botão que copia o Pix + legenda que vira o feedback. */
+function buildDevBox(payload: string): HTMLElement {
+  const devBox = el('aside', 'dev-box', null);
+  devBox.setAttribute('aria-label', 'Caixinha do dev — Pix');
+
+  const copyButton = document.createElement('button');
+  copyButton.type = 'button';
+  copyButton.id = 'dev-pix-copy';
+  copyButton.className = 'dev-copy';
+  copyButton.textContent = DEV_COPY_LABEL;
+
+  const feedback = el('p', 'dev-caption', DEV_CAPTION);
+  feedback.setAttribute('role', 'status');
+  feedback.setAttribute('aria-live', 'polite');
+
+  copyButton.addEventListener('click', () => {
+    void copyPixPayload(payload, feedback, devBox);
+  });
+
+  devBox.append(el('p', 'dev-invite', DEV_INVITE), copyButton, feedback);
+  return devBox;
+}
+
+/** Link de contato: âncora (é navegação) que abre o formulário em outra aba. */
+function contactLink(id: string, href: string, text: string): HTMLAnchorElement {
+  const link = document.createElement('a');
+  link.id = id;
+  link.className = 'contact-link';
+  link.href = href;
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  link.textContent = text;
+  return link;
+}
+
+/** Contato com o dev: reportar bug e mandar feedback (formulários externos). */
+function buildContactBox(): HTMLElement {
+  const contact = el('aside', 'contact-box', null);
+  contact.setAttribute('aria-label', 'Contato com o desenvolvedor');
+  contact.append(
+    contactLink('report-bug-link', BUG_FORM_URL, '🐞 Reportar bug'),
+    contactLink('feedback-link', FEEDBACK_FORM_URL, '💬 Feedback'),
+  );
+  return contact;
+}
+
 export interface StartScreenCallbacks {
   /** JOGAR confirmado (segue para a seleção de personagem). */
   onStart(): void;
@@ -125,11 +170,6 @@ export function createStartScreen(parent: HTMLElement, callbacks: StartScreenCal
   let visible = false;
   let acceptInputAt = 0;
 
-  function guardedStart(): void {
-    if (performance.now() < acceptInputAt) return;
-    callbacks.onStart();
-  }
-
   /** Dispara `action` respeitando a janela de guarda de input da tela. */
   function guarded(action: () => void): () => void {
     return () => {
@@ -159,7 +199,7 @@ export function createStartScreen(parent: HTMLElement, callbacks: StartScreenCal
       button.className = 'screen-card menu-btn menu-play';
       // Só o rótulo: o botão já diz o que faz ("clique para jogar" era ruído).
       button.append(el('span', 'card-name', label));
-      button.addEventListener('click', guardedStart);
+      button.addEventListener('click', guarded(() => callbacks.onStart()));
     } else {
       // Botões funcionais secundários (loja, configurações, conquistas, álbum).
       const { id, open } = SECONDARY[action];
@@ -177,51 +217,11 @@ export function createStartScreen(parent: HTMLElement, callbacks: StartScreenCal
   // botão copia o "Pix copia e cola" e a legenda vira o feedback (aria-live:
   // leitores de tela anunciam o "copiado"). Sem payload, a caixinha nem entra.
   root.append(poster, hint, column);
-  if (PIX_PAYLOAD !== null) {
-    const payload = PIX_PAYLOAD;
-    const devBox = el('aside', 'dev-box', null);
-    devBox.setAttribute('aria-label', 'Caixinha do dev — Pix');
+  if (PIX_PAYLOAD !== null) root.append(buildDevBox(PIX_PAYLOAD));
 
-    const copyButton = document.createElement('button');
-    copyButton.type = 'button';
-    copyButton.id = 'dev-pix-copy';
-    copyButton.className = 'dev-copy';
-    copyButton.textContent = DEV_COPY_LABEL;
-
-    const feedback = el('p', 'dev-caption', DEV_CAPTION);
-    feedback.setAttribute('role', 'status');
-    feedback.setAttribute('aria-live', 'polite');
-
-    copyButton.addEventListener('click', () => {
-      void copyPixPayload(payload, feedback, devBox);
-    });
-
-    devBox.append(el('p', 'dev-invite', DEV_INVITE), copyButton, feedback);
-    root.append(devBox);
-  }
-
-  // Canto inferior ESQUERDO: contato com o dev (2026-11-24) — reportar bug e
-  // mandar feedback, os dois por e-mail (mailto abre o cliente do jogador;
-  // âncoras, não botões: navegação, e o teclado/leitor já as entende assim).
+  // Canto inferior ESQUERDO: contato com o dev (2026-11-24).
   injectStyleOnce('start-contact-style', CONTACT_CSS);
-  const contact = el('aside', 'contact-box', null);
-  contact.setAttribute('aria-label', 'Contato com o desenvolvedor');
-  const bugLink = document.createElement('a');
-  bugLink.id = 'report-bug-link';
-  bugLink.className = 'contact-link';
-  bugLink.href = BUG_FORM_URL;
-  bugLink.target = '_blank';
-  bugLink.rel = 'noopener noreferrer';
-  bugLink.textContent = '🐞 Reportar bug';
-  const feedbackLink = document.createElement('a');
-  feedbackLink.id = 'feedback-link';
-  feedbackLink.className = 'contact-link';
-  feedbackLink.href = FEEDBACK_FORM_URL;
-  feedbackLink.target = '_blank';
-  feedbackLink.rel = 'noopener noreferrer';
-  feedbackLink.textContent = '💬 Feedback';
-  contact.append(bugLink, feedbackLink);
-  root.append(contact);
+  root.append(buildContactBox());
 
   // Canto superior DIREITO: conta do jogador — mesma mini-placa do contato.
   let refreshAccount: (() => void) | null = null;
@@ -243,11 +243,7 @@ export function createStartScreen(parent: HTMLElement, callbacks: StartScreenCal
   // Sem atalhos (interação só por clique — 2026-11-23); o listener fica só
   // para engolir o Enter REPETIDO: o foco inicial cai no JOGAR (acessível via
   // Tab + Enter nativos) e um Enter segurado atravessaria as telas em cadeia.
-  const onKeyDown = (event: KeyboardEvent): void => {
-    if (!visible || hasModifier(event)) return;
-    swallowEnterRepeat(event);
-  };
-  window.addEventListener('keydown', onKeyDown);
+  guardEnterRepeat(() => visible);
 
   return {
     show(): void {

@@ -39,7 +39,7 @@ export interface HitGate {
    * limitados por `HIT_MIN_INTERVAL`. `nowSeconds` é relógio monotônico de
    * apresentação (performance.now()/1000), não o relógio da sim.
    */
-  collect(source: HitEventSource, nowSeconds: number): HitPlayback[];
+  collect(source: HitEventSource, nowSeconds: number): readonly HitPlayback[];
 }
 
 /**
@@ -60,6 +60,9 @@ export interface HitGate {
  *   ÚNICO feedback do Dado Viciado na v1), depois o lote maior. Descartar o
  *   excedente é regra (nunca enfileirar).
  */
+/** Resposta de "nada a tocar": compartilhada e imutável (o caso de quase todo frame). */
+const NO_HITS: readonly HitPlayback[] = Object.freeze([]);
+
 export function createHitGate(): HitGate {
   let lastSource: HitEventSource | null = null;
   let lastTickCount = 0;
@@ -73,9 +76,9 @@ export function createHitGate(): HitGate {
       lastHitAt = Number.NEGATIVE_INFINITY;
     },
 
-    collect(source: HitEventSource, nowSeconds: number): HitPlayback[] {
+    collect(source: HitEventSource, nowSeconds: number): readonly HitPlayback[] {
       const isNewWorld = source !== lastSource || source.tickCount < lastTickCount;
-      if (!isNewWorld && source.tickCount === lastTickCount) return [];
+      if (!isNewWorld && source.tickCount === lastTickCount) return NO_HITS;
       lastSource = source;
       lastTickCount = source.tickCount;
 
@@ -83,7 +86,7 @@ export function createHitGate(): HitGate {
       for (const event of source.events) {
         if (event.type === 'enemyHit') hits.push({ count: event.count, critCount: event.critCount });
       }
-      if (hits.length === 0) return [];
+      if (hits.length === 0) return NO_HITS;
 
       // Prioridade sob throttle: crítico > lote grande > comum (ordenação
       // estável; empates mantêm a ordem de emissão da sim).

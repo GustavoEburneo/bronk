@@ -1,6 +1,12 @@
+import {
+  ORELHAO_CLEARANCE,
+  ORELHAO_EDGE_MARGIN,
+  ORELHAO_MAX_PLACEMENT_ATTEMPTS,
+  ORELHAO_MIN_SPAWN_DISTANCE,
+} from '../../data/rules';
 import type { World } from '../world';
 import { openOffer } from '../orelhaoOffer';
-import { pushOutOfObstacles, pushed } from '../obstacles';
+import { spotOutsideObstacles } from '../obstacles';
 
 /**
  * Orelhões que tocam na run (2026-11-24): um aparelho novo aparece pelo
@@ -13,17 +19,6 @@ import { pushOutOfObstacles, pushed } from '../obstacles';
  * abate) + o evento `orelhaoAnswered` para a apresentação. Orelhão atendido
  * fica no mundo (o render o mostra como atendido) e não toca de novo.
  */
-
-/** Distância mínima do player no spawn: o orelhão nunca nasce em cima dele. */
-const MIN_SPAWN_DISTANCE = 20;
-/** Tentativas de posição antes de aceitar a última (RNG próprio: barato). */
-const MAX_PLACEMENT_ATTEMPTS = 8;
-/** Margem da borda da arena (u): o aparelho nasce em área confortável. */
-const EDGE_MARGIN = 6;
-
-/** Folga do aparelho em relação ao cenário sólido (u). */
-const ORELHAO_CLEARANCE = 1.5;
-
 export function updateOrelhoes(world: World): void {
   const config = world.data.orelhoes;
   const requirements = config.killRequirements;
@@ -33,25 +28,22 @@ export function updateOrelhoes(world: World): void {
     world.orelhoes.length < requirements.length &&
     world.time >= config.firstAtSec + world.orelhoes.length * config.intervalSec
   ) {
-    const range = Math.max(1, world.arenaHalfSize - EDGE_MARGIN);
+    const range = Math.max(1, world.arenaHalfSize - ORELHAO_EDGE_MARGIN);
     let x = 0;
     let z = 0;
-    for (let attempt = 0; attempt < MAX_PLACEMENT_ATTEMPTS; attempt++) {
+    for (let attempt = 0; attempt < ORELHAO_MAX_PLACEMENT_ATTEMPTS; attempt++) {
       x = (world.orelhaoRng.next() * 2 - 1) * range;
       z = (world.orelhaoRng.next() * 2 - 1) * range;
       const dx = x - world.player.x;
       const dz = z - world.player.z;
-      if (dx * dx + dz * dz >= MIN_SPAWN_DISTANCE * MIN_SPAWN_DISTANCE) break;
+      if (dx * dx + dz * dz >= ORELHAO_MIN_SPAWN_DISTANCE * ORELHAO_MIN_SPAWN_DISTANCE) break;
     }
     // Nunca dentro de um prédio ou lago: sai para a borda do obstáculo, com
     // folga para o jogador encostar (sem gastar RNG a mais).
-    if (pushOutOfObstacles(world.obstacles, x, z, ORELHAO_CLEARANCE)) {
-      x = pushed.x;
-      z = pushed.z;
-    }
+    const spot = spotOutsideObstacles(world.obstacles, x, z, ORELHAO_CLEARANCE);
     world.orelhoes.push({
-      x,
-      z,
+      x: spot.x,
+      z: spot.z,
       requirement: requirements[world.orelhoes.length]!,
       answered: false,
     });

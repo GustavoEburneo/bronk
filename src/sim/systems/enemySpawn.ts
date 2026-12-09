@@ -1,10 +1,6 @@
+import { clamp, EPSILON, TWO_PI } from '../../core/math';
 import type { CompiledSpawnPhase, World } from '../world';
 import { allocEnemy } from '../pool';
-
-const TWO_PI = Math.PI * 2;
-
-/** Guarda numérica contra normalizar vetor nulo; não é constante de jogo. */
-const MIN_DIR_DISTANCE = 1e-6;
 
 /**
  * Spawn contínuo em anel ao redor do player (fora da vista da câmera), com
@@ -55,8 +51,8 @@ export function updateEnemySpawn(world: World, dt: number): void {
     const toPlayerX = player.x - x;
     const toPlayerZ = player.z - z;
     const dist = Math.hypot(toPlayerX, toPlayerZ);
-    enemies.dirX[index] = dist > MIN_DIR_DISTANCE ? toPlayerX / dist : 0;
-    enemies.dirZ[index] = dist > MIN_DIR_DISTANCE ? toPlayerZ / dist : 1;
+    enemies.dirX[index] = dist > EPSILON ? toPlayerX / dist : 0;
+    enemies.dirZ[index] = dist > EPSILON ? toPlayerZ / dist : 1;
   }
 
   // Teto atingido: descarta o excedente para não despejar uma rajada ao abrir vaga.
@@ -97,8 +93,4 @@ export function ringCoordInsideArena(center: number, offset: number, limit: numb
   const direct = center + offset;
   if (direct >= -limit && direct <= limit) return direct;
   return clamp(center - offset, -limit, limit);
-}
-
-function clamp(value: number, min: number, max: number): number {
-  return value < min ? min : value > max ? max : value;
 }

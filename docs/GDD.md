@@ -61,7 +61,7 @@ Casos de borda:
 - Morte e level-up no mesmo tick → a morte vence; nenhuma tela abre.
 
 Alternativas descartadas para a v1 (registro em DECISIONS): "Caiu do Caminhão" (escolha espacial sem
-pausa — adotada em 2026-12-04 como a fonte das armas e **desligada em 2026-12-07**, ver "Armas de run") e "Pega ou Passa" (raspadinha sequencial — candidata a
+pausa — adotada em 2026-12-04 como a fonte das armas, desligada em 2026-12-07 e **removida em 2026-12-09**, ver "Armas de run") e "Pega ou Passa" (raspadinha sequencial — candidata a
 evento especial no futuro).
 
 ### Armas de run *(revisto em 2026-12-07; comportamento: decidido; números: hipótese)*
@@ -70,7 +70,8 @@ Seis armas que disparam sozinhas, em paralelo à habilidade do personagem: Pião
 São João, Chute de Capotão, Gato de Luz, Dendê Fervendo e Chuva de Coco. Cada uma tem 5 níveis.
 
 - **Arma nova vem no Panfleto**, no mesmo sorteio das melhorias, com a tarja "ARMA NOVA". O "Caiu
-  do Caminhão" (2026-12-04) foi **desligado** em 2026-12-07: nenhum mapa tem entrega.
+  do Caminhão" (2026-12-04) foi desligado em 2026-12-07 e *removido em 2026-12-09*: as armas vêm
+  só pelas ofertas de level-up.
 - **Cabem 3 armas por run** ("só cabe 3 na pochete"). As vagas ficam sempre visíveis na HUD.
 - **Vagas cheias:** o Panfleto só oferece **+1 nível** das armas em mãos (tarja "ARMA · NÍVEL n").
   A raspadinha segue a mesma regra.

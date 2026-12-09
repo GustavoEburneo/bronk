@@ -28,7 +28,7 @@ import { applyVertexSnap } from './retro';
  * emissivo é o próprio atlas) — é o que segura a cor no entardecer sem gastar
  * um material por detalhe.
  */
-export function shell(map: THREE.Texture, glow = 0.24): THREE.Material {
+export function atlasGlowMaterial(map: THREE.Texture, glow = 0.24): THREE.Material {
   return rigged(
     applyVertexSnap(
       new THREE.MeshLambertMaterial({
@@ -130,8 +130,7 @@ export function rod(
 
 /**
  * Asa de pena (substitui a tábua): afina e varre para trás rumo à ponta, com
- * a raiz no ombro. Mesma receita de rig da `wing` de enemyParts (bate em
- * torno do ombro; as duas sobem juntas). `side` -1 esquerda, +1 direita.
+ * a raiz no ombro. Bate em torno do ombro; as duas sobem juntas. `side` -1 esquerda, +1 direita.
  */
 export function featherWing(
   r: number,
@@ -278,7 +277,7 @@ export function createConeModel(r: number, eyeWhite: THREE.Material, eyeBlack: T
   return buildGroupedModel(
     [
       {
-        material: shell(createConeRevoltadoTexture()),
+        material: atlasGlowMaterial(createConeRevoltadoTexture()),
         parts: [body, flange, ...feet, ...arms, ...brows, band, knot, ...bandTails],
       },
       { material: eyeWhite, parts: [eyeball(r * 0.22, ...leftEye), eyeball(r * 0.16, ...rightEye)] },
@@ -388,7 +387,7 @@ export function createRatoModel(r: number, eyeWhite: THREE.Material, eyeBlack: T
   return buildGroupedModel(
     [
       {
-        material: shell(createRatoTexture()),
+        material: atlasGlowMaterial(createRatoTexture()),
         parts: [body, nose, leftTooth, rightTooth, ...ears, ...cap, ...tail, tape, ...legs],
       },
       { material: eyeWhite, parts: [eyeball(r * 0.27, ...leftEye), eyeball(r * 0.2, ...rightEye)] },
@@ -510,7 +509,7 @@ export function createBritadeiraModel(
   return buildGroupedModel(
     [
       {
-        material: shell(createBritadeiraTexture()),
+        material: atlasGlowMaterial(createBritadeiraTexture()),
         parts: [casing, bit, collar, ...handles, sticker, button, ...cord, ...wire],
       },
       { material: eyeWhite, parts: [eyeball(r * 0.3, ...leftEye, 8), eyeball(r * 0.22, ...rightEye, 8)] },
@@ -625,7 +624,7 @@ export function createPomboModel(r: number, eyeBlack: THREE.Material): EnemyType
   return buildGroupedModel(
     [
       {
-        material: shell(createPomboTexture()),
+        material: atlasGlowMaterial(createPomboTexture()),
         parts: [
           body,
           head,

@@ -1,7 +1,9 @@
+import { mix } from '../core/math';
 import * as THREE from 'three';
 import type { World } from '../sim/world';
 import { CARD_POOL_CAPACITY } from '../data/characters';
 import { createEnvelopeTexture } from './jankTextures';
+import { prepareInstanceMatrices } from './instancing';
 import type { GroundHeightFn } from './terrain';
 
 export interface CardInstances {
@@ -40,18 +42,7 @@ export function createCardInstances(ground: GroundHeightFn): CardInstances {
   });
 
   const mesh = new THREE.InstancedMesh(geometry, material, CARD_POOL_CAPACITY);
-  mesh.frustumCulled = false;
-  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-
-  // Buffer nasce zerado: inicializa identidade uma vez.
-  const matrices = mesh.instanceMatrix.array as Float32Array;
-  for (let i = 0; i < CARD_POOL_CAPACITY; i++) {
-    const offset = i * 16;
-    matrices[offset] = 1;
-    matrices[offset + 5] = 1;
-    matrices[offset + 10] = 1;
-    matrices[offset + 15] = 1;
-  }
+  const matrices = prepareInstanceMatrices(mesh, CARD_POOL_CAPACITY);
 
   // Relógio próprio do giro, acumulado do tempo de frame (nada de taxa fixa).
   let spinTime = 0;
@@ -72,8 +63,8 @@ export function createCardInstances(ground: GroundHeightFn): CardInstances {
         matrices[offset + 2] = -s;
         matrices[offset + 8] = s;
         matrices[offset + 10] = c;
-        const x = cards.prevX[i]! + (cards.posX[i]! - cards.prevX[i]!) * alpha;
-        const z = cards.prevZ[i]! + (cards.posZ[i]! - cards.prevZ[i]!) * alpha;
+        const x = mix(cards.prevX[i]!, cards.posX[i]!, alpha);
+        const z = mix(cards.prevZ[i]!, cards.posZ[i]!, alpha);
         matrices[offset + 12] = x;
         matrices[offset + 13] = ground(x, z) + FLY_HEIGHT;
         matrices[offset + 14] = z;

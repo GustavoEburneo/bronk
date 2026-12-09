@@ -1,10 +1,13 @@
+import { mix } from '../core/math';
 import * as THREE from 'three';
 import type { World } from '../sim/world';
 import type { HazardDef } from '../data/maps';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { applyVertexSnap } from './retro';
 import type { GroundHeightFn } from './terrain';
+import { createLaneMarks, hideLaneMarks, updateLaneMarks, vehicleYaw } from './vehicleLane';
 import { createVehicleSideTexture } from './worldTextures';
+import { INK_HEX } from './palette';
 
 /**
  * Vista do veículo da cidade (2026-12-03): a FAIXA de aviso no chão (setas
@@ -23,31 +26,16 @@ const VEHICLE_HEIGHT = 2.7;
 
 const PALETTE: Record<HazardDef['vehicle'], { body: number; stripe: number }> = {
   // Tintas de cartaz (as mesmas da lateral pintada em worldTextures.ts).
-  onibus: { body: 0xffd21f, stripe: 0x2447d6 },
-  frutas: { body: 0x12a150, stripe: 0xff7a1a },
-  mudanca: { body: 0xe9e2cf, stripe: 0xe4202a },
+  onibus: { body: INK_HEX.amarelo, stripe: INK_HEX.azul },
+  frutas: { body: INK_HEX.verde, stripe: INK_HEX.laranja },
+  mudanca: { body: 0xe9e2cf, stripe: INK_HEX.vermelho },
 };
 
 export function createHazardView(ground: GroundHeightFn): HazardView {
   const group = new THREE.Group();
 
   // --- Faixa: setas chapadas no chão, vermelhas, sem escrever profundidade.
-  const markMaterial = new THREE.MeshBasicMaterial({
-    color: 0xff3b2f,
-    transparent: true,
-    opacity: 0.6,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-  });
-  const markGeometry = new THREE.PlaneGeometry(1, 1);
-  markGeometry.rotateX(-Math.PI / 2);
-  const marks: THREE.Mesh[] = [];
-  for (let i = 0; i < MARK_COUNT; i++) {
-    const mark = new THREE.Mesh(markGeometry, markMaterial);
-    mark.visible = false;
-    group.add(mark);
-    marks.push(mark);
-  }
+  const marks = createLaneMarks(group, MARK_COUNT, 0xff3b2f);
 
   // --- Veículo: caixa comprida com olhos e rodas. Modelado com a frente em
   // +X e o comprimento unitário (escala X = `config.length`).
@@ -76,7 +64,7 @@ export function createHazardView(ground: GroundHeightFn): HazardView {
   );
   const darkMaterial = applyVertexSnap(new THREE.MeshLambertMaterial({ color: 0x1c1d22 }));
   const eyeMaterial = applyVertexSnap(
-    new THREE.MeshLambertMaterial({ color: 0xf7f0dd, emissive: 0x5a564a }),
+    new THREE.MeshLambertMaterial({ color: INK_HEX.papel, emissive: 0x5a564a }),
   );
 
   const body = new THREE.Mesh(new THREE.BoxGeometry(1, VEHICLE_HEIGHT, VEHICLE_WIDTH), [
@@ -141,7 +129,7 @@ export function createHazardView(ground: GroundHeightFn): HazardView {
       const hazard = world.hazard;
       if (config === null || hazard.state === 'idle') {
         if (vehicle.visible) vehicle.visible = false;
-        if (marks[0]!.visible) for (const mark of marks) mark.visible = false;
+        hideLaneMarks(marks);
         return;
       }
       if (paintedFor !== config) {
@@ -160,28 +148,23 @@ export function createHazardView(ground: GroundHeightFn): HazardView {
       const half = world.arenaHalfSize;
 
       // Faixa: marcas ao longo da travessia, "correndo" no sentido do veículo.
-      const spacing = (half * 2) / MARK_COUNT;
-      const scroll = ((world.time * 14 * hazard.dir) % spacing + spacing) % spacing;
-      const blink = Math.sin(world.time * 18) > 0 ? 0.75 : 0.4;
-      markMaterial.opacity = hazard.state === 'warning' ? blink : 0.35;
-      for (let i = 0; i < MARK_COUNT; i++) {
-        const mark = marks[i]!;
-        const along = -half + i * spacing + scroll;
-        const x = alongX ? along : hazard.lane;
-        const z = alongX ? hazard.lane : along;
-        mark.visible = true;
-        mark.position.set(x, ground(x, z) + 0.07, z);
-        mark.scale.set(
-          alongX ? spacing * 0.55 : config.laneHalfWidth * 2,
-          1,
-          alongX ? config.laneHalfWidth * 2 : spacing * 0.55,
-        );
-      }
+      updateLaneMarks(
+        marks,
+        ground,
+        world.time,
+        hazard.dir,
+        hazard.state === 'warning',
+        alongX,
+        hazard.lane,
+        -half,
+        half * 2,
+        config.laneHalfWidth,
+      );
 
       // Veículo: só na passagem; frente interpolada entre os dois ticks.
       vehicle.visible = hazard.state === 'passing';
       if (!vehicle.visible) return;
-      const front = hazard.prevPos + (hazard.pos - hazard.prevPos) * alpha;
+      const front = mix(hazard.prevPos, hazard.pos, alpha);
       const x = alongX ? front : hazard.lane;
       const z = alongX ? hazard.lane : front;
       // Altura pelo meio do veículo (no relevo do Rio ele "sobe o morro").
@@ -190,7 +173,7 @@ export function createHazardView(ground: GroundHeightFn): HazardView {
       // Sacoleja: suspensão vencida.
       vehicle.position.set(x, groundY + Math.abs(Math.sin(world.time * 26)) * 0.07, z);
       // Frente do modelo é +X: gira para o eixo/sentido da travessia.
-      vehicle.rotation.y = alongX ? (hazard.dir > 0 ? 0 : Math.PI) : hazard.dir > 0 ? -Math.PI / 2 : Math.PI / 2;
+      vehicle.rotation.y = vehicleYaw(alongX, hazard.dir);
     },
   };
 }

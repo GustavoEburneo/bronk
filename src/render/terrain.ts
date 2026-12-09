@@ -11,6 +11,7 @@
  * PS1; relevo serrilhado deixaria entidades saltando).
  */
 
+import { smooth01 } from '../core/math';
 import type { MorroDef } from '../data/relief';
 import {
   CIDADE_HALF,
@@ -28,12 +29,6 @@ export type GroundHeightFn = (x: number, z: number) => number;
 
 /** Mapa sem relevo (slots "EM BREVE", testes): altura 0 em todo lugar. */
 export const flatGround: GroundHeightFn = () => 0;
-
-/** smoothstep clássico em [0, 1]: rampa suave sem quina. */
-function smooth01(t: number): number {
-  const clamped = t < 0 ? 0 : t > 1 ? 1 : t;
-  return clamped * clamped * (3 - 2 * clamped);
-}
 
 /**
  * Soma de morros gaussianos a partir da tabela de `data/relief.ts`. Cada morro
@@ -87,8 +82,8 @@ function makeFlatEdgedRelief(morros: readonly MorroDef[], half: number): GroundH
   };
 }
 
-export const cidadeGroundHeight: GroundHeightFn = makeFlatEdgedRelief(cidadeMorros, CIDADE_HALF);
-export const feiraGroundHeight: GroundHeightFn = makeFlatEdgedRelief(feiraMorros, FEIRA_HALF);
+const cidadeGroundHeight: GroundHeightFn = makeFlatEdgedRelief(cidadeMorros, CIDADE_HALF);
+const feiraGroundHeight: GroundHeightFn = makeFlatEdgedRelief(feiraMorros, FEIRA_HALF);
 
 /**
  * Relevo do Rio de Janeiro (arena halfSize 200 — ampliada em 2026-12-03; era

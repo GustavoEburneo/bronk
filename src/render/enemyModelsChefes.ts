@@ -3,7 +3,7 @@ import { rig } from './enemyRig';
 import type { RigSpec } from './enemyRig';
 import type { EnemyTypeModel } from './enemyParts';
 import { buildGroupedModel, styleOf, vehicleEyes } from './enemyParts';
-import { block, painted, shell, slab, tower } from './enemyModelsRio';
+import { block, atlasMaterial, lyingShell, slab, uprightShell } from './enemyModelsRio';
 import type { AtlasRegion } from './enemyTexturesRioChefes';
 import {
   createBetoneiraAtlas,
@@ -78,7 +78,7 @@ export function createBetoneiraModel(
   const chassis = block(at.chassis, [r * 1.15, r * 0.2, r * 2.3], [0, r * 0.45, -r * 0.1]);
 
   // Cabine: mais larga em cima e avançada (cabeçuda), para-brisa na tampa.
-  const cab = shell(
+  const cab = lyingShell(
     [
       { z: r * 0.32, w: r * 1.2, h: r * 0.8, y: 0 },
       { z: r * 0.55, w: r * 1.34, h: r * 0.96, y: r * 0.03 },
@@ -156,7 +156,7 @@ export function createBetoneiraModel(
     axis: [0, -Math.sin(tilt), Math.cos(tilt)],
     spin: 1.6,
   };
-  const drum = shell(
+  const drum = lyingShell(
     [
       { z: -r * 0.85, w: r * 0.55, h: r * 0.55, y: 0 },
       { z: -r * 0.7, w: r * 0.72, h: r * 0.72, y: 0 },
@@ -244,7 +244,7 @@ export function createBetoneiraModel(
   return buildGroupedModel(
     [
       {
-        material: painted(map),
+        material: atlasMaterial(map),
         parts: [
           chassis,
           cab,
@@ -262,7 +262,7 @@ export function createBetoneiraModel(
           ...wheels,
         ],
       },
-      { material: painted(map, 0.5), parts: [...lamps, ...hat, ...beacon] },
+      { material: atlasMaterial(map, 0.5), parts: [...lamps, ...hat, ...beacon] },
       { material: eyeWhite, parts: eyes.whites },
       { material: eyeBlack, parts: eyes.pupils },
     ],
@@ -297,7 +297,7 @@ export function createCarroOvoModel(
   const { map, at } = createCarroOvoAtlas();
 
   // Lataria: capô caído na frente, caçamba atrás; grade e lanternas nas tampas.
-  const body = shell(
+  const body = lyingShell(
     [
       { z: -r * 0.98, w: r * 1.0, h: r * 0.34, y: r * 0.04 },
       { z: -r * 0.9, w: r * 1.18, h: r * 0.46, y: r * 0.02 },
@@ -315,7 +315,7 @@ export function createCarroOvoModel(
   body.translate(0, r * 0.6, 0);
 
   // Cabine afunilada, vidros em volta e o teto visto de cima.
-  const cabin = tower(
+  const cabin = uprightShell(
     [
       { y: r * 0.8, w: r * 1.1, d: r * 1.0, z: r * 0.05 },
       { y: r * 1.28, w: r * 0.9, d: r * 0.72, z: 0 },
@@ -329,7 +329,7 @@ export function createCarroOvoModel(
   // Megafone torto no teto (a voz que acorda o bairro).
   const megaBase: Point = [r * 0.3, r * 1.34, r * 0.1];
   const megaRig: RigSpec = { pivot: megaBase, axis: 'y', idle: 0.3, pulse: 0.7, hit: 0.4 };
-  const mega = shell(
+  const mega = lyingShell(
     [
       { z: -r * 0.32, w: r * 0.16, h: r * 0.16, y: 0 },
       { z: -r * 0.12, w: r * 0.2, h: r * 0.2, y: 0 },
@@ -453,10 +453,10 @@ export function createCarroOvoModel(
   return buildGroupedModel(
     [
       {
-        material: painted(map),
+        material: atlasMaterial(map),
         parts: [body, cabin, megaPole, ...signParts, ...trays, friedWhite, ...banners, bumper, ...antenna, ...wheels],
       },
-      { material: painted(map, 0.45), parts: [mega, ...eggs, yolk] },
+      { material: atlasMaterial(map, 0.45), parts: [mega, ...eggs, yolk] },
       { material: eyeWhite, parts: eyes.whites },
       { material: eyeBlack, parts: eyes.pupils },
     ],
@@ -515,7 +515,7 @@ export function createTrioModel(
   trailer.translate(0, r * 0.95, -r * 0.3);
   const skirt = mapBoxUv(new THREE.BoxGeometry(r * 1.2, r * 0.24, r * 2.1), { px: at.skirt, nx: at.skirt }, at.dark);
   skirt.translate(0, r * 0.44, -r * 0.1);
-  const cab = shell(
+  const cab = lyingShell(
     [
       { z: r * 0.48, w: r * 1.1, h: r * 0.75, y: 0 },
       { z: r * 0.8, w: r * 1.16, h: r * 0.82, y: 0 },
@@ -610,7 +610,7 @@ export function createTrioModel(
   const posts: THREE.BufferGeometry[] = [];
   for (const side of [-1, 1]) {
     const base: Point = [side * r * 0.5, r * 1.46, r * 0.4];
-    const horn = shell(
+    const horn = lyingShell(
       [
         { z: -r * 0.2, w: r * 0.1, h: r * 0.1, y: 0 },
         { z: 0, w: r * 0.16, h: r * 0.16, y: 0 },
@@ -677,9 +677,9 @@ export function createTrioModel(
   const eyes = vehicleEyes(r, r * 0.92, r * 1.1);
   return buildGroupedModel(
     [
-      { material: painted(map), parts: [trailer, skirt, cab, bumper, deck, ...truss, ...posts, ...wires, ...wheels] },
+      { material: atlasMaterial(map), parts: [trailer, skirt, cab, bumper, deck, ...truss, ...posts, ...wires, ...wheels] },
       {
-        material: painted(map, 0.55),
+        material: atlasMaterial(map, 0.55),
         parts: [...cones, ...banners, ...lights, globe, ...horns, ...bulbs, ...ribbons],
       },
       { material: eyeWhite, parts: eyes.whites },

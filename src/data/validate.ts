@@ -5,6 +5,8 @@ import { WEAPON_KINDS } from './weapons';
 import { ALL_UPGRADE_STATS, baseStatValue, effectiveStatValue } from './upgrades';
 import { CARD_POOL_CAPACITY } from './characters';
 import type { SpawnPhase } from './enemies';
+import type { CharacterDef } from './characters';
+import type { MapDef } from './maps';
 import { albumDamageBonus } from './album';
 import { masteryNodes } from './mastery';
 
@@ -42,7 +44,14 @@ export function validateGameData(data: GameData): void {
   validateAchievements(data);
   validateRunExtras(data);
 
-  // Orelhões: rampa de requisitos não vazia e crescente (a ordem É a rampa).
+  validateBananasAndOrelhoes(data);
+  validateScratchCard(data);
+  validateOrelhaoOffers(data);
+  validatePoolLimits(data);
+}
+
+/** Bananas e orelhões: chances e cotações sãs; rampa de requisitos crescente (a ordem É a rampa). */
+function validateBananasAndOrelhoes(data: GameData): void {
   const { dropChance, dropAmount, orelhaoRate } = data.bananas;
   assert(
     Number.isFinite(dropChance) && dropChance >= 0 && dropChance <= 1,
@@ -64,24 +73,26 @@ export function validateGameData(data: GameData): void {
       'gameData.orelhoes.killRequirements deve ser estritamente crescente',
     );
   }
+}
 
-  // Raspadinha: tabela de quantidades não vazia, inteiros positivos.
+/** Raspadinha: tabela de quantidades não vazia, inteiros positivos. */
+function validateScratchCard(data: GameData): void {
   const prizeCounts = data.raspadinha.prizeCounts;
   assert(prizeCounts.length > 0, 'gameData.raspadinha.prizeCounts não pode ser vazio');
   for (let i = 0; i < prizeCounts.length; i++) {
     assertPositiveInteger(prizeCounts[i]!.count, `gameData.raspadinha.prizeCounts[${i}].count`);
   }
+}
 
-  // Propostas do orelhão: ao menos uma, ids únicos, textos e números sãos.
+/** Propostas do orelhão: ao menos uma, ids únicos, textos e números sãos. */
+function validateOrelhaoOffers(data: GameData): void {
   const offers = data.orelhaoOffers;
   assert(offers.length > 0, 'gameData.orelhaoOffers não pode ser vazio');
   const offerIds = new Set<string>();
   for (let i = 0; i < offers.length; i++) {
     const def = offers[i]!;
     const path = `gameData.orelhaoOffers[${i}] (${def.id || '?'})`;
-    assert(def.id.length > 0, `${path}: id vazio`);
-    assert(!offerIds.has(def.id), `${path}: id duplicado`);
-    offerIds.add(def.id);
+    assertNewId(offerIds, def.id, path);
     assert(def.name.length > 0 && def.icon.length > 0, `${path}: name/icon vazio`);
     assert(
       def.pitch.length > 0 && def.riskLine.length > 0 && def.rewardLine.length > 0,
@@ -100,7 +111,10 @@ export function validateGameData(data: GameData): void {
       assertFinitePositive(def.effect.enemySpeedMult, `${path}.effect.enemySpeedMult`);
     }
   }
+}
 
+/** Limites dos pools e coerência dos raios de spawn, separação e coleta. */
+function validatePoolLimits(data: GameData): void {
   const { enemies, spawn, xp } = data;
 
   assert(xp.growthPerLevel > 1, 'gameData.xp.growthPerLevel deve ser > 1');
@@ -137,9 +151,7 @@ function validateEnemyTypes(data: GameData): void {
     const def = types[i]!;
     const path = `gameData.enemyTypes[${i}] (${def.id || '?'})`;
 
-    assert(def.id.length > 0, `${path}: id vazio`);
-    assert(!seenIds.has(def.id), `${path}: id duplicado`);
-    seenIds.add(def.id);
+    assertNewId(seenIds, def.id, path);
     assert(def.name.length > 0, `${path}: name vazio`);
     assert(def.icon.length > 0, `${path}: icon vazio`);
 
@@ -263,9 +275,7 @@ function validateCharacters(data: GameData): void {
     const def = characters[i]!;
     const path = `gameData.characters[${i}] (${def.id || '?'})`;
 
-    assert(def.id.length > 0, `${path}: id vazio`);
-    assert(!seenIds.has(def.id), `${path}: id duplicado`);
-    seenIds.add(def.id);
+    assertNewId(seenIds, def.id, path);
     assert(def.name.length > 0, `${path}: name vazio`);
     assert(def.tagline.length > 0, `${path}: tagline vazia`);
 
@@ -311,15 +321,17 @@ function validateMaps(data: GameData): void {
   const maps = data.maps;
   assert(maps.length > 0, 'gameData.maps não pode ser vazio');
 
+  const refs: MapTypeRefs = {
+    typeIds: new Set(data.enemyTypes.map((type) => type.id)),
+    bosses: bossTypeIds(data),
+  };
   const seenIds = new Set<string>();
   let playableCount = 0;
   for (let i = 0; i < maps.length; i++) {
     const def = maps[i]!;
     const path = `gameData.maps[${i}] (${def.id || '?'})`;
 
-    assert(def.id.length > 0, `${path}: id vazio`);
-    assert(!seenIds.has(def.id), `${path}: id duplicado`);
-    seenIds.add(def.id);
+    assertNewId(seenIds, def.id, path);
     assert(def.name.length > 0, `${path}: name vazio`);
     if (def.tagline !== undefined) {
       assert(def.tagline.length > 0, `${path}: tagline vazia (omita o campo se não há descrição)`);
@@ -331,160 +343,160 @@ function validateMaps(data: GameData): void {
         data.spawn.ringMaxRadius < def.arena.halfSize,
         `${path}: spawn.ringMaxRadius deve ser < arena.halfSize`,
       );
-      // Recheio do mapa: todo prop dentro da arena e com números sãos (a sim
-      // monta a grade de obstáculos a partir daqui).
-      const props = def.props ?? [];
-      for (let p = 0; p < props.length; p++) {
-        const prop = props[p]!;
-        const propPath = `${path}.props[${p}] (${prop.kind})`;
-        assert(
-          Number.isFinite(prop.x) && Number.isFinite(prop.z) && Number.isFinite(prop.rot),
-          `${propPath}: posição/giro inválidos`,
-        );
-        assert(Number.isFinite(prop.radius) && prop.radius >= 0, `${propPath}: radius deve ser >= 0`);
-        assert(Number.isFinite(prop.height) && prop.height >= 0, `${propPath}: height deve ser >= 0`);
-        assertFinitePositive(prop.size, `${propPath}.size`);
-        assert(
-          Math.max(Math.abs(prop.x), Math.abs(prop.z)) + prop.radius <= def.arena.halfSize,
-          `${propPath}: fora da arena`,
-        );
-      }
+      validateMapProps(def, path);
       // A curva de dificuldade é do mapa: jogável sem cronograma não abre.
       assert(
         def.spawnSchedule !== undefined,
         `${path}: mapa jogável precisa de spawnSchedule`,
       );
-      validateSpawnSchedule(data, def.spawnSchedule!, `${path}.spawnSchedule`);
+      validateSpawnSchedule(data, def.spawnSchedule ?? [], `${path}.spawnSchedule`);
     } else if (def.spawnSchedule !== undefined) {
       // Slot "EM BREVE" com cronograma: valida também (vai virar jogável).
       validateSpawnSchedule(data, def.spawnSchedule, `${path}.spawnSchedule`);
     }
 
     // Elite e chefe (2026-12-03): tipos existentes, horários e números sãos.
-    const typeIds = new Set(data.enemyTypes.map((type) => type.id));
-    const bosses = bossTypeIds(data);
-    if (def.miniBoss !== undefined) {
-      const mini = def.miniBoss;
-      assert(typeIds.has(mini.typeId), `${path}.miniBoss.typeId desconhecido (${mini.typeId})`);
-      assert(!bosses.has(mini.typeId), `${path}.miniBoss.typeId não pode ser um chefe`);
-      assert(mini.name.length > 0, `${path}.miniBoss.name vazio`);
-      assertFinitePositive(mini.atSec, `${path}.miniBoss.atSec`);
-      assertFinitePositive(mini.hp, `${path}.miniBoss.hp`);
-      assertFinitePositive(mini.damageMult, `${path}.miniBoss.damageMult`);
-      assertFinitePositive(mini.xpMult, `${path}.miniBoss.xpMult`);
-      assertFinitePositive(mini.scale, `${path}.miniBoss.scale`);
-      assert(mini.bananas >= 0, `${path}.miniBoss.bananas deve ser >= 0`);
-      if (def.boss !== undefined) {
-        assert(mini.atSec < def.boss.atSec, `${path}.miniBoss.atSec deve vir antes do chefe`);
-      }
-    }
-    for (const [index, spot] of (def.explosives ?? []).entries()) {
-      assert(
-        Math.abs(spot.x) < def.arena.halfSize && Math.abs(spot.z) < def.arena.halfSize,
-        `${path}.explosives[${index}] fora da arena`,
-      );
-    }
-    if (def.elite !== undefined) {
-      const elite = def.elite;
-      assert(typeIds.has(elite.typeId), `${path}.elite.typeId desconhecido (${elite.typeId})`);
-      assert(!bosses.has(elite.typeId), `${path}.elite.typeId não pode ser um chefe`);
-      const eliteType = data.enemyTypes.find((type) => type.id === elite.typeId)!;
-      assert(
-        eliteType.radius * data.elite.scale < def.arena.halfSize,
-        `${path}.elite: raio escalado não cabe na arena`,
-      );
-      for (let t = 0; t < elite.atSec.length; t++) {
-        assertFinitePositive(elite.atSec[t]!, `${path}.elite.atSec[${t}]`);
-        if (t > 0) {
-          assert(
-            elite.atSec[t]! > elite.atSec[t - 1]!,
-            `${path}.elite.atSec deve ser estritamente crescente`,
-          );
-        }
-      }
-    }
-    if (def.hazard !== undefined) {
-      const hazard = def.hazard;
-      assert(hazard.name.length > 0 && hazard.icon.length > 0, `${path}.hazard: name/icon vazio`);
-      for (const field of [
-        'firstAtSec',
-        'minGapSec',
-        'maxGapSec',
-        'warnSec',
-        'laneHalfWidth',
-        'length',
-        'speed',
-        'enemyDamage',
-        'playerDamage',
-      ] as const) {
-        assertFinitePositive(hazard[field], `${path}.hazard.${field}`);
-      }
-      assert(hazard.maxGapSec >= hazard.minGapSec, `${path}.hazard: maxGapSec < minGapSec`);
-      assert(
-        hazard.laneHalfWidth < def.arena.halfSize,
-        `${path}.hazard.laneHalfWidth não cabe na arena`,
-      );
-    }
-    if (def.delivery !== undefined) {
-      const delivery = def.delivery;
-      for (const field of [
-        'warnSec',
-        'speed',
-        'length',
-        'laneHalfWidth',
-        'runway',
-        'laneOffset',
-        'crateSpacing',
-        'crateLifeSec',
-      ] as const) {
-        assertFinitePositive(delivery[field], `${path}.delivery.${field}`);
-      }
-      assertPositiveInteger(delivery.crateCount, `${path}.delivery.crateCount`);
-      assert(delivery.atSec.length > 0, `${path}.delivery.atSec não pode ser vazio`);
-      for (let t = 0; t < delivery.atSec.length; t++) {
-        assertFinitePositive(delivery.atSec[t]!, `${path}.delivery.atSec[${t}]`);
-        if (t > 0) {
-          assert(
-            delivery.atSec[t]! > delivery.atSec[t - 1]!,
-            `${path}.delivery.atSec deve ser estritamente crescente`,
-          );
-        }
-        if (def.boss !== undefined) {
-          assert(
-            delivery.atSec[t]! < def.boss.atSec,
-            `${path}.delivery.atSec[${t}] precisa ser antes do chefe`,
-          );
-        }
-      }
-      assert(
-        delivery.laneOffset + delivery.crateSpacing * delivery.crateCount < def.arena.halfSize,
-        `${path}.delivery não cabe na arena`,
-      );
-    }
-    if (def.boss !== undefined) {
-      const boss = def.boss;
-      assert(typeIds.has(boss.typeId), `${path}.boss.typeId desconhecido (${boss.typeId})`);
-      assert(
-        typeIds.has(boss.summonTypeId) && !bosses.has(boss.summonTypeId),
-        `${path}.boss.summonTypeId desconhecido ou chefe (${boss.summonTypeId})`,
-      );
-      assertFinitePositive(boss.atSec, `${path}.boss.atSec`);
-      assertPositiveInteger(boss.summonCount, `${path}.boss.summonCount`);
-      assertFinitePositive(boss.summonEverySec, `${path}.boss.summonEverySec`);
-      assertFinitePositive(boss.summonRadius, `${path}.boss.summonRadius`);
-      assert(
-        Number.isFinite(boss.spawnRateMult) && boss.spawnRateMult > 0 && boss.spawnRateMult <= 1,
-        `${path}.boss.spawnRateMult deve estar em (0, 1]`,
-      );
-      assertPositiveInteger(boss.victoryBananas, `${path}.boss.victoryBananas`);
-    }
+    validateMapMiniBoss(def, path, refs);
+    validateMapExplosives(def, path);
+    validateMapElite(data, def, path, refs);
+    validateMapHazard(def, path);
+    validateMapBoss(def, path, refs);
   }
 
   assert(playableCount >= 1, 'gameData.maps deve ter ao menos 1 mapa jogável');
+  validateMapLocks(maps);
+}
 
-  // Bloqueios (data/unlocks.ts): o mapa exigido existe, é jogável e TEM chefe
-  // (sem chefe não há vitória e o próximo nunca abriria); e ao menos um mapa
-  // jogável nasce aberto.
+/** Ids de tipo conhecidos e quais deles são chefes (calculados uma vez por validação). */
+interface MapTypeRefs {
+  typeIds: ReadonlySet<string>;
+  bosses: ReadonlySet<string>;
+}
+
+/**
+ * Recheio do mapa: todo prop dentro da arena e com números sãos (a sim monta
+ * a grade de obstáculos a partir daqui).
+ */
+function validateMapProps(def: MapDef, path: string): void {
+  const props = def.props ?? [];
+  for (let p = 0; p < props.length; p++) {
+    const prop = props[p]!;
+    const propPath = `${path}.props[${p}] (${prop.kind})`;
+    assert(
+      Number.isFinite(prop.x) && Number.isFinite(prop.z) && Number.isFinite(prop.rot),
+      `${propPath}: posição/giro inválidos`,
+    );
+    assert(Number.isFinite(prop.radius) && prop.radius >= 0, `${propPath}: radius deve ser >= 0`);
+    assert(Number.isFinite(prop.height) && prop.height >= 0, `${propPath}: height deve ser >= 0`);
+    assertFinitePositive(prop.size, `${propPath}.size`);
+    assert(
+      Math.max(Math.abs(prop.x), Math.abs(prop.z)) + prop.radius <= def.arena.halfSize,
+      `${propPath}: fora da arena`,
+    );
+  }
+}
+
+function validateMapMiniBoss(def: MapDef, path: string, { typeIds, bosses }: MapTypeRefs): void {
+  if (def.miniBoss === undefined) return;
+  const mini = def.miniBoss;
+  assert(typeIds.has(mini.typeId), `${path}.miniBoss.typeId desconhecido (${mini.typeId})`);
+  assert(!bosses.has(mini.typeId), `${path}.miniBoss.typeId não pode ser um chefe`);
+  assert(mini.name.length > 0, `${path}.miniBoss.name vazio`);
+  assertFinitePositive(mini.atSec, `${path}.miniBoss.atSec`);
+  assertFinitePositive(mini.hp, `${path}.miniBoss.hp`);
+  assertFinitePositive(mini.damageMult, `${path}.miniBoss.damageMult`);
+  assertFinitePositive(mini.xpMult, `${path}.miniBoss.xpMult`);
+  assertFinitePositive(mini.scale, `${path}.miniBoss.scale`);
+  assert(mini.bananas >= 0, `${path}.miniBoss.bananas deve ser >= 0`);
+  if (def.boss !== undefined) {
+    assert(mini.atSec < def.boss.atSec, `${path}.miniBoss.atSec deve vir antes do chefe`);
+  }
+}
+
+function validateMapExplosives(def: MapDef, path: string): void {
+  for (const [index, spot] of (def.explosives ?? []).entries()) {
+    assert(
+      Math.abs(spot.x) < def.arena.halfSize && Math.abs(spot.z) < def.arena.halfSize,
+      `${path}.explosives[${index}] fora da arena`,
+    );
+  }
+}
+
+function validateMapElite(
+  data: GameData,
+  def: MapDef,
+  path: string,
+  { typeIds, bosses }: MapTypeRefs,
+): void {
+  if (def.elite === undefined) return;
+  const elite = def.elite;
+  assert(typeIds.has(elite.typeId), `${path}.elite.typeId desconhecido (${elite.typeId})`);
+  assert(!bosses.has(elite.typeId), `${path}.elite.typeId não pode ser um chefe`);
+  const eliteType = data.enemyTypes.find((type) => type.id === elite.typeId)!;
+  assert(
+    eliteType.radius * data.elite.scale < def.arena.halfSize,
+    `${path}.elite: raio escalado não cabe na arena`,
+  );
+  for (let t = 0; t < elite.atSec.length; t++) {
+    assertFinitePositive(elite.atSec[t]!, `${path}.elite.atSec[${t}]`);
+    if (t > 0) {
+      assert(
+        elite.atSec[t]! > elite.atSec[t - 1]!,
+        `${path}.elite.atSec deve ser estritamente crescente`,
+      );
+    }
+  }
+}
+
+function validateMapHazard(def: MapDef, path: string): void {
+  if (def.hazard === undefined) return;
+  const hazard = def.hazard;
+  assert(hazard.name.length > 0 && hazard.icon.length > 0, `${path}.hazard: name/icon vazio`);
+  for (const field of [
+    'firstAtSec',
+    'minGapSec',
+    'maxGapSec',
+    'warnSec',
+    'laneHalfWidth',
+    'length',
+    'speed',
+    'enemyDamage',
+    'playerDamage',
+  ] as const) {
+    assertFinitePositive(hazard[field], `${path}.hazard.${field}`);
+  }
+  assert(hazard.maxGapSec >= hazard.minGapSec, `${path}.hazard: maxGapSec < minGapSec`);
+  assert(
+    hazard.laneHalfWidth < def.arena.halfSize,
+    `${path}.hazard.laneHalfWidth não cabe na arena`,
+  );
+}
+
+function validateMapBoss(def: MapDef, path: string, { typeIds, bosses }: MapTypeRefs): void {
+  if (def.boss === undefined) return;
+  const boss = def.boss;
+  assert(typeIds.has(boss.typeId), `${path}.boss.typeId desconhecido (${boss.typeId})`);
+  assert(
+    typeIds.has(boss.summonTypeId) && !bosses.has(boss.summonTypeId),
+    `${path}.boss.summonTypeId desconhecido ou chefe (${boss.summonTypeId})`,
+  );
+  assertFinitePositive(boss.atSec, `${path}.boss.atSec`);
+  assertPositiveInteger(boss.summonCount, `${path}.boss.summonCount`);
+  assertFinitePositive(boss.summonEverySec, `${path}.boss.summonEverySec`);
+  assertFinitePositive(boss.summonRadius, `${path}.boss.summonRadius`);
+  assert(
+    Number.isFinite(boss.spawnRateMult) && boss.spawnRateMult > 0 && boss.spawnRateMult <= 1,
+    `${path}.boss.spawnRateMult deve estar em (0, 1]`,
+  );
+  assertPositiveInteger(boss.victoryBananas, `${path}.boss.victoryBananas`);
+}
+
+/**
+ * Bloqueios (data/unlocks.ts): o mapa exigido existe, é jogável e TEM chefe
+ * (sem chefe não há vitória e o próximo nunca abriria); e ao menos um mapa
+ * jogável nasce aberto.
+ */
+function validateMapLocks(maps: readonly MapDef[]): void {
   assert(
     maps.some((def) => def.playable && def.unlockAfterWinning === undefined),
     'gameData.maps: pelo menos um mapa jogável precisa nascer liberado',
@@ -511,16 +523,13 @@ function validateUpgrades(data: GameData): void {
 
   const characterIds = new Set(data.characters.map((def) => def.id));
   const seenIds = new Set<string>();
-  const validStats = new Set<UpgradeStatId>(ALL_UPGRADE_STATS);
   let fallbackCount = 0;
 
   for (let i = 0; i < upgrades.length; i++) {
     const def = upgrades[i]!;
     const path = `gameData.upgrades[${i}] (${def.id || '?'})`;
 
-    assert(def.id.length > 0, `${path}: id vazio`);
-    assert(!seenIds.has(def.id), `${path}: id duplicado`);
-    seenIds.add(def.id);
+    assertNewId(seenIds, def.id, path);
     assert(def.name.length > 0, `${path}: name vazio`);
     assert(def.effectLine.length > 0, `${path}: effectLine vazia`);
     assert(
@@ -560,29 +569,9 @@ function validateUpgrades(data: GameData): void {
 
     const effect = def.effect;
     if (effect !== undefined) {
-      assert(validStats.has(effect.stat), `${path}: stat desconhecido (${effect.stat})`);
-      assert(
-        Number.isFinite(effect.percentPerStack) && Number.isFinite(effect.flatPerStack),
-        `${path}: percentPerStack e flatPerStack devem ser finitos`,
-      );
-      assert(
-        effect.percentPerStack !== 0 || effect.flatPerStack !== 0,
-        `${path}: efeito sem percentual nem valor absoluto`,
-      );
-      if (effect.min !== undefined && effect.max !== undefined) {
-        assert(effect.min < effect.max, `${path}: min deve ser < max`);
-      }
-      // Efeito só-percentual sobre stat de base 0 é no-op garantido (base 0
-      // obriga flatPerStack — regra dos stats derivados, TECH 2026-11-18).
-      if (effect.flatPerStack === 0) {
-        for (const character of data.characters) {
-          if (def.characterId !== undefined && def.characterId !== character.id) continue;
-          assert(
-            baseStatValue(data, character, effect.stat) !== 0,
-            `${path}: efeito só-percentual sobre stat de base 0 (${effect.stat}) é no-op`,
-          );
-        }
-      }
+      assertEffectShape(effect, path);
+      assertEffectClamp(effect, path);
+      assertEffectNotNoOp(data, effect, path, def.characterId);
     }
   }
 
@@ -595,11 +584,7 @@ function validateUpgrades(data: GameData): void {
   // nenhum stat pode zerar ou virar negativo nem com todas as melhorias
   // aplicáveis àquele personagem no teto de stacks.
   for (const character of data.characters) {
-    const maxedStacks = upgrades.map((def) => {
-      if (def.isFallback === true) return 0;
-      if (def.characterId !== undefined && def.characterId !== character.id) return 0;
-      return def.maxStacks;
-    });
+    const maxedStacks = maxedUpgradeStacks(data, character);
     for (const stat of ALL_UPGRADE_STATS) {
       const atCap = effectiveStatValue(data, character, stat, maxedStacks);
       if (baseStatValue(data, character, stat) === 0) {
@@ -629,15 +614,12 @@ function validateUpgrades(data: GameData): void {
 function validateTalents(data: GameData): void {
   const talents = data.talents;
   const seenIds = new Set<string>();
-  const validStats = new Set<UpgradeStatId>(ALL_UPGRADE_STATS);
 
   for (let i = 0; i < talents.length; i++) {
     const def = talents[i]!;
     const path = `gameData.talents[${i}] (${def.id || '?'})`;
 
-    assert(def.id.length > 0, `${path}: id vazio`);
-    assert(!seenIds.has(def.id), `${path}: id duplicado`);
-    seenIds.add(def.id);
+    assertNewId(seenIds, def.id, path);
     assert(def.name.length > 0, `${path}: name vazio`);
     assert(def.effectLine.length > 0, `${path}: effectLine vazia`);
     assert(def.icon.length > 0, `${path}: icon vazio`);
@@ -665,38 +647,16 @@ function validateTalents(data: GameData): void {
     }
 
     const effect = def.effect;
-    assert(validStats.has(effect.stat), `${path}: stat desconhecido (${effect.stat})`);
-    assert(
-      Number.isFinite(effect.percentPerStack) && Number.isFinite(effect.flatPerStack),
-      `${path}: percentPerStack e flatPerStack devem ser finitos`,
-    );
-    assert(
-      effect.percentPerStack !== 0 || effect.flatPerStack !== 0,
-      `${path}: efeito sem percentual nem valor absoluto`,
-    );
-    if (effect.min !== undefined && effect.max !== undefined) {
-      assert(effect.min < effect.max, `${path}: min deve ser < max`);
-    }
-    // Mesma regra das melhorias: percentual puro sobre base 0 é no-op.
-    if (effect.flatPerStack === 0) {
-      for (const character of data.characters) {
-        assert(
-          baseStatValue(data, character, effect.stat) !== 0,
-          `${path}: efeito só-percentual sobre stat de base 0 (${effect.stat}) é no-op`,
-        );
-      }
-    }
+    assertEffectShape(effect, path);
+    assertEffectClamp(effect, path);
+    assertEffectNotNoOp(data, effect, path);
   }
 
   // Sanidade dos clamps com TUDO no teto: melhorias E talentos maximizados
   // não podem zerar/negativar stat algum (por personagem, como nas melhorias).
   const maxedRanks = talents.map((def) => def.maxRank);
   for (const character of data.characters) {
-    const maxedStacks = data.upgrades.map((def) => {
-      if (def.isFallback === true) return 0;
-      if (def.characterId !== undefined && def.characterId !== character.id) return 0;
-      return def.maxStacks;
-    });
+    const maxedStacks = maxedUpgradeStacks(data, character);
     for (const stat of ALL_UPGRADE_STATS) {
       const atCap = effectiveStatValue(data, character, stat, maxedStacks, maxedRanks);
       if (baseStatValue(data, character, stat) === 0) {
@@ -770,9 +730,7 @@ function validateAchievements(data: GameData): void {
     const def = achievements[i]!;
     const path = `gameData.achievements[${i}] (${def.id || '?'})`;
 
-    assert(def.id.length > 0, `${path}: id vazio`);
-    assert(!seenIds.has(def.id), `${path}: id duplicado`);
-    seenIds.add(def.id);
+    assertNewId(seenIds, def.id, path);
     assert(def.name.length > 0, `${path}: name vazio`);
     assert(def.description.length > 0, `${path}: description vazia`);
     assert(def.icon.length > 0, `${path}: icon vazio`);
@@ -831,53 +789,40 @@ function validateAchievements(data: GameData): void {
 
 /**
  * Tabelas da leva de 2026-12-03: relíquias, evoluções, maldições e árvores de
- * habilidades. Todas usam `UpgradeEffect`, validado por `assertEffect`.
+ * habilidades. Todas usam `UpgradeEffect`, validado por `assertExtraEffect`.
  */
 function validateRunExtras(data: GameData): void {
-  const validStats: ReadonlySet<string> = new Set<UpgradeStatId>(ALL_UPGRADE_STATS);
-  const assertEffect = (effect: UpgradeEffect, path: string): void => {
-    assert(validStats.has(effect.stat), `${path}: stat desconhecido (${effect.stat})`);
-    assert(
-      Number.isFinite(effect.percentPerStack) && Number.isFinite(effect.flatPerStack),
-      `${path}: percentPerStack e flatPerStack devem ser finitos`,
-    );
-    assert(
-      effect.percentPerStack !== 0 || effect.flatPerStack !== 0,
-      `${path}: efeito sem percentual nem valor absoluto`,
-    );
-    if (effect.flatPerStack === 0) {
-      for (const character of data.characters) {
-        assert(
-          baseStatValue(data, character, effect.stat) !== 0,
-          `${path}: efeito só-percentual sobre stat de base 0 (${effect.stat}) é no-op`,
-        );
-      }
-    }
-  };
-  const assertUniqueIds = (items: readonly { id: string }[], path: string): void => {
-    const seen = new Set<string>();
-    for (const item of items) {
-      assert(item.id.length > 0, `${path}: id vazio`);
-      assert(!seen.has(item.id), `${path}: id duplicado (${item.id})`);
-      seen.add(item.id);
-    }
-  };
+  validateRelics(data);
+  validateEvolutions(data);
+  validateCursesAndShrines(data);
+  validateMastery(data);
+  validateStatsAtFullBuild(data);
+}
 
+/** Efeito de relíquia, evolução ou nó de árvore (estas tabelas nunca conferiram min < max). */
+function assertExtraEffect(data: GameData, effect: UpgradeEffect, path: string): void {
+  assertEffectShape(effect, path);
+  assertEffectNotNoOp(data, effect, path);
+}
+
+function validateRelics(data: GameData): void {
   assertUniqueIds(data.relics, 'gameData.relics');
   data.relics.forEach((def, i) => {
     const path = `gameData.relics[${i}] (${def.id})`;
     assert(def.name.length > 0 && def.effectLine.length > 0, `${path}: nome/efeito vazio`);
     assert(def.effects.length > 0, `${path}: sem efeito`);
-    def.effects.forEach((effect) => assertEffect(effect, path));
+    def.effects.forEach((effect) => assertExtraEffect(data, effect, path));
   });
+}
 
+function validateEvolutions(data: GameData): void {
   assertUniqueIds(data.evolutions, 'gameData.evolutions');
   const upgradeIds = new Map(data.upgrades.map((def) => [def.id, def]));
   data.evolutions.forEach((def, i) => {
     const path = `gameData.evolutions[${i}] (${def.id})`;
     assert(def.name.length > 0 && def.effectLine.length > 0, `${path}: nome/efeito vazio`);
     assert(def.effects.length > 0, `${path}: sem efeito`);
-    def.effects.forEach((effect) => assertEffect(effect, path));
+    def.effects.forEach((effect) => assertExtraEffect(data, effect, path));
     assert(def.requires[0] !== def.requires[1], `${path}: as duas melhorias devem ser diferentes`);
     for (const id of def.requires) {
       const upgrade = upgradeIds.get(id);
@@ -888,7 +833,9 @@ function validateRunExtras(data: GameData): void {
       );
     }
   });
+}
 
+function validateCursesAndShrines(data: GameData): void {
   assertUniqueIds(data.curses, 'gameData.curses');
   data.curses.forEach((def, i) => {
     const path = `gameData.curses[${i}] (${def.id})`;
@@ -902,7 +849,9 @@ function validateRunExtras(data: GameData): void {
     data.shrines.minDistance <= data.shrines.maxDistance,
     'gameData.shrines: minDistance deve ser <= maxDistance',
   );
+}
 
+function validateMastery(data: GameData): void {
   const characterIds = new Set(data.characters.map((def) => def.id));
   const treeOwners = new Set<string>();
   data.mastery.forEach((tree, t) => {
@@ -916,7 +865,7 @@ function validateRunExtras(data: GameData): void {
     const nodeIds = new Set(nodes.map((node) => node.id));
     for (const node of nodes) {
       assertPositiveInteger(node.maxRank, `${path}.${node.id}.maxRank`);
-      assertEffect(node.effect, `${path}.${node.id}`);
+      assertExtraEffect(data, node.effect, `${path}.${node.id}`);
       if (node.requires !== undefined) {
         assert(
           nodeIds.has(node.requires) && node.requires !== node.id,
@@ -925,15 +874,15 @@ function validateRunExtras(data: GameData): void {
       }
     }
   });
+}
 
-  // Nenhum stat pode zerar com TUDO no teto: melhorias + relíquias + evoluções
-  // + a árvore do personagem (a soma é linear; o pior caso é ter tudo).
+/**
+ * Nenhum stat pode zerar com TUDO no teto: melhorias + relíquias + evoluções
+ * + a árvore do personagem (a soma é linear; o pior caso é ter tudo).
+ */
+function validateStatsAtFullBuild(data: GameData): void {
   for (const character of data.characters) {
-    const maxedStacks = data.upgrades.map((def) => {
-      if (def.isFallback === true) return 0;
-      if (def.characterId !== undefined && def.characterId !== character.id) return 0;
-      return def.maxStacks;
-    });
+    const maxedStacks = maxedUpgradeStacks(data, character);
     const maxedTalents = data.talents.map((def) => def.maxRank);
     const extras = [
       ...data.relics.flatMap((def) => def.effects.map((effect) => ({ effect, count: 1 }))),
@@ -956,6 +905,76 @@ function validateRunExtras(data: GameData): void {
         );
       }
     }
+  }
+}
+
+/** Stats que um efeito pode alterar. */
+const VALID_EFFECT_STATS: ReadonlySet<string> = new Set<UpgradeStatId>(ALL_UPGRADE_STATS);
+
+/** Efeito bem formado: stat conhecido, números finitos e ao menos um valor não nulo. */
+function assertEffectShape(effect: UpgradeEffect, path: string): void {
+  assert(VALID_EFFECT_STATS.has(effect.stat), `${path}: stat desconhecido (${effect.stat})`);
+  assert(
+    Number.isFinite(effect.percentPerStack) && Number.isFinite(effect.flatPerStack),
+    `${path}: percentPerStack e flatPerStack devem ser finitos`,
+  );
+  assert(
+    effect.percentPerStack !== 0 || effect.flatPerStack !== 0,
+    `${path}: efeito sem percentual nem valor absoluto`,
+  );
+}
+
+/** Piso e teto do efeito, quando os dois existem, formam um intervalo. */
+function assertEffectClamp(effect: UpgradeEffect, path: string): void {
+  if (effect.min !== undefined && effect.max !== undefined) {
+    assert(effect.min < effect.max, `${path}: min deve ser < max`);
+  }
+}
+
+/**
+ * Efeito só-percentual sobre stat de base 0 é no-op garantido (base 0 obriga
+ * `flatPerStack` — regra dos stats derivados, TECH 2026-11-18). Com
+ * `onlyCharacterId`, confere só o personagem dono do efeito.
+ */
+function assertEffectNotNoOp(
+  data: GameData,
+  effect: UpgradeEffect,
+  path: string,
+  onlyCharacterId?: string,
+): void {
+  if (effect.flatPerStack !== 0) return;
+  for (const character of data.characters) {
+    if (onlyCharacterId !== undefined && onlyCharacterId !== character.id) continue;
+    assert(
+      baseStatValue(data, character, effect.stat) !== 0,
+      `${path}: efeito só-percentual sobre stat de base 0 (${effect.stat}) é no-op`,
+    );
+  }
+}
+
+/** Todas as melhorias que o personagem pode pegar, no teto de stacks (fallback fora). */
+function maxedUpgradeStacks(data: GameData, character: CharacterDef): number[] {
+  return data.upgrades.map((def) => {
+    if (def.isFallback === true) return 0;
+    if (def.characterId !== undefined && def.characterId !== character.id) return 0;
+    return def.maxStacks;
+  });
+}
+
+/** Item de tabela validado um a um: id presente e ainda não visto (registra em `seen`). */
+function assertNewId(seen: Set<string>, id: string, path: string): void {
+  assert(id.length > 0, `${path}: id vazio`);
+  assert(!seen.has(id), `${path}: id duplicado`);
+  seen.add(id);
+}
+
+/** Lista inteira de uma vez: todo id presente e único. */
+function assertUniqueIds(items: readonly { id: string }[], path: string): void {
+  const seen = new Set<string>();
+  for (const item of items) {
+    assert(item.id.length > 0, `${path}: id vazio`);
+    assert(!seen.has(item.id), `${path}: id duplicado (${item.id})`);
+    seen.add(item.id);
   }
 }
 

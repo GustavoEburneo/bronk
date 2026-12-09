@@ -1,16 +1,17 @@
+import { plural } from '../format';
 import { gameData } from '../../data/tables';
 import { drawCharacterPortrait } from './characterPortraits';
 import type { MetaStore } from '../../meta/metaStore';
 import { createMasteryPanel } from './masteryPanel';
 import {
+  blurWithin,
+  createScreenShell,
   el,
   injectScreenThemeOnce,
   injectStyleOnce,
-  blurWithin,
-  hasModifier,
-  swallowEnterRepeat,
   INPUT_GUARD_MS,
   MEDIA_COMPACT,
+  guardEnterRepeat,
 } from './screenTheme';
 
 /**
@@ -59,18 +60,12 @@ export function createCharacterScreen(
 
   const characters = gameData.characters;
 
-  const root = document.createElement('section');
-  root.className = 'screen character-screen';
-  root.setAttribute('aria-label', 'Seleção de personagem');
-  root.hidden = true;
-
-  const backButton = document.createElement('button');
-  backButton.type = 'button';
-  backButton.className = 'screen-back';
-  backButton.textContent = '← Voltar (Esc)';
-  backButton.addEventListener('click', () => callbacks.onBack());
-
-  const title = el('h1', 'screen-title', 'Quem vai pra rua?');
+  const { root, backButton, title } = createScreenShell({
+    className: 'character-screen',
+    ariaLabel: 'Seleção de personagem',
+    title: 'Quem vai pra rua?',
+    onBack: () => callbacks.onBack(),
+  });
   const hint = el(
     'p',
     'screen-hint',
@@ -129,7 +124,7 @@ export function createCharacterScreen(
     masteryLabel.textContent = `🌳 Árvore de habilidades · nível ${status.level}`;
     masterySub.textContent =
       status.pointsFree > 0
-        ? `⭐ ${status.pointsFree} ponto${status.pointsFree === 1 ? '' : 's'} para gastar!`
+        ? `⭐ ${status.pointsFree} ${plural(status.pointsFree, 'ponto')} para gastar!`
         : `${status.xpIntoLevel}/${status.xpToNext} XP para o próximo ponto`;
   }
   masteryButton.addEventListener('click', () => {
@@ -252,11 +247,7 @@ export function createCharacterScreen(
 
   // Sem atalhos (interação só por clique — 2026-11-23); o listener fica só
   // para engolir o Enter REPETIDO no botão focado (cadeia de telas).
-  const onKeyDown = (event: KeyboardEvent): void => {
-    if (!visible || hasModifier(event)) return;
-    swallowEnterRepeat(event);
-  };
-  window.addEventListener('keydown', onKeyDown);
+  guardEnterRepeat(() => visible);
 
   return {
     show(preselect?: string): void {
@@ -348,8 +339,8 @@ const CHARACTER_CSS = `
   background: var(--ui-led-bg); /* canvas vazio (fallback sem 2d) fica "visor apagado" */
 }
 
-/* Ficha técnica do jogador: painel de placar (receita do tema — chanfro +
-   barra de acento + fita BR no ::before). Peça ESTÁTICA: pode drop-shadow. */
+/* Ficha técnica do jogador: folha de cartaz (receita do tema — papel, contorno
+   de pincel e fita zebrada no ::before). Peça ESTÁTICA: pode drop-shadow. */
 .char-panel {
   position: relative;
   display: flex;

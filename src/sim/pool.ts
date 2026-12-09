@@ -1,3 +1,4 @@
+import { EnemyRank } from './enemyRank';
 import { EnemyState } from './enemyState';
 
 /**
@@ -40,8 +41,9 @@ export interface EnemyPool {
   hitDamage: Float32Array;
   hitCrit: Uint8Array;
   /**
-   * Rank (2026-12-03): 0 normal, 1 elite, 2 chefe (`EnemyRank`). Elite escala
-   * raio/HP/dano/XP do tipo; chefe é tipo próprio, imune a empurrão.
+   * Rank (2026-12-03): 0 normal, 1 elite, 2 chefe, 3 mini-chefe (`EnemyRank`).
+   * Elite e mini-chefe escalam raio/HP/dano/XP do tipo; chefe é tipo próprio,
+   * imune a empurrão.
    */
   rank: Uint8Array;
   /**
@@ -128,7 +130,7 @@ export function allocEnemy(pool: EnemyPool): number {
   pool.hitTick[i] = -1;
   pool.hitDamage[i] = 0;
   pool.hitCrit[i] = 0;
-  pool.rank[i] = 0;
+  pool.rank[i] = EnemyRank.Normal;
   pool.orbitHitCooldown[i] = 0;
   pool.ballHitCooldown[i] = 0;
   return i;

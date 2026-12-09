@@ -22,8 +22,6 @@ import type { PickupView } from './pickupView';
 import { createPickupView } from './pickupView';
 import type { HazardView } from './hazardView';
 import { createHazardView } from './hazardView';
-import type { DeliveryView } from './deliveryView';
-import { createDeliveryView } from './deliveryView';
 import type { WorldObjectsView } from './worldObjectsView';
 import { createWorldObjectsView } from './worldObjectsView';
 import type { FollowCamera } from './followCamera';
@@ -40,6 +38,7 @@ import { setSnapResolution } from './retro';
 import { setCrudeTextureAnisotropy } from './jankTextures';
 import { batchStaticScenery } from './staticBatch';
 import type { MapProp } from '../data/mapProps';
+import { DEFAULT_LIGHT } from './palette';
 
 /** Janela do screen shake de dano sofrido, em ticks (~0,23 s a 60 Hz). */
 const SHAKE_TICKS = 14;
@@ -164,7 +163,6 @@ interface MatchScene {
   orelhoes: OrelhaoView;
   pickups: PickupView;
   hazard: HazardView;
-  delivery: DeliveryView;
   /** Botijões e santinhos: nascem no 1º frame de cada mundo (posições são do world). */
   objects: WorldObjectsView | null;
   objectsWorld: World | null;
@@ -196,12 +194,12 @@ export function createRenderer(canvas: HTMLCanvasElement, options: RendererOptio
   const scene = new THREE.Scene();
   // Cor de fundo e da névoa trocadas POR MAPA no beginMatch, sempre para a cor
   // do HORIZONTE do céu do mapa (sky.ts): o cenário some fundindo no céu.
-  const background = new THREE.Color(0x14121a);
+  const background = new THREE.Color(DEFAULT_LIGHT.backdrop);
   scene.background = background;
   // Névoa de AMBIENTE, não de cortina (2026-11-24, era 38..70): a vista
   // alcança longe — morros, cartões-postais e o cenário inteiro à vista; o
   // anel de spawn (24..32 u) sempre esteve dentro da vista limpa mesmo.
-  const fog = new THREE.Fog(0x14121a, 60, 170);
+  const fog = new THREE.Fog(DEFAULT_LIGHT.backdrop, 60, 170);
   scene.fog = fog;
 
   const camera = new THREE.PerspectiveCamera(
@@ -211,8 +209,12 @@ export function createRenderer(canvas: HTMLCanvasElement, options: RendererOptio
     400,
   );
 
-  const hemisphere = new THREE.HemisphereLight(0xcfd8ff, 0x403429, 1.1);
-  const sun = new THREE.DirectionalLight(0xfff2d8, 1.6);
+  const hemisphere = new THREE.HemisphereLight(
+    DEFAULT_LIGHT.skyTint,
+    DEFAULT_LIGHT.groundTint,
+    DEFAULT_LIGHT.hemisphereIntensity,
+  );
+  const sun = new THREE.DirectionalLight(DEFAULT_LIGHT.sun, DEFAULT_LIGHT.sunIntensity);
   sun.position.set(12, 20, 6);
   scene.add(hemisphere, sun);
   const lightDirection = new THREE.Vector3();
@@ -312,8 +314,6 @@ export function createRenderer(canvas: HTMLCanvasElement, options: RendererOptio
     root.add(pickups.group);
     const hazard = createHazardView(ground);
     root.add(hazard.group);
-    const delivery = createDeliveryView(ground);
-    root.add(delivery.group);
     const weapons = createWeaponView(ground);
     root.add(weapons.group);
 
@@ -338,7 +338,6 @@ export function createRenderer(canvas: HTMLCanvasElement, options: RendererOptio
       orelhoes,
       pickups,
       hazard,
-      delivery,
       objects: null,
       objectsWorld: null,
       objectsRoot: root,
@@ -354,7 +353,6 @@ export function createRenderer(canvas: HTMLCanvasElement, options: RendererOptio
     disposeHierarchy(match.root);
     match.damage.dispose();
     match.orelhoes.dispose();
-    match.delivery.dispose();
     match = null;
     // Conferência do risco "vazamento de GPU" (TECH): deve voltar ao pós-boot.
     console.log(
@@ -482,7 +480,6 @@ export function createRenderer(canvas: HTMLCanvasElement, options: RendererOptio
       match.objects?.update(world);
       match.pickups.update(world);
       match.hazard.update(world, alpha);
-      match.delivery.update(world, camera, alpha);
       endStage();
       renderer.render(scene, camera);
       endStage();
@@ -554,8 +551,9 @@ function createMapArena(
  */
 function disposeHierarchy(root: THREE.Object3D): void {
   root.traverse((object) => {
+    // Linhas (o raio do Gato de Luz) também têm geometria e material próprios.
     const mesh = object as THREE.Mesh;
-    if (!mesh.isMesh) return;
+    if (!mesh.isMesh && !(object as THREE.Line).isLine) return;
     mesh.geometry.dispose();
     const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
     for (const material of materials) {

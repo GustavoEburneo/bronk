@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import type { World } from '../sim/world';
 import { EnemyState } from '../sim/enemyState';
-import { makeRng } from './jankTextures';
+import { makeRng } from './canvasTexture';
+import { INSTANCE_BLACK, prepareInstanceColors, prepareInstanceMatrices } from './instancing';
 import { enemyRadius } from '../sim/enemyRank';
 import type { GroundHeightFn } from './terrain';
 
@@ -65,14 +66,8 @@ export function createHitSparks(ground: GroundHeightFn): HitSparks {
     }),
     SPARK_CAPACITY,
   );
-  sparkMesh.frustumCulled = false;
-  sparkMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  const black = new THREE.Color(0, 0, 0);
-  for (let i = 0; i < SPARK_CAPACITY; i++) sparkMesh.setColorAt(i, black);
-  sparkMesh.instanceColor!.setUsage(THREE.DynamicDrawUsage);
-  const sparkMatrices = sparkMesh.instanceMatrix.array as Float32Array;
-  const sparkColors = sparkMesh.instanceColor!.array as Float32Array;
-  for (let i = 0; i < SPARK_CAPACITY; i++) sparkMatrices[i * 16 + 15] = 1;
+  const sparkColors = prepareInstanceColors(sparkMesh, SPARK_CAPACITY, INSTANCE_BLACK);
+  const sparkMatrices = prepareInstanceMatrices(sparkMesh, SPARK_CAPACITY);
 
   // Estado por slot (SoA, capacidade fixa — zero alocação em runtime).
   const px = new Float32Array(SPARK_CAPACITY);
@@ -102,13 +97,8 @@ export function createHitSparks(ground: GroundHeightFn): HitSparks {
     }),
     RING_CAPACITY,
   );
-  ringMesh.frustumCulled = false;
-  ringMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  for (let i = 0; i < RING_CAPACITY; i++) ringMesh.setColorAt(i, black);
-  ringMesh.instanceColor!.setUsage(THREE.DynamicDrawUsage);
-  const ringMatrices = ringMesh.instanceMatrix.array as Float32Array;
-  const ringColors = ringMesh.instanceColor!.array as Float32Array;
-  for (let i = 0; i < RING_CAPACITY; i++) ringMatrices[i * 16 + 15] = 1;
+  const ringColors = prepareInstanceColors(ringMesh, RING_CAPACITY, INSTANCE_BLACK);
+  const ringMatrices = prepareInstanceMatrices(ringMesh, RING_CAPACITY);
 
   const ringX = new Float32Array(RING_CAPACITY);
   const ringY = new Float32Array(RING_CAPACITY);

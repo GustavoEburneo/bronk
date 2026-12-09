@@ -1,3 +1,4 @@
+import { clampSym } from '../../core/math';
 import type { World } from '../world';
 import { EnemyState } from '../enemyState';
 import { EnemyRank, enemyRadius } from '../enemyRank';
@@ -157,8 +158,8 @@ export function updateEnemySeparation(world: World): void {
     const limit = world.arenaHalfSize - radius;
     const x = enemies.posX[i]!;
     const z = enemies.posZ[i]!;
-    enemies.posX[i] = x < -limit ? -limit : x > limit ? limit : x;
-    enemies.posZ[i] = z < -limit ? -limit : z > limit ? limit : z;
+    enemies.posX[i] = clampSym(x, limit);
+    enemies.posZ[i] = clampSym(z, limit);
     // Mesma regra do enemyAI: só inimigo comum pequeno contorna o cenário.
     const typeRadius = types[enemies.typeIndex[i]!]!.radius;
     if (enemies.rank[i] !== EnemyRank.Normal || typeRadius > OBSTACLE_MAX_ENEMY_RADIUS) continue;

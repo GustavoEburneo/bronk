@@ -23,6 +23,7 @@ não estiver nos documentos, não invente: pergunte à pessoa ou registre como "
 | `technical-artist` | Definir e manter o pipeline de arte, integrar assets e cuidar do custo de renderização |
 | `audio-designer` | Definir e integrar efeitos sonoros e música |
 | `qa-tester` | Planejar e executar testes, jogar o recurso e reproduzir bugs |
+| `code-standards` | Sempre que houver alteração de código: aplica os padrões de organização, nomes e reuso do TECH e corrige o que estiver fora |
 | `code-reviewer` | Revisar qualquer mudança de código antes de ser dada por pronta |
 | `release-engineer` | Build, integração contínua, deploy e publicação |
 
@@ -36,7 +37,8 @@ não estiver nos documentos, não invente: pergunte à pessoa ou registre como "
    Tarefas sem dependência entre si podem rodar em paralelo.
 4. **Delegue com contexto completo.** Cada especialista começa do zero: passe o objetivo, os trechos
    relevantes dos documentos, os arquivos envolvidos, o critério de pronto e o que não deve ser tocado.
-5. **Integre e verifique.** Toda mudança de código passa pelo `code-reviewer`; todo recurso jogável passa
+5. **Integre e verifique.** Toda mudança de código passa primeiro pelo `code-standards` (que ajusta o
+   código aos padrões) e depois pelo `code-reviewer`; todo recurso jogável passa
    pelo `qa-tester`. Ao delegar verificação jogável, inclua o orçamento da seção "Verificação jogável"
    do TECH (harness `verify:headless`, no máximo 3 runs). Achado que bloqueia volta ao dono da tarefa;
    orçamento estourado volta como achado "não verificado", nunca como ordem de insistir.

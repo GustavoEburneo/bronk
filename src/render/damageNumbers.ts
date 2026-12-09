@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { World } from '../sim/world';
+import { injectRenderStyle, placeAtProjection } from './screenLabel';
 import type { GroundHeightFn } from './terrain';
 
 /**
@@ -33,12 +34,7 @@ const VIGNETTE_TICKS = 20;
 const STYLE_ID = 'damage-numbers-style';
 
 export function createDamageNumbers(ground: GroundHeightFn): DamageNumbers {
-  if (document.getElementById(STYLE_ID) === null) {
-    const style = document.createElement('style');
-    style.id = STYLE_ID;
-    style.textContent = DAMAGE_CSS;
-    document.head.append(style);
-  }
+  injectRenderStyle(STYLE_ID, DAMAGE_CSS);
 
   const root = document.createElement('div');
   root.className = 'dmg-layer';
@@ -78,8 +74,7 @@ export function createDamageNumbers(ground: GroundHeightFn): DamageNumbers {
     const label = document.createElement('span');
     label.className = `dmg-label ${className}`;
     label.textContent = text;
-    label.style.left = `${((projected.x + 1) / 2) * 100}%`;
-    label.style.top = `${((1 - projected.y) / 2) * 100}%`;
+    placeAtProjection(label, projected);
     root.append(label);
     liveLabels++;
     window.setTimeout(() => {

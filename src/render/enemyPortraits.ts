@@ -3,6 +3,7 @@ import type { EnemyTypeDef } from '../data/enemies';
 import { addRigInstanceAttributes } from './enemyRig';
 import { createEnemyTypeModel, rigged } from './enemyModels';
 import { applyVertexSnap } from './retro';
+import { DEFAULT_LIGHT, EYE_BLACK_HEX, EYE_WHITE_HEX } from './palette';
 
 /**
  * Retratos dos inimigos para a UI (álbum de figurinhas): o MESMO modelo da
@@ -47,13 +48,17 @@ export function renderEnemyPortraits(types: readonly EnemyTypeDef[]): Map<string
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
 
     const scene = new THREE.Scene();
-    const sun = new THREE.DirectionalLight(0xfff2d8, 1.6);
+    const sun = new THREE.DirectionalLight(DEFAULT_LIGHT.sun, DEFAULT_LIGHT.sunIntensity);
     sun.position.set(12, 20, 6);
-    scene.add(new THREE.HemisphereLight(0xcfd8ff, 0x403429, 1.1), sun);
+    scene.add(new THREE.HemisphereLight(
+        DEFAULT_LIGHT.skyTint,
+        DEFAULT_LIGHT.groundTint,
+        DEFAULT_LIGHT.hemisphereIntensity,
+      ), sun);
 
     const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100);
-    const eyeWhite = rigged(applyVertexSnap(new THREE.MeshLambertMaterial({ color: 0xf4f0e6 })));
-    const eyeBlack = rigged(applyVertexSnap(new THREE.MeshLambertMaterial({ color: 0x141414 })));
+    const eyeWhite = rigged(applyVertexSnap(new THREE.MeshLambertMaterial({ color: EYE_WHITE_HEX })));
+    const eyeBlack = rigged(applyVertexSnap(new THREE.MeshLambertMaterial({ color: EYE_BLACK_HEX })));
 
     const identity = new THREE.Matrix4();
     const center = new THREE.Vector3();

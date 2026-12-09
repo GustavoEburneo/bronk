@@ -1,22 +1,21 @@
+import { clampSym } from '../../core/math';
 import type { World } from '../world';
 import { EnemyState } from '../enemyState';
 import { allocOrb, freeEnemy } from '../pool';
-import { EnemyRank, enemyRadius } from '../enemyRank';
-import { DROP_CLEARANCE, OBSTACLE_MAX_ENEMY_RADIUS, pushOutOfObstacles, pushed } from '../obstacles';
+import { EnemyRank, enemyRadius, rankXpMult } from '../enemyRank';
+import {
+  DROP_CLEARANCE,
+  OBSTACLE_MAX_ENEMY_RADIUS,
+  pushOutOfObstacles,
+  pushed,
+  spotOutsideObstacles,
+} from '../obstacles';
 
 /**
- * Avança a FSM de cada inimigo e move os que estão em Chasing. A FSM
- * Spawning → Chasing → Dying é a MESMA para todos os comportamentos; o
- * `behavior.kind` do tipo só muda o movimento e a regra de despawn (switch
- * exaustivo com `never`: comportamento novo sem caso não compila). Durações e
- * stats saem de `data.enemyTypes[typeIndex]`. Remoções usam swap-remove, por
- * isso a iteração é reversa: o slot que entra no lugar do removido já foi
- * processado neste tick.
+ * Abaixo desta distância ao alvo (u) o inimigo não se move nem re-mira:
+ * normalizar um vetor tão curto faria a direção tremer.
  */
-/** Clamp simétrico em ±limit (borda da arena menos o raio do tipo). */
-function clampTo(value: number, limit: number): number {
-  return value < -limit ? -limit : value > limit ? limit : value;
-}
+const MIN_STEER_DISTANCE = 1e-4;
 
 /**
  * Cenário sólido (2026-12-03): inimigo PEQUENO de chão contorna prédio, árvore
@@ -34,8 +33,17 @@ function collideWithScenery(world: World, i: number, typeRadius: number): void {
   }
 }
 
+/**
+ * Avança a FSM de cada inimigo e move os que estão em Chasing. A FSM
+ * Spawning → Chasing → Dying é a MESMA para todos os comportamentos; o
+ * `behavior.kind` do tipo só muda o movimento e a regra de despawn (switch
+ * exaustivo com `never`: comportamento novo sem caso não compila). Durações e
+ * stats saem de `data.enemyTypes[typeIndex]`. Remoções usam swap-remove, por
+ * isso a iteração é reversa: o slot que entra no lugar do removido já foi
+ * processado neste tick.
+ */
 export function updateEnemyAI(world: World, dt: number): void {
-  const { enemies, orbs, player, data } = world;
+  const { enemies, player, data } = world;
   const types = data.enemyTypes;
   // Contrato "Cobrança" acelera os inimigos; fora dele é 1 (x * 1 é exato).
   const speedMult = world.mods.enemySpeed;
@@ -57,7 +65,7 @@ export function updateEnemyAI(world: World, dt: number): void {
           const dx = player.x - enemies.posX[i]!;
           const dz = player.z - enemies.posZ[i]!;
           const dist = Math.hypot(dx, dz);
-          if (dist > 1e-4) {
+          if (dist > MIN_STEER_DISTANCE) {
             const step = type.moveSpeed * speedMult * dt;
             enemies.posX[i] = enemies.posX[i]! + (dx / dist) * step;
             enemies.posZ[i] = enemies.posZ[i]! + (dz / dist) * step;
@@ -77,7 +85,7 @@ export function updateEnemyAI(world: World, dt: number): void {
             const dx = player.x - enemies.posX[i]!;
             const dz = player.z - enemies.posZ[i]!;
             const dist = Math.hypot(dx, dz);
-            if (dist > 1e-4) {
+            if (dist > MIN_STEER_DISTANCE) {
               enemies.dirX[i] = dx / dist;
               enemies.dirZ[i] = dz / dist;
             }
@@ -86,8 +94,8 @@ export function updateEnemyAI(world: World, dt: number): void {
             // passaria da borda; parar nela é o comportamento desejado.
             const step = type.moveSpeed * speedMult * dt;
             const limit = world.arenaHalfSize - enemyRadius(world, i);
-            enemies.posX[i] = clampTo(enemies.posX[i]! + enemies.dirX[i]! * step, limit);
-            enemies.posZ[i] = clampTo(enemies.posZ[i]! + enemies.dirZ[i]! * step, limit);
+            enemies.posX[i] = clampSym(enemies.posX[i]! + enemies.dirX[i]! * step, limit);
+            enemies.posZ[i] = clampSym(enemies.posZ[i]! + enemies.dirZ[i]! * step, limit);
             collideWithScenery(world, i, type.radius);
           }
           break;
@@ -121,30 +129,34 @@ export function updateEnemyAI(world: World, dt: number): void {
     } else {
       // Dying: inerte; ao expirar dropa orbe (XP do tipo) e sai do pool.
       if (enemies.stateTime[i]! >= type.dyingStateDuration) {
-        const orbIndex = allocOrb(orbs);
-        if (orbIndex >= 0) {
-          // Quem atravessa o cenário pode morrer dentro de um prédio: o orbe
-          // sai para a borda do obstáculo, ao alcance do jogador.
-          let orbX = enemies.posX[i]!;
-          let orbZ = enemies.posZ[i]!;
-          if (pushOutOfObstacles(world.obstacles, orbX, orbZ, DROP_CLEARANCE)) {
-            orbX = pushed.x;
-            orbZ = pushed.z;
-          }
-          orbs.posX[orbIndex] = orbX;
-          orbs.posZ[orbIndex] = orbZ;
-          orbs.prevX[orbIndex] = orbX;
-          orbs.prevZ[orbIndex] = orbZ;
-          // Elite rende mais XP (`data.elite.xpMult`); os demais, o do tipo.
-          orbs.xpValue[orbIndex] =
-            enemies.rank[i] === EnemyRank.Elite
-              ? type.xpValue * data.elite.xpMult
-              : enemies.rank[i] === EnemyRank.MiniBoss && world.miniBossConfig !== null
-                ? type.xpValue * world.miniBossConfig.xpMult
-                : type.xpValue;
-        }
+        dropXpOrb(world, i, type.xpValue);
         freeEnemy(enemies, i);
       }
     }
   }
+}
+
+/**
+ * Orbe de XP do inimigo `i` que acabou de morrer. Quem atravessa o cenário
+ * pode morrer dentro de um prédio: o orbe sai para a borda do obstáculo, ao
+ * alcance do jogador. Elite e mini-chefe rendem mais XP (`rankXpMult`). Pool
+ * de orbes cheio: o orbe se perde, sem erro.
+ */
+function dropXpOrb(world: World, i: number, typeXpValue: number): void {
+  const { enemies, orbs } = world;
+  const orbIndex = allocOrb(orbs);
+  if (orbIndex < 0) return;
+  const spot = spotOutsideObstacles(
+    world.obstacles,
+    enemies.posX[i]!,
+    enemies.posZ[i]!,
+    DROP_CLEARANCE,
+  );
+  const orbX = spot.x;
+  const orbZ = spot.z;
+  orbs.posX[orbIndex] = orbX;
+  orbs.posZ[orbIndex] = orbZ;
+  orbs.prevX[orbIndex] = orbX;
+  orbs.prevZ[orbIndex] = orbZ;
+  orbs.xpValue[orbIndex] = typeXpValue * rankXpMult(world, enemies.rank[i]);
 }

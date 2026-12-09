@@ -6,8 +6,8 @@
     <style>
       html, body { margin: 0; background: #1b1820; overflow: hidden; }
       canvas { display: block; }
-      /* Os rótulos DOM das vistas (orelhão, caixote) não interessam ao close. */
-      .orelhao-layer, .delivery-layer { display: none; }
+      /* O rótulo DOM do orelhão não interessa ao close. */
+      .orelhao-layer { display: none; }
     </style>
   </head>
   <body>
@@ -28,7 +28,6 @@
       import { createWeaponView } from '/src/render/weaponView.ts';
       import { createWorldObjectsView } from '/src/render/worldObjectsView.ts';
       import { createOrelhaoView } from '/src/render/orelhaoView.ts';
-      import { createDeliveryView } from '/src/render/deliveryView.ts';
       import { createHazardView } from '/src/render/hazardView.ts';
       import { buildMapProps } from '/src/render/mapProps.ts';
       import { batchStaticScenery } from '/src/render/staticBatch.ts';
@@ -120,8 +119,6 @@
           pickups: [
             { x: spots[0].x - 3, z: spots[0].z + 5, kind: 'bau' },
             { x: spots[1].x - 3, z: spots[1].z + 5, kind: 'raspadinha' },
-            { x: spots[3].x - 3, z: spots[3].z + 5, kind: 'caixote', upgradeIndex: -1, deliveryId: 0, expiresAt: 99 },
-            { x: spots[3].x - 0.5, z: spots[3].z + 6, kind: 'caixote', upgradeIndex: -1, deliveryId: 0, expiresAt: 99 },
           ],
         });
         const orbXs = [];
@@ -194,8 +191,6 @@
           upgradeStacks: [],
           hazardConfig: null,
           hazard: { state: 'idle' },
-          deliveryConfig: null,
-          delivery: { state: 'idle' },
           player: { x: 0, z: 0, prevX: 0, prevZ: 0 },
           data: { upgrades: [], explosives: { blastRadius: 6.5, fuseSec: 1.1 }, shrines: { radius: 2.2 }, xp: { maxOrbs: 8 } },
           weapons: {
@@ -234,11 +229,6 @@
             const world = fakeWorld({ time: 1.55, pickups: [{ x, z: 0, kind: 'bau' }] });
             const view = createPickupView(ground);
             return { world, add: [view.group], update: (w) => view.update(w), look: { y: 0.8, dist: 4.6 } };
-          }],
-          ['caixote', (x) => {
-            const world = fakeWorld({ pickups: [{ x, z: 0, kind: 'caixote', upgradeIndex: -1, deliveryId: 0, expiresAt: 99 }] });
-            const view = createPickupView(ground);
-            return { world, add: [view.group], update: (w) => view.update(w), look: { y: 0.4, dist: 5.4 } };
           }],
         ],
         armas: [
@@ -304,14 +294,6 @@
           }],
         ],
         veiculos: [
-          ['caminhão (entrega)', (x) => {
-            const world = fakeWorld({
-              deliveryConfig: { length: 7, runway: 4, laneHalfWidth: 1.5 },
-              delivery: { state: 'passing', axis: 0, dir: 1, lane: 0, center: x, pos: x + 3.5, prevPos: x + 3.5 },
-            });
-            const view = createDeliveryView(ground);
-            return { world, add: [view.group], update: (w) => view.update(w, camera, 1), look: { y: 1.4, dist: 16 } };
-          }],
           ...['onibus', 'frutas', 'mudanca'].map((vehicle) => [vehicle, (x) => {
             const world = fakeWorld({
               hazardConfig: { vehicle, length: 7, laneHalfWidth: 1.5 },

@@ -21,6 +21,7 @@ import {
   type AtlasRect,
   type SignId,
 } from './worldTextures';
+import { INK_HEX } from './palette';
 
 /**
  * Desenho do RECHEIO dos mapas (2026-12-03): um grupo de primitivas toscas
@@ -139,7 +140,7 @@ export function buildMapProps(props: readonly MapProp[], ground: GroundHeightFn)
     z: number,
   ): THREE.Group => board(parent, SIGN_RECTS[id], w, w * 0.3125, x, y, z);
   const FEIRA_SIGNS: readonly SignId[] = ['pastel', 'caldo', 'gelo', 'tresPorDez', 'panela'];
-  const KITE_COLORS = [0xe4202a, 0xffd21f, 0x2447d6, 0x12a150, 0xff7a1a];
+  const KITE_COLORS = [INK_HEX.vermelho, INK_HEX.amarelo, INK_HEX.azul, INK_HEX.verde, INK_HEX.laranja];
 
   const lampGlow = glow(0xffd98a);
   const waterGlow = glow(0x3f8ab8);
@@ -224,7 +225,7 @@ export function buildMapProps(props: readonly MapProp[], ground: GroundHeightFn)
   carCabin.rotateY(Math.PI / 2);
 
   const WALL_COLORS = [0xe8e2d4, 0xe6c86a, 0x8fb7d9, 0xe09a8a, 0xa8cf9a, 0xd9d0c0];
-  const CAR_COLORS = [0xe4202a, 0x2447d6, 0xf7f0dd, 0x2b2b30, 0xffd21f, 0x12a150, 0xff7a1a];
+  const CAR_COLORS = [INK_HEX.vermelho, INK_HEX.azul, INK_HEX.papel, 0x2b2b30, INK_HEX.amarelo, INK_HEX.verde, INK_HEX.laranja];
   const ROOF_TILE = 0xa05238;
   const WOOD = 0x8a6a44;
   const DARK = 0x2a2420;
@@ -320,12 +321,12 @@ export function buildMapProps(props: readonly MapProp[], ground: GroundHeightFn)
         part(node, carBody, flat(CAR_COLORS[v % CAR_COLORS.length]!), 1, 1, 1, 0, 0, 0);
         part(node, carCabin, flat(0x1c2630), 1, 1, 1, 0, 0, 0);
         for (const sz of [-0.5, 0.5]) box(node, lampGlow, 0.06, 0.2, 0.3, 1.83, 0.78, sz);
-        box(node, flat(0x15120f), 0.1, 0.16, 1.7, 1.84, 0.46, 0);
+        box(node, flat(INK_HEX.preto), 0.1, 0.16, 1.7, 1.84, 0.46, 0);
         wheels(node, 0.38, 1.15, 0.84);
         if (v % 3 === 0) {
-          const mattress = box(node, flat(0xf7f0dd), 2.1, 0.24, 1.3, -0.25, 1.9, 0);
+          const mattress = box(node, flat(INK_HEX.papel), 2.1, 0.24, 1.3, -0.25, 1.9, 0);
           mattress.rotation.set(0, (rnd() - 0.5) * 0.3, 0.05);
-          for (const sx of [-0.8, 0.3]) box(node, flat(0x2447d6), 0.12, 0.28, 1.36, sx, 1.9, 0);
+          for (const sx of [-0.8, 0.3]) box(node, flat(INK_HEX.azul), 0.12, 0.28, 1.36, sx, 1.9, 0);
         }
         break;
       }
@@ -345,10 +346,10 @@ export function buildMapProps(props: readonly MapProp[], ground: GroundHeightFn)
         }
         if (v % 2 === 0) {
           const sofa = new THREE.Group();
-          box(sofa, flat(0xe4202a), 1.5, 0.4, 0.75, 0, 0, 0);
+          box(sofa, flat(INK_HEX.vermelho), 1.5, 0.4, 0.75, 0, 0, 0);
           box(sofa, flat(0xb3161e), 1.5, 0.7, 0.22, 0, 0.35, -0.3);
           for (const sx of [-0.72, 0.72]) box(sofa, flat(0xb3161e), 0.2, 0.34, 0.75, sx, 0.3, 0);
-          box(sofa, flat(0xffd21f), 0.5, 0.12, 0.45, 0.25, 0.24, 0.05); // almofada sobrevivente
+          box(sofa, flat(INK_HEX.amarelo), 0.5, 0.12, 0.45, 0.25, 0.24, 0.05); // almofada sobrevivente
           sofa.position.set((rnd() - 0.5) * 0.5, 1.35, 0);
           sofa.rotation.set(0.25, (rnd() - 0.5) * 0.8, 0.55);
           node.add(sofa);
@@ -415,23 +416,23 @@ export function buildMapProps(props: readonly MapProp[], ground: GroundHeightFn)
         pool.userData['decal'] = true;
         // "Gato" de luz: o nó de fio preto no alto de todo poste.
         for (let i = 0; i < 3; i++) {
-          const wire = box(node, flat(0x15120f), 0.7 + rnd() * 0.5, 0.05, 0.05, 0.1, 3.75 + i * 0.14, 0);
+          const wire = box(node, flat(INK_HEX.preto), 0.7 + rnd() * 0.5, 0.05, 0.05, 0.1, 3.75 + i * 0.14, 0);
           wire.rotation.set(0, rnd() * Math.PI, (rnd() - 0.5) * 0.9);
         }
         if (v % 3 === 0) {
           // Tênis pendurado pelo cadarço no braço da lâmpada.
-          box(node, flat(0xf7f0dd), 0.03, 0.7, 0.03, -0.5, 3.9, 0);
+          box(node, flat(INK_HEX.papel), 0.03, 0.7, 0.03, -0.5, 3.9, 0);
           for (const sz of [-0.09, 0.09]) {
-            const shoe = box(node, flat(sz < 0 ? 0xe4202a : 0xf7f0dd), 0.32, 0.16, 0.14, -0.46, 3.5 + sz, sz);
+            const shoe = box(node, flat(sz < 0 ? INK_HEX.vermelho : INK_HEX.papel), 0.32, 0.16, 0.14, -0.46, 3.5 + sz, sz);
             shoe.rotation.z = 0.5 + sz * 3;
           }
         }
         // (Sem lambe-lambe do atlas aqui: poste tem em TODA célula do mapa, e
         // cada célula com placa custa um draw call a mais.)
         if (v % 2 === 0) {
-          const paper = box(node, flat(v % 4 === 0 ? 0xffd21f : 0xf7f0dd), 0.34, 0.46, 0.03, 0, 1.55, 0.11);
+          const paper = box(node, flat(v % 4 === 0 ? INK_HEX.amarelo : INK_HEX.papel), 0.34, 0.46, 0.03, 0, 1.55, 0.11);
           paper.rotation.z = (rnd() - 0.5) * 0.3;
-          box(node, flat(0xe4202a), 0.26, 0.1, 0.035, 0, 1.64, 0.112).rotation.z = paper.rotation.z;
+          box(node, flat(INK_HEX.vermelho), 0.26, 0.1, 0.035, 0, 1.64, 0.112).rotation.z = paper.rotation.z;
         }
         node.rotation.z = ((v % 9) - 4) * 0.006;
         break;
@@ -451,9 +452,9 @@ export function buildMapProps(props: readonly MapProp[], ground: GroundHeightFn)
       }
       case 'cone': {
         // Cone de obra gordo, com as duas faixas brancas (lê de longe).
-        part(node, unitCone, flat(0xff7a1a), 0.27, 0.8, 0.27, 0, 0.43, 0);
-        part(node, unitCylinder, flat(0xf7f0dd), 0.19, 0.11, 0.19, 0, 0.3, 0);
-        part(node, unitCylinder, flat(0xf7f0dd), 0.115, 0.09, 0.115, 0, 0.52, 0);
+        part(node, unitCone, flat(INK_HEX.laranja), 0.27, 0.8, 0.27, 0, 0.43, 0);
+        part(node, unitCylinder, flat(INK_HEX.papel), 0.19, 0.11, 0.19, 0, 0.3, 0);
+        part(node, unitCylinder, flat(INK_HEX.papel), 0.115, 0.09, 0.115, 0, 0.52, 0);
         box(node, flat(0xe4560c), 0.58, 0.06, 0.58, 0, 0.03, 0);
         node.rotation.z = ((v % 5) - 2) * 0.05;
         break;
@@ -548,7 +549,7 @@ export function buildMapProps(props: readonly MapProp[], ground: GroundHeightFn)
         }
         // Carga: melancias empilhadas (uma já rachada) e a placa do preço.
         for (let i = 0; i < 5; i++) {
-          const melon = part(node, unitSphere, flat(i === 3 ? 0xe4202a : i % 2 === 0 ? 0x12a150 : 0x0b6b34), 0.36, 0.3, 0.3, -0.7 + (i % 3) * 0.7, 1.42 + (i > 2 ? 0.42 : 0), i > 2 ? 0 : (rnd() - 0.5) * 0.5);
+          const melon = part(node, unitSphere, flat(i === 3 ? INK_HEX.vermelho : i % 2 === 0 ? INK_HEX.verde : INK_HEX.verdeFundo), 0.36, 0.3, 0.3, -0.7 + (i % 3) * 0.7, 1.42 + (i > 2 ? 0.42 : 0), i > 2 ? 0 : (rnd() - 0.5) * 0.5);
           melon.rotation.y = rnd() * Math.PI;
         }
         const preco = sign(node, 'tresPorDez', 1.7, -0.1, 2.45, -0.5);
@@ -613,9 +614,9 @@ export function buildMapProps(props: readonly MapProp[], ground: GroundHeightFn)
         part(node, unitCylinder, flat(WOOD), 0.08, 2.2, 0.08, 0, 1.1, 0);
         box(node, flat(WOOD), 1.8, 0.1, 0.1, 0, 1.65, 0);
         // Camisa amarela com faixa verde (de time nenhum) e remendo.
-        box(node, flat(0xffd21f), 0.74, 0.82, 0.4, 0, 1.4, 0);
-        box(node, flat(0x12a150), 0.76, 0.2, 0.42, 0, 1.5, 0);
-        box(node, flat(0xe4202a), 0.2, 0.2, 0.02, 0.18, 1.2, 0.21);
+        box(node, flat(INK_HEX.amarelo), 0.74, 0.82, 0.4, 0, 1.4, 0);
+        box(node, flat(INK_HEX.verde), 0.76, 0.2, 0.42, 0, 1.5, 0);
+        box(node, flat(INK_HEX.vermelho), 0.2, 0.2, 0.02, 0.18, 1.2, 0.21);
         part(node, unitSphere, flat(STRAW), 0.28, 0.28, 0.28, 0, 2.1, 0);
         part(node, unitCone, flat(STRAW), 0.45, 0.35, 0.45, 0, 2.42, 0);
         node.rotation.z = 0.06;
@@ -635,17 +636,17 @@ export function buildMapProps(props: readonly MapProp[], ground: GroundHeightFn)
           box(node, flat(0x9a938a), w * 0.75, 0.12, w * 0.8, w * 0.1, h + 2.0, -w * 0.08);
         } else if (v % 3 === 1) {
           // Caixa d'água azul na laje.
-          part(node, unitCylinder, flat(0x2447d6), 0.5, 0.75, 0.5, w * 0.2, h + 0.52, w * 0.15);
+          part(node, unitCylinder, flat(INK_HEX.azul), 0.5, 0.75, 0.5, w * 0.2, h + 0.52, w * 0.15);
           part(node, unitCylinder, flat(0x4a6cf0), 0.54, 0.08, 0.54, w * 0.2, h + 0.92, w * 0.15);
         } else {
           // Laje para alugar: a placa, a churrasqueira de tambor e a cadeira de praia.
           const placa = sign(node, 'laje', Math.min(2.6, w * 0.9), 0, h + 0.62, -w * 0.3);
           placa.rotation.z = ((v % 5) - 2) * 0.03;
           part(node, unitCylinder, flat(0x2a2420), 0.26, 0.5, 0.26, w * 0.25, h + 0.4, w * 0.2);
-          part(node, unitCylinder, glow(0xff7a1a), 0.22, 0.04, 0.22, w * 0.25, h + 0.67, w * 0.2);
-          const chair = box(node, flat(0xffd21f), 0.5, 0.06, 0.5, -w * 0.22, h + 0.36, w * 0.22);
+          part(node, unitCylinder, glow(INK_HEX.laranja), 0.22, 0.04, 0.22, w * 0.25, h + 0.67, w * 0.2);
+          const chair = box(node, flat(INK_HEX.amarelo), 0.5, 0.06, 0.5, -w * 0.22, h + 0.36, w * 0.22);
           chair.rotation.y = 0.5;
-          const chairBack = box(node, flat(0x12a150), 0.5, 0.5, 0.06, -w * 0.3, h + 0.6, w * 0.08);
+          const chairBack = box(node, flat(INK_HEX.verde), 0.5, 0.5, 0.06, -w * 0.3, h + 0.6, w * 0.08);
           chairBack.rotation.set(-0.3, 0.5, 0);
         }
         if (v % 4 === 0) {
@@ -657,7 +658,7 @@ export function buildMapProps(props: readonly MapProp[], ground: GroundHeightFn)
           const half = box(kite, flat(KITE_COLORS[(v + 2) % KITE_COLORS.length]!), 0.4, 0.4, 0.05, 0.15, 2.48, 0);
           half.rotation.z = Math.PI / 4;
           for (let i = 0; i < 4; i++) {
-            box(kite, flat(i % 2 === 0 ? 0xf7f0dd : 0xe4202a), 0.14, 0.1, 0.03, 0.3 + i * 0.16, 1.55 - i * 0.2, 0);
+            box(kite, flat(i % 2 === 0 ? INK_HEX.papel : INK_HEX.vermelho), 0.14, 0.1, 0.03, 0.3 + i * 0.16, 1.55 - i * 0.2, 0);
           }
           kite.position.set(-w * 0.32, h, -w * 0.3);
           kite.rotation.set(0, rnd() * Math.PI, 0.12);

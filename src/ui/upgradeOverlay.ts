@@ -7,13 +7,13 @@ import {
   injectStyleOnce,
   MEDIA_COMPACT,
 } from './screens/screenTheme';
+import { blurWithin } from './dom';
 import { artIcon, upgradeCategory } from './itemArt';
 
 /**
- * Overlay da escolha de melhoria ("Panfleto na Esquina" no GDD; visual de
- * MERCADO DA BOLA desde o tema "placar esportivo BR" de 2026-11-26: cartas de
- * contratação estilo figurinha de Copa no lugar dos panfletos — a mecânica e
- * os nomes da sim não mudam). A UI lê `world.upgradeChoice` e dispara ações
+ * Overlay da escolha de melhoria ("Panfleto na Esquina" no GDD): panfletos de
+ * oferta no tema "lambe-lambe de mercadinho" (2026-12-06, ver screenTheme) — a
+ * mecânica e os nomes da sim não mudam. A UI lê `world.upgradeChoice` e dispara ações
  * via callbacks — nunca mexe na simulação por dentro (ver TECH, fronteira 4).
  *
  * O DOM e o CSS nascem aqui (nada no index.html): o overlay é DOM por cima do
@@ -179,9 +179,7 @@ export function createUpgradeOverlay(actions: UpgradeOverlayActions): UpgradeOve
     renderedOptions = null;
     root.hidden = true;
     // Botão focado não pode sobrar recebendo Espaço/Enter do jogo retomado.
-    if (document.activeElement instanceof HTMLElement && root.contains(document.activeElement)) {
-      document.activeElement.blur();
-    }
+    blurWithin(root);
   }
 
   return {
@@ -438,6 +436,5 @@ body:has(#upgrade-overlay:not([hidden])) .controls-hint { visibility: hidden; }
   .upgrade-hint { font-size: 15px; }
   #upgrade-overlay { gap: 10px; }
   #upgrade-reroll { padding: 8px 22px; font-size: 15px; }
-  .upgrade-stripe { display: none; }
 }
 `;

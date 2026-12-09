@@ -2,14 +2,16 @@ import { gameData } from '../../data/tables';
 import { TALENT_PRICE_STEP, type TalentDef } from '../../data/talents';
 import type { MetaStore } from '../../meta/metaStore';
 import {
+  blurWithin,
+  createScreenShell,
+  createStatusLine,
+  denyCard,
   el,
   injectScreenThemeOnce,
   injectStyleOnce,
-  blurWithin,
-  hasModifier,
-  swallowEnterRepeat,
   INPUT_GUARD_MS,
   MEDIA_COMPACT,
+  guardEnterRepeat,
   type Screen,
 } from './screenTheme';
 import { artIcon, richSpan, setRichText } from '../itemArt';
@@ -39,18 +41,12 @@ export function createShopScreen(
   const talents = gameData.talents;
   const maxPoints = talents.reduce((sum, def) => sum + def.maxRank, 0);
 
-  const root = document.createElement('section');
-  root.className = 'screen shop-screen';
-  root.setAttribute('aria-label', 'Talentos');
-  root.hidden = true;
-
-  const backButton = document.createElement('button');
-  backButton.type = 'button';
-  backButton.className = 'screen-back';
-  backButton.textContent = '← Voltar (Esc)';
-  backButton.addEventListener('click', () => onBack());
-
-  const title = el('h1', 'screen-title', 'Talentos');
+  const { root, backButton, title } = createScreenShell({
+    className: 'shop-screen',
+    ariaLabel: 'Talentos',
+    title: 'Talentos',
+    onBack: () => onBack(),
+  });
   const hint = el(
     'p',
     'screen-hint',
@@ -66,9 +62,7 @@ export function createShopScreen(
   summary.append(wallet, points);
 
   // Aviso (comprou / sem saldo / no teto): leitores anunciam via aria-live.
-  const status = el('p', 'screen-status', '');
-  status.setAttribute('role', 'status');
-  status.setAttribute('aria-live', 'polite');
+  const status = createStatusLine();
 
   const cardsRow = el('div', 'screen-cards shop-cards', null);
   const cards: HTMLButtonElement[] = [];
@@ -129,12 +123,9 @@ export function createShopScreen(
     for (let i = 0; i < talents.length; i++) renderCard(i);
   }
 
-  /** Feedback de negado — mesmo balanço dos cards "PRÓXIMA RODADA" do mapa. */
+  /** Feedback de negado: motivo na linha de status + balanço do card. */
   function deny(card: HTMLElement, message: string): void {
-    status.textContent = message;
-    card.classList.remove('denied');
-    void card.offsetWidth;
-    card.classList.add('denied');
+    denyCard(card, status, message);
   }
 
   function buy(index: number): void {
@@ -175,11 +166,7 @@ export function createShopScreen(
 
   // Sem atalhos (interação só por clique — 2026-11-23); o listener fica só
   // para engolir o Enter REPETIDO no cartaz focado (compra em cadeia).
-  const onKeyDown = (event: KeyboardEvent): void => {
-    if (!visible || hasModifier(event)) return;
-    swallowEnterRepeat(event);
-  };
-  window.addEventListener('keydown', onKeyDown);
+  guardEnterRepeat(() => visible);
 
   return {
     show(): void {

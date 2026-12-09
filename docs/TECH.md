@@ -47,12 +47,15 @@
 
 ## Estrutura de pastas
 
-Fluxo de dependências: `data` ← `sim` ← (`render`, `audio`, `ui`, `app`) ← `main.ts`. Nunca o
-contrário.
+Fluxo de dependências: `core` ← `data` ← `sim` ← (`render`, `audio`, `ui`, `app`, `meta`, `net`) ←
+`main.ts`. Nunca o contrário. *(`core`, `meta` e `net` entraram no fluxo declarado em 2026-12-09.)*
 
 ```
 src/
 ├── main.ts     # raiz de composição: valida dados, lê overrides de URL, orquestra menu ⇄ partida
+├── core/       # base neutra: matemática (math.ts) e PRNG (rng.ts); não importa de ninguém, sem DOM
+├── meta/       # progresso entre runs (cofre, configurações, storage.ts = borda com o localStorage)
+├── net/        # conta e sincronização do save (Supabase opcional)
 ├── app/        # loop de timestep fixo (handle com stop()), input (teclado → InputFrame), medição
 ├── sim/        # regras puras: SEM three, SEM DOM, SEM WebAudio, SEM imports de render/ui/audio; RNG injetado
 │   └── systems/  # um sistema por arquivo, ordem fixa de execução no tick
@@ -981,6 +984,53 @@ navegador com pointer lock. Duas defesas:
   descarte dos 2 eventos pós-lock continuam.
 - Efeito colateral esperado: com entrada crua a sensibilidade pode mudar um pouco para quem
   usa aceleração do mouse no sistema (ajustável nas Configurações).
+
+## Padrões de código *(2026-12-09)*
+
+Valem para toda alteração. O agente `code-standards` aplica esta seção; o `code-reviewer` a cobra.
+
+**Onde mora cada helper** — procure aqui antes de criar outro:
+
+| Assunto | Módulo |
+|---|---|
+| clamp, mix, smoothstep, módulo positivo, 2π, epsilon | `core/math.ts` |
+| PRNG por seed | `core/rng.ts` |
+| embaralhar e sortear na simulação | `sim/rng.ts` |
+| acerto, dano em área, empurrão | `sim/combat.ts` |
+| raio e multiplicadores por rank | `sim/enemyRank.ts` |
+| posicionar fora do cenário sólido | `sim/obstacles.ts` |
+| constantes de regra globais | `data/rules.ts` |
+| borda com o localStorage | `meta/storage.ts` |
+| tempo, número, percentual e plural exibidos | `ui/format.ts` |
+| criar elemento, injetar CSS, foco | `ui/dom.ts` |
+| esqueleto de tela, status, cartão negado | `ui/screens/screenTheme.ts` |
+| CSS comum dos overlays de decisão | `ui/overlayStyles.ts` |
+| canvas, textura e gradiente em código | `render/canvasTexture.ts` |
+| InstancedMesh com escrita no buffer | `render/instancing.ts` |
+| faixa de veículo; rótulo projetado | `render/vehicleLane.ts`, `render/screenLabel.ts` |
+| cores e luzes do cenário | `render/palette.ts` |
+
+**Regras**
+
+- Regra de jogo tem uma implementação só, na sim ou em `data`. Render e interface leem o
+  resultado e não refazem a conta.
+- Número de jogo mora nas tabelas de `data` e é validado no boot. Número sem nome não entra;
+  o mesmo valor não é escrito em dois arquivos.
+- Função de até cerca de 80 linhas, com uma responsabilidade. Arquivo com uma responsabilidade:
+  tabela, lógica, CSS e montagem de DOM se separam quando qualquer um passa de ~150 linhas
+  (`itemArtData.ts`/`itemArtSvg.ts`, `hud.ts`/`hudStyles.ts`, `achievements.ts`/`achievementRules.ts`).
+- Arquivo grande com várias entidades vira pasta com um arquivo por entidade e um ponto de
+  entrada que mantém a API (`render/player/`, `render/arena/`).
+- Identificadores em inglês; substantivos do domínio em português, como no GDD. Dois módulos
+  não exportam o mesmo nome com significados diferentes.
+- Sem `any`; `switch` sobre união fecha em `never`; `!` só em índice de array tipado garantido
+  pelo laço; `export` apenas no que outro arquivo usa.
+- Sem alocação por frame ou por tick; objeto em rajada vem de pool; o que a partida cria é
+  liberado no fim dela.
+- Interface cria elementos com `el` e escreve por `textContent`; `innerHTML` é proibido.
+- Código fora de uso sai na mesma alteração; comentário fica colado no que descreve.
+- Refatoração preserva a ordem de consumo do RNG e a ordem dos sistemas no tick. A evidência é
+  `npm test` com os mesmos resultados de antes.
 
 ## Definição de pronto
 

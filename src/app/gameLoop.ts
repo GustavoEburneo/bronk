@@ -1,3 +1,4 @@
+import { clamp01 } from '../core/math';
 import type { World } from '../sim/world';
 import { isSimBlocked } from '../sim/world';
 import type { InputFrame } from '../sim/tick';
@@ -58,7 +59,7 @@ export function startGameLoop(deps: GameLoopDeps): GameLoopHandle {
     const frameDt = Math.min((now - lastNow) / 1000, MAX_FRAME_SECONDS);
     lastNow = now;
     const rawScale = deps.getTimeScale?.() ?? 1;
-    const timeScale = rawScale < 0 ? 0 : rawScale > 1 ? 1 : rawScale;
+    const timeScale = clamp01(rawScale);
     accumulator += frameDt * timeScale;
 
     const world = deps.getWorld();

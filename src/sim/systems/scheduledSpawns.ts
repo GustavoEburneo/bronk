@@ -1,12 +1,9 @@
+import { clampSym, EPSILON, TWO_PI } from '../../core/math';
 import type { World } from '../world';
-import { EnemyRank } from '../enemyRank';
+import { EnemyRank, rankScale } from '../enemyRank';
 import { EnemyState } from '../enemyState';
 import { ringCoordInsideArena } from './enemySpawn';
 import { allocEnemy, freeEnemy } from '../pool';
-
-const TWO_PI = Math.PI * 2;
-/** Guarda numérica contra normalizar vetor nulo; não é constante de jogo. */
-const MIN_DIR_DISTANCE = 1e-6;
 
 /**
  * Spawns AGENDADOS pelo relógio da run (2026-12-03): elites e o chefe do
@@ -140,14 +137,8 @@ function updateMiniBoss(world: World): void {
 
 /** Meia-largura útil da arena para o inimigo do slot (raio escalado pelo rank). */
 function arenaLimit(world: World, index: number, typeIndex: number): number {
-  const { enemies, data } = world;
-  const scale =
-    enemies.rank[index] === EnemyRank.Elite
-      ? data.elite.scale
-      : enemies.rank[index] === EnemyRank.MiniBoss && world.miniBossConfig !== null
-        ? world.miniBossConfig.scale
-        : 1;
-  return world.arenaHalfSize - data.enemyTypes[typeIndex]!.radius * scale;
+  const scale = rankScale(world, world.enemies.rank[index]);
+  return world.arenaHalfSize - world.data.enemyTypes[typeIndex]!.radius * scale;
 }
 
 function placeEnemy(
@@ -161,8 +152,8 @@ function placeEnemy(
   const { enemies, data, player } = world;
   const type = data.enemyTypes[typeIndex]!;
   const limit = arenaLimit(world, index, typeIndex);
-  const x = rawX < -limit ? -limit : rawX > limit ? limit : rawX;
-  const z = rawZ < -limit ? -limit : rawZ > limit ? limit : rawZ;
+  const x = clampSym(rawX, limit);
+  const z = clampSym(rawZ, limit);
   enemies.posX[index] = x;
   enemies.posZ[index] = z;
   enemies.prevX[index] = x;
@@ -172,6 +163,6 @@ function placeEnemy(
   const toPlayerX = player.x - x;
   const toPlayerZ = player.z - z;
   const dist = Math.hypot(toPlayerX, toPlayerZ);
-  enemies.dirX[index] = dist > MIN_DIR_DISTANCE ? toPlayerX / dist : 0;
-  enemies.dirZ[index] = dist > MIN_DIR_DISTANCE ? toPlayerZ / dist : 1;
+  enemies.dirX[index] = dist > EPSILON ? toPlayerX / dist : 0;
+  enemies.dirZ[index] = dist > EPSILON ? toPlayerZ / dist : 1;
 }

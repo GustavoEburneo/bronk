@@ -1,51 +1,14 @@
 import * as THREE from 'three';
+import { makeCanvas, makeRng, toCrudeTexture } from './canvasTexture';
 
 /**
  * Texturas "desenhadas mal" de propósito, em canvas minúsculo — o estilo do
  * jogo é o tosco assumido (ver docs/DECISIONS.md): traço torto, cores chapadas,
- * NearestFilter sem mipmap. Tudo determinístico: o visual não muda entre
+ * filtro linear com mipmap (ver `toCrudeTexture`). Tudo determinístico: o visual não muda entre
  * recarregamentos.
  */
 
-/** RNG próprio (LCG) para o desenho das texturas: fora da sim, mas estável. */
-export function makeRng(seed: number): () => number {
-  let state = seed >>> 0;
-  return () => {
-    state = (state * 1664525 + 1013904223) >>> 0;
-    return state / 0x100000000;
-  };
-}
-
-export function makeCanvas(width: number, height: number): CanvasRenderingContext2D {
-  const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
-  const context = canvas.getContext('2d');
-  if (!context) throw new Error('não foi possível criar o contexto 2d de textura');
-  return context;
-}
-
-// Definida pelo renderer antes de as texturas serem criadas: a anisotropia é
-// o que mantém chão/faixas nítidos em ângulo rasante mesmo com mipmaps.
-let textureAnisotropy = 1;
-
-export function setCrudeTextureAnisotropy(value: number): void {
-  textureAnisotropy = Math.max(1, value);
-}
-
-export function toCrudeTexture(context: CanvasRenderingContext2D): THREE.CanvasTexture {
-  const texture = new THREE.CanvasTexture(context.canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  // Linear na magnificação (passe gráfico 2026-11-24, era Nearest): o traço
-  // torto continua, mas sem o degrau de pixel de perto. Na minificação,
-  // mipmap linear + anisotropia: sem mipmap a textura "ferve" ao longe; sem
-  // anisotropia ela borra em ângulo rasante.
-  texture.magFilter = THREE.LinearFilter;
-  texture.minFilter = THREE.LinearMipmapLinearFilter;
-  texture.generateMipmaps = true;
-  texture.anisotropy = textureAnisotropy;
-  return texture;
-}
+export { makeCanvas, makeRng, setCrudeTextureAnisotropy, toCrudeTexture } from './canvasTexture';
 
 /** Asfalto com manchas, rachaduras e um chiclete. Tile pensado para 4×4 un. */
 export function createAsphaltTexture(): THREE.CanvasTexture {

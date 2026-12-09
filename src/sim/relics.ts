@@ -8,6 +8,7 @@
  * - As opções são sorteadas NA ABERTURA, no `lootRng` (nunca no RNG da sim).
  */
 import { RELIC_CHOICE_COUNT } from '../data/relics';
+import { drawInPlace } from './rng';
 import type { World } from './world';
 import { openScratchCard } from './scratchCard';
 import { recomputeEffectiveStats } from './stats';
@@ -28,18 +29,12 @@ export function openRelicChest(world: World): void {
     return;
   }
   const count = Math.min(RELIC_CHOICE_COUNT, available.length);
-  for (let k = 0; k < count; k++) {
-    const j = k + Math.floor(world.lootRng.next() * (available.length - k));
-    const swap = available[k]!;
-    available[k] = available[j]!;
-    available[j] = swap;
-  }
-  available.length = count;
+  drawInPlace(available, count, world.lootRng);
   world.relicChoice = { options: available };
 }
 
 /** Dá a relíquia `relicIndex` ao jogador (efeitos entram nos stats na hora). */
-export function grantRelic(world: World, relicIndex: number): void {
+function grantRelic(world: World, relicIndex: number): void {
   const def = world.data.relics[relicIndex];
   if (def === undefined) throw new Error(`índice de relíquia fora da tabela: ${relicIndex}`);
   if (world.relics.includes(relicIndex)) throw new Error(`relíquia repetida: ${def.id}`);

@@ -5,7 +5,7 @@ import type { EnemyTypeModel } from './enemyParts';
 import { buildGroupedModel, eyeball, foot, limb, styleOf, wheel } from './enemyParts';
 // Peças do passe de arte (casca de loft, atlas, asa de pena) moram com os
 // modelos da Avenida — mesma receita, mesmo dia.
-import { featherWing, lyingLoft, mapTo, paint, rod, shell, tailFan, uprightLoft } from './enemyModelsAvenida';
+import { featherWing, lyingLoft, mapTo, paint, rod, atlasGlowMaterial, tailFan, uprightLoft } from './enemyModelsAvenida';
 import {
   atlasDecal,
   createAbacaxiTexture,
@@ -140,7 +140,7 @@ export function createGalinhaModel(
   return buildGroupedModel(
     [
       {
-        material: shell(createGalinhaTexture()),
+        material: atlasGlowMaterial(createGalinhaTexture()),
         parts: [body, neck, head, ...crest, ...wattles, beak, ...tail, ...wings, ...legs],
       },
       { material: eyeWhite, parts: [leftEye, rightEye] },
@@ -266,7 +266,7 @@ export function createCarrinhoModel(
   return buildGroupedModel(
     [
       {
-        material: shell(createCarrinhoTexture()),
+        material: atlasGlowMaterial(createCarrinhoTexture()),
         parts: [bag, lettuce, ...bananas, ...tomatoes, ...chives, ...frame, axle, fork, sack, ...wheels],
       },
       { material: eyeWhite, parts: [eyeball(r * 0.3, ...leftEye, 8), eyeball(r * 0.22, ...rightEye, 8)] },
@@ -403,7 +403,7 @@ export function createAbacaxiModel(
   const rightEye = at(0.34, 2.38, 0.66);
   return buildGroupedModel(
     [
-      { material: shell(createAbacaxiTexture()), parts: [body, ...leaves, ...arms, ...feet, ...shades, ...sign] },
+      { material: atlasGlowMaterial(createAbacaxiTexture()), parts: [body, ...leaves, ...arms, ...feet, ...shades, ...sign] },
       { material: eyeWhite, parts: [eyeball(r * 0.28, ...leftEye, 8), eyeball(r * 0.21, ...rightEye, 8)] },
       {
         material: eyeBlack,
@@ -552,7 +552,7 @@ export function createMaritacaModel(r: number, eyeBlack: THREE.Material): EnemyT
   return buildGroupedModel(
     [
       {
-        material: shell(createMaritacaAtlasTexture()),
+        material: atlasGlowMaterial(createMaritacaAtlasTexture()),
         parts: [
           body,
           head,

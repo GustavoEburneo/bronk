@@ -1,6 +1,7 @@
 /**
- * Helpers de acerto de habilidade compartilhados pelos 3 sistemas (mordida,
- * cartas, fumaça). NÃO é sistema: não entra na ordem do tick.
+ * Helpers de acerto compartilhados: as 3 habilidades de personagem (mordida,
+ * cartas, fumaça) usam `applyAbilityHit`; armas de run, botijões e veículo do
+ * mapa usam `applyFlatHit`/`blast`. NÃO é sistema: não entra na ordem do tick.
  *
  * Ordem fixa dentro de UM acerto (por inimigo atingido, na ordem do scan do
  * pool): `rollCrit` → dano (`abilityDamage × CRIT_DAMAGE_MULTIPLIER` se crit)
@@ -12,14 +13,12 @@
  * module-level reutilizado (a sim é single-thread e processa um golpe por
  * vez) — zero alocação em runtime fora do crescimento amortizado dos arrays.
  */
-import { DROP_CLEARANCE, pushOutOfObstacles, pushed } from './obstacles';
+import { clamp, EPSILON } from '../core/math';
+import { DROP_CLEARANCE, spotOutsideObstacles } from './obstacles';
 import type { World } from './world';
 import { EnemyState } from './enemyState';
 import { CRIT_DAMAGE_MULTIPLIER } from '../data/upgrades';
 import { EnemyRank, enemyRadius } from './enemyRank';
-
-/** Guarda numérica contra normalizar vetor nulo; não é constante de jogo. */
-const MIN_KNOCKBACK_DISTANCE = 1e-6;
 
 /**
  * Rola crítico para UM inimigo atingido. Com critChance 0 NÃO consome RNG
@@ -53,8 +52,8 @@ export function applyKnockback(world: World, enemyIndex: number): void {
   const dx = enemies.posX[enemyIndex]! - player.x;
   const dz = enemies.posZ[enemyIndex]! - player.z;
   const dist = Math.hypot(dx, dz);
-  const dirX = dist > MIN_KNOCKBACK_DISTANCE ? dx / dist : player.facingX;
-  const dirZ = dist > MIN_KNOCKBACK_DISTANCE ? dz / dist : player.facingZ;
+  const dirX = dist > EPSILON ? dx / dist : player.facingX;
+  const dirZ = dist > EPSILON ? dz / dist : player.facingZ;
 
   const limit = world.arenaHalfSize - enemyRadius(world, enemyIndex);
   enemies.posX[enemyIndex] = clamp(enemies.posX[enemyIndex]! + dirX * knockback, -limit, limit);
@@ -112,7 +111,8 @@ export function applyAbilityHit(world: World, enemyIndex: number): void {
 }
 
 /**
- * Acerto de dano FIXO que não vem da habilidade (veículo da cidade): sem
+ * Acerto de dano FIXO que não vem da habilidade (armas de run, botijão,
+ * veículo da cidade): sem
  * crítico, sem álbum, sem empurrão — e sem consumir o RNG da sim. Acumula no
  * lote corrente como qualquer acerto; o abate vale igual (XP, bananas, drop).
  */
@@ -169,13 +169,13 @@ function resolveDeath(world: World, enemyIndex: number): void {
       }
       // Elite atravessa o cenário e pode cair DENTRO de um prédio: o prêmio
       // sai para a borda do obstáculo, onde o jogador alcança.
-      let dropX = enemies.posX[enemyIndex]!;
-      let dropZ = enemies.posZ[enemyIndex]!;
-      if (pushOutOfObstacles(world.obstacles, dropX, dropZ, DROP_CLEARANCE)) {
-        dropX = pushed.x;
-        dropZ = pushed.z;
-      }
-      world.pickups.push({ x: dropX, z: dropZ, kind: 'bau' });
+      const drop = spotOutsideObstacles(
+        world.obstacles,
+        enemies.posX[enemyIndex]!,
+        enemies.posZ[enemyIndex]!,
+        DROP_CLEARANCE,
+      );
+      world.pickups.push({ x: drop.x, z: drop.z, kind: 'bau' });
     } else if (rank === EnemyRank.Boss && world.bossConfig !== null) {
       world.boss.state = 'defeated';
       world.boss.hp = 0;
@@ -197,6 +197,17 @@ export function emitHitBatch(world: World): void {
   }
 }
 
-function clamp(value: number, min: number, max: number): number {
-  return value < min ? min : value > max ? max : value;
+/** Dano em área: todo inimigo perseguindo dentro do raio (medido até a borda dele). */
+export function blast(world: World, x: number, z: number, radius: number, damage: number): void {
+  const { enemies } = world;
+  beginHitBatch();
+  for (let i = 0; i < enemies.count; i++) {
+    if (enemies.state[i] !== EnemyState.Chasing) continue;
+    const reach = radius + enemyRadius(world, i);
+    const dx = enemies.posX[i]! - x;
+    const dz = enemies.posZ[i]! - z;
+    if (dx * dx + dz * dz > reach * reach) continue;
+    applyFlatHit(world, i, damage);
+  }
+  emitHitBatch(world);
 }

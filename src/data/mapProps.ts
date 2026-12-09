@@ -12,6 +12,7 @@
  *   inimigos que colidem (`OBSTACLE_MAX_ENEMY_RADIUS` na sim): a horda sempre
  *   tem passagem entre dois obstáculos e não fica presa numa quina.
  */
+import { mulberry32 } from '../core/rng';
 import type { MorroDef } from './relief';
 import {
   CIDADE_HALF,
@@ -86,16 +87,10 @@ export const CITY_STREET_SPACING = 40;
 /** Meia-largura da pista (u): nada sólido nasce dentro dela, salvo carro na guia. */
 export const CITY_STREET_HALF_WIDTH = 5;
 
-/** mulberry32 local: `data` não importa de `sim` (mesma fórmula de sim/rng.ts). */
+/** Sorteio determinístico do cenário (mesmo gerador da simulação). */
 function makeRandom(seed: number): () => number {
-  let state = seed >>> 0;
-  return () => {
-    state = (state + 0x6d2b79f5) >>> 0;
-    let t = state;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
+  const rng = mulberry32(seed);
+  return () => rng.next();
 }
 
 interface PlaceOptions {

@@ -9,10 +9,11 @@
 import { gameData } from '../../data/tables';
 import type { MetaStore } from '../../meta/metaStore';
 import {
+  blurWithin,
+  createScreenShell,
   el,
   injectScreenThemeOnce,
   injectStyleOnce,
-  blurWithin,
   MEDIA_COMPACT,
   type Screen,
 } from './screenTheme';
@@ -28,18 +29,12 @@ export function createAchievementsScreen(
 
   const achievements = gameData.achievements;
 
-  const root = document.createElement('section');
-  root.className = 'screen achievements-screen';
-  root.setAttribute('aria-label', 'Conquistas');
-  root.hidden = true;
-
-  const backButton = document.createElement('button');
-  backButton.type = 'button';
-  backButton.className = 'screen-back';
-  backButton.textContent = '← Voltar (Esc)';
-  backButton.addEventListener('click', () => onBack());
-
-  const title = el('h1', 'screen-title', 'Mural da fama');
+  const { root, backButton, title } = createScreenShell({
+    className: 'achievements-screen',
+    ariaLabel: 'Conquistas',
+    title: 'Mural da fama',
+    onBack: () => onBack(),
+  });
   // Contador de progresso: visor LED próprio, como a carteira da loja.
   const counter = el('p', 'ach-counter', '');
 

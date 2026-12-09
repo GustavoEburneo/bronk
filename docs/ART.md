@@ -17,9 +17,9 @@
 |---|---|
 | Texturas do mundo + atlas de placas + `brushText` | `src/render/worldTextures.ts` |
 | Orbe de XP ("bala de troco") | `src/render/orbInstances.ts` |
-| Raspadinha, baú, caixote | `src/render/pickupView.ts` |
+| Raspadinha, baú | `src/render/pickupView.ts` |
 | Pião, rojão, capotão, dendê, coco | `src/render/weaponView.ts` |
-| Caminhão da entrega / veículo da cidade | `src/render/deliveryView.ts` / `hazardView.ts` |
+| Veículo da cidade | `src/render/hazardView.ts` |
 | Orelhão / botijão e oratório | `src/render/orelhaoView.ts` / `worldObjectsView.ts` |
 | Props de mapa (lote estático) | `src/render/mapProps.ts` |
 
@@ -33,11 +33,11 @@
 - **Objeto instanciado continua instanciado** (orbes: 1 geometria, cor por instância; a textura é em tons de branco).
 - Objeto dinâmico: peças de mesma tinta fundidas com `mergeGeometries`; nada alocado por frame.
 - Veículos são modelados com comprimento unitário no X (o grupo é esticado por `length`): peça girada dentro do
-  grupo entorta — desfaça a escala no Mesh (ver a carga do caminhão).
+  grupo entorta — desfaça a escala no Mesh (ver as rodas em `hazardView.ts`).
 
 ## Legibilidade (vem antes do enfeite)
 - Coletável tem emissivo e disco/halo no chão. Formas distintas: bala (XP) ≠ bilhete que gira (raspadinha) ≠ baú
-  de tampa batendo ≠ caixote aberto parado.
+  de tampa batendo.
 - Faixa de valor do XP: verde / azul / dourado, também pelo tamanho.
 - A mancha do dendê fica entre 88% e 100% do raio de acerto; anéis de alvo/explosão não mudaram.
 

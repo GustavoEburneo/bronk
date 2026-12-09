@@ -4,16 +4,14 @@
  * acabou de terminar) + um prêmio em bananas — a conquista alimenta a Loja de
  * Talentos: jogar bem acelera a meta-progressão (gamificação do GDD).
  *
- * Quem avalia é `evaluateAchievements` (pura, aqui mesmo): o cofre
+ * Quem avalia é `evaluateAchievements` (pura, em `achievementRules.ts`): o cofre
  * (`metaStore`) monta o `AchievementProgress`, chama no fim de cada run e
  * após cada compra na loja, credita os prêmios e persiste os desbloqueios.
  * Conquista desbloqueada nunca re-tranca nem re-premia.
  *
- * Condição nova = ramo novo na união + caso novo no switch exaustivo (mesma
- * convenção do `EnemyBehaviorDef`). Números: hipótese a calibrar.
+ * Condição nova = ramo novo na união + caso novo nos switches exaustivos de
+ * `achievementRules.ts` e `validate.ts` (mesma convenção do `EnemyBehaviorDef`). Números: hipótese a calibrar.
  */
-import type { GameData } from './tables';
-
 export type AchievementCondition =
   /** Total de runs jogadas (terminadas por morte OU desistência/saída). */
   | { kind: 'runsPlayed'; count: number }
@@ -410,182 +408,6 @@ export const achievementTable: AchievementDef[] = [
   },
 ];
 
-/**
- * Avalia TODAS as conquistas ainda trancadas contra o progresso dado e
- * retorna as recém-desbloqueadas, na ordem da tabela. Pura: quem credita
- * prêmio e persiste é o cofre.
- */
-export function evaluateAchievements(
-  data: GameData,
-  progress: AchievementProgress,
-  unlocked: ReadonlySet<string>,
-): AchievementDef[] {
-  const fresh: AchievementDef[] = [];
-  for (const def of data.achievements) {
-    if (unlocked.has(def.id)) continue;
-    if (conditionMet(def.condition, progress)) fresh.push(def);
-  }
-  return fresh;
-}
-
-function conditionMet(condition: AchievementCondition, p: AchievementProgress): boolean {
-  switch (condition.kind) {
-    case 'runsPlayed':
-      return p.runsPlayed >= condition.count;
-    case 'lifetimeKills': {
-      if (condition.enemyTypeId === undefined) return p.lifetimeKills >= condition.count;
-      return (p.lifetimeKillsByType[condition.enemyTypeId] ?? 0) >= condition.count;
-    }
-    case 'lifetimeBananas':
-      return p.lifetimeBananas >= condition.count;
-    case 'runKills':
-      return p.lastRun !== null && p.lastRun.kills >= condition.count;
-    case 'runTime':
-      return p.lastRun !== null && p.lastRun.timeSec >= condition.seconds;
-    case 'runLevel':
-      return p.lastRun !== null && p.lastRun.level >= condition.level;
-    case 'runDeathUnder':
-      return p.lastRun !== null && p.lastRun.died && p.lastRun.timeSec < condition.seconds;
-    case 'talentRanksBought':
-      return p.talentRanksBought >= condition.count;
-    case 'talentsMaxed':
-      return p.talentsMaxed >= condition.count;
-    case 'charactersPlayed':
-      return p.charactersPlayed >= condition.count;
-    case 'mapsPlayed':
-      return p.mapsPlayed >= condition.count;
-    case 'albumCards':
-      return p.albumCards >= condition.count;
-    case 'albumTypesCollected':
-      return p.albumTypesCollected >= condition.count;
-    case 'albumSetsMaxed':
-      return p.albumSetsMaxed >= condition.count;
-    case 'victories':
-      return p.victories >= condition.count;
-    case 'mapWon':
-      return p.mapsWon.includes(condition.mapId);
-    case 'mapsWon':
-      return p.mapsWon.length >= condition.count;
-    case 'scratchCards':
-      return p.scratchCards >= condition.count;
-    case 'eliteKills':
-      return p.eliteKills >= condition.count;
-    default: {
-      // Exaustividade em tempo de compilação: condição nova sem caso não compila.
-      const unhandled: never = condition;
-      throw new Error(`condição de conquista sem caso: ${JSON.stringify(unhandled)}`);
-    }
-  }
-}
-
-/** Quanto falta de uma conquista: valor atual e alvo, na unidade da condição. */
-export interface AchievementGoal {
-  current: number;
-  target: number;
-  /** A condição mede segundos (a tela formata como relógio). */
-  isTime: boolean;
-}
-
-/**
- * PRÓXIMA META (2026-12-03): progresso de uma conquista ainda trancada, para a
- * tela de fim de run dizer "faltam 40 s para liberar o Carteiro". As
- * condições `run*` medem a run que acabou (`lastRun`); sem run, contam 0.
- * Devolve null quando a condição não tem "quase" (ex.: morrer em menos de N
- * segundos — ou acontece ou não).
- */
-export function achievementGoal(
-  condition: AchievementCondition,
-  p: AchievementProgress,
-): AchievementGoal | null {
-  const count = (current: number, target: number): AchievementGoal => ({
-    current: Math.min(current, target),
-    target,
-    isTime: false,
-  });
-  switch (condition.kind) {
-    case 'runsPlayed':
-      return count(p.runsPlayed, condition.count);
-    case 'lifetimeKills':
-      return count(
-        condition.enemyTypeId === undefined
-          ? p.lifetimeKills
-          : (p.lifetimeKillsByType[condition.enemyTypeId] ?? 0),
-        condition.count,
-      );
-    case 'lifetimeBananas':
-      return count(p.lifetimeBananas, condition.count);
-    case 'runKills':
-      return count(p.lastRun?.kills ?? 0, condition.count);
-    case 'runTime':
-      return {
-        current: Math.min(Math.floor(p.lastRun?.timeSec ?? 0), condition.seconds),
-        target: condition.seconds,
-        isTime: true,
-      };
-    case 'runLevel':
-      return count(p.lastRun?.level ?? 0, condition.level);
-    case 'runDeathUnder':
-      return null;
-    case 'talentRanksBought':
-      return count(p.talentRanksBought, condition.count);
-    case 'talentsMaxed':
-      return count(p.talentsMaxed, condition.count);
-    case 'charactersPlayed':
-      return count(p.charactersPlayed, condition.count);
-    case 'mapsPlayed':
-      return count(p.mapsPlayed, condition.count);
-    case 'albumCards':
-      return count(p.albumCards, condition.count);
-    case 'albumTypesCollected':
-      return count(p.albumTypesCollected, condition.count);
-    case 'albumSetsMaxed':
-      return count(p.albumSetsMaxed, condition.count);
-    case 'victories':
-      return count(p.victories, condition.count);
-    case 'mapWon':
-      return count(p.mapsWon.includes(condition.mapId) ? 1 : 0, 1);
-    case 'mapsWon':
-      return count(p.mapsWon.length, condition.count);
-    case 'scratchCards':
-      return count(p.scratchCards, condition.count);
-    case 'eliteKills':
-      return count(p.eliteKills, condition.count);
-    default: {
-      const unhandled: never = condition;
-      throw new Error(`condição de conquista sem progresso: ${JSON.stringify(unhandled)}`);
-    }
-  }
-}
-
-/** Uma meta pronta para a tela: a conquista e o quanto falta. */
-export interface NextGoal {
-  def: AchievementDef;
-  goal: AchievementGoal;
-  /** Fração cumprida (0..1). */
-  fraction: number;
-}
-
-/**
- * As `max` conquistas trancadas mais próximas de sair. As de `priorityIds`
- * (as que liberam personagem ainda trancado) vêm primeiro; depois, por fração
- * cumprida. Vitória em mapa (0 ou 1) só entra se for prioridade ou se nada
- * mais estiver em andamento — "0/1" não é um "quase".
- */
-export function nextGoals(
-  data: GameData,
-  progress: AchievementProgress,
-  unlocked: ReadonlySet<string>,
-  priorityIds: ReadonlySet<string>,
-  max: number,
-): NextGoal[] {
-  const goals: NextGoal[] = [];
-  for (const def of data.achievements) {
-    if (unlocked.has(def.id)) continue;
-    const goal = achievementGoal(def.condition, progress);
-    if (goal === null || goal.target <= 0) continue;
-    goals.push({ def, goal, fraction: goal.current / goal.target });
-  }
-  const rank = (entry: NextGoal): number => (priorityIds.has(entry.def.id) ? 2 : 0) + entry.fraction;
-  goals.sort((a, b) => rank(b) - rank(a));
-  return goals.slice(0, max);
-}
+// A lógica (avaliar, medir progresso, próximas metas) mora em
+// `achievementRules.ts`; reexportada aqui para quem importa "as conquistas".
+export * from './achievementRules';

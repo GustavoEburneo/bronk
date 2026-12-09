@@ -7,6 +7,7 @@
  * (com hash) e valida é o Supabase.
  */
 import type { AuthError, SupabaseClient, User } from '@supabase/supabase-js';
+import type { KeyValueStorage } from '../meta/storage';
 import type { SaveRemote, SyncStatus, SyncStorage } from './saveSync';
 import { createSaveSync } from './saveSync';
 
@@ -37,7 +38,7 @@ export interface SignUpResult {
 export interface Account {
   readonly state: AccountState;
   /** Storage a entregar ao cofre de meta (avisa as gravações à sincronização). */
-  readonly storage: Pick<Storage, 'getItem' | 'setItem'> | null;
+  readonly storage: KeyValueStorage | null;
   /**
    * Resolve quando o cliente termina de restaurar a sessão guardada (com ou
    * sem usuário). Antes disso `state.user` é null mesmo para quem está logado.
@@ -175,7 +176,7 @@ function toAccountUser(sessionUser: User): AccountUser {
 }
 
 /** Erros do Supabase Auth em português, pelo código (a mensagem deles muda). */
-export function describeAuthError(error: Pick<AuthError, 'code' | 'status'>): string {
+function describeAuthError(error: Pick<AuthError, 'code' | 'status'>): string {
   switch (error.code) {
     case 'invalid_credentials':
       return 'E-mail ou senha incorretos.';

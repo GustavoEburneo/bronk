@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { makeRng } from './jankTextures';
+import { makeCanvas, makeRng, paintRadialGradient, toPlainTexture } from './canvasTexture';
+import { DEFAULT_LIGHT } from './palette';
 
 /**
  * Céu por mapa (2026-11-23): domo de gradiente + sol (ou lua) + nuvens de
@@ -106,18 +107,18 @@ export function skyForMap(mapId: string): SkyDef {
     default:
       // Anoitecer genérico: perto do fundo escuro que o jogo sempre teve.
       return {
-        top: 0x14121a,
+        top: DEFAULT_LIGHT.backdrop,
         horizon: 0x3a3448,
         sun: 0xe8e4da,
         sunDirection: [0.4, 0.6, -0.5],
         sunRadius: 8,
         cloud: 0x4a4458,
         light: {
-          sun: 0xfff2d8,
-          sunIntensity: 1.6,
-          skyTint: 0xcfd8ff,
-          groundTint: 0x403429,
-          hemisphereIntensity: 1.1,
+          sun: DEFAULT_LIGHT.sun,
+          sunIntensity: DEFAULT_LIGHT.sunIntensity,
+          skyTint: DEFAULT_LIGHT.skyTint,
+          groundTint: DEFAULT_LIGHT.groundTint,
+          hemisphereIntensity: DEFAULT_LIGHT.hemisphereIntensity,
         },
       };
   }
@@ -128,23 +129,14 @@ export const SKY_CLOUDS_NAME = 'sky-clouds';
 
 /** Clarão radial do halo do sol (branco → transparente; a cor vem do material). */
 function createHaloTexture(): THREE.CanvasTexture {
-  const size = 128;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const context = canvas.getContext('2d');
-  if (!context) throw new Error('não foi possível criar o contexto 2d do halo do sol');
-  const half = size / 2;
-  const gradient = context.createRadialGradient(half, half, 0, half, half, half);
-  gradient.addColorStop(0, 'rgba(255,255,255,0.9)');
-  gradient.addColorStop(0.18, 'rgba(255,255,255,0.45)');
-  gradient.addColorStop(0.5, 'rgba(255,255,255,0.1)');
-  gradient.addColorStop(1, 'rgba(255,255,255,0)');
-  context.fillStyle = gradient;
-  context.fillRect(0, 0, size, size);
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  return texture;
+  return toPlainTexture(
+    paintRadialGradient(128, [
+      [0, 'rgba(255,255,255,0.9)'],
+      [0.18, 'rgba(255,255,255,0.45)'],
+      [0.5, 'rgba(255,255,255,0.1)'],
+      [1, 'rgba(255,255,255,0)'],
+    ]),
+  );
 }
 
 /** Raio do domo: > névoa (70), < far da câmera (200) com folga para o snap. */
@@ -152,11 +144,7 @@ const SKY_RADIUS = 150;
 
 /** Gradiente vertical topo→horizonte (o hemisfério de baixo fica no horizonte). */
 function createGradientTexture(top: number, horizon: number): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 4;
-  canvas.height = 128;
-  const context = canvas.getContext('2d');
-  if (!context) throw new Error('não foi possível criar o contexto 2d do céu');
+  const context = makeCanvas(4, 128);
   const gradient = context.createLinearGradient(0, 0, 0, 128);
   gradient.addColorStop(0, `#${top.toString(16).padStart(6, '0')}`);
   gradient.addColorStop(0.52, `#${horizon.toString(16).padStart(6, '0')}`);
@@ -164,8 +152,7 @@ function createGradientTexture(top: number, horizon: number): THREE.CanvasTextur
   context.fillStyle = gradient;
   context.fillRect(0, 0, 4, 128);
 
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
+  const texture = toPlainTexture(context);
   // Linear (não Nearest): degrau de cor no céu leria como bug, não como tosco.
   texture.magFilter = THREE.LinearFilter;
   texture.minFilter = THREE.LinearFilter;

@@ -4,7 +4,7 @@ import { updateCardAbility } from './cardAbility';
 import { updateSmokeAbility } from './smokeAbility';
 
 /**
- * Despacho por habilidade equipada (item 4 da ordem fixa do tick). Habilidade
+ * Despacho por habilidade equipada (a posição na ordem fixa está em `tick.ts`). Habilidade
  * nova = ramo novo na união `AbilityDef` + caso novo aqui; nunca caso especial
  * dentro de outra habilidade.
  */

@@ -9,6 +9,7 @@ import {
   createOratorioTexture,
   createSantinhoTexture,
 } from './worldTextures';
+import { INK_HEX } from './palette';
 
 /**
  * Objetos de jogo da leva de 2026-12-03 que NÃO são cenário estático (por
@@ -67,10 +68,10 @@ export function createWorldObjectsView(world: World, ground: GroundHeightFn): Wo
     }),
   );
   const capMaterial = applyVertexSnap(
-    new THREE.MeshLambertMaterial({ color: 0xf7f0dd, emissive: 0x4a463a, flatShading: true }),
+    new THREE.MeshLambertMaterial({ color: INK_HEX.papel, emissive: 0x4a463a, flatShading: true }),
   );
   const warnMaterial = new THREE.MeshBasicMaterial({
-    color: 0xff7a1a,
+    color: INK_HEX.laranja,
     transparent: true,
     opacity: 0.3,
     depthWrite: false,
@@ -155,7 +156,7 @@ export function createWorldObjectsView(world: World, ground: GroundHeightFn): Wo
     }),
   );
   const candleMaterial = applyVertexSnap(
-    new THREE.MeshLambertMaterial({ color: 0xf7f0dd, emissive: 0x6a6456 }),
+    new THREE.MeshLambertMaterial({ color: INK_HEX.papel, emissive: 0x6a6456 }),
   );
   const flameMaterial = new THREE.MeshBasicMaterial({ color: 0xd68cff });
   const haloMaterial = new THREE.MeshBasicMaterial({

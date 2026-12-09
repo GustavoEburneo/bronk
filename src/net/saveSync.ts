@@ -20,6 +20,8 @@
  * na próxima gravação ou no próximo login.
  */
 
+import type { KeyValueStorage } from '../meta/storage';
+
 export const SYNC_STORAGE_KEY = 'bronk.sync.v1';
 
 export type SyncStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
@@ -54,7 +56,7 @@ export interface SaveSyncOptions {
 
 export interface SaveSync {
   /** Storage para entregar ao cofre no lugar do real. */
-  readonly storage: Pick<Storage, 'getItem' | 'setItem'> | null;
+  readonly storage: KeyValueStorage | null;
   readonly status: SyncStatus;
   signedIn(userId: string): Promise<void>;
   signedOut(): void;
@@ -191,7 +193,7 @@ export function createSaveSync(options: SaveSyncOptions): SaveSync {
     }, debounceMs);
   }
 
-  const storage: Pick<Storage, 'getItem' | 'setItem'> | null =
+  const storage: KeyValueStorage | null =
     base === null
       ? null
       : {

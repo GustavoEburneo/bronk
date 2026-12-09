@@ -1,7 +1,9 @@
+import { mix } from '../core/math';
 import * as THREE from 'three';
 import type { World } from '../sim/world';
 import { CHAIN_MAX_TARGETS, ShotKind } from '../sim/weaponState';
 import { WEAPON_EXTRA_COUNT_MAX } from '../data/upgrades';
+import { makeRng } from './canvasTexture';
 import { applyVertexSnap } from './retro';
 import type { GroundHeightFn } from './terrain';
 import {
@@ -11,6 +13,7 @@ import {
   createPiaoTexture,
   createRojaoTexture,
 } from './worldTextures';
+import { INK_HEX } from './palette';
 
 /**
  * ARMAS DE RUN na tela (2026-12-03): piões em órbita, rojões, o capotão, as
@@ -110,7 +113,7 @@ export function createWeaponView(ground: GroundHeightFn): WeaponView {
   rocketStick.rotateX(Math.PI / 2);
   const rocketMaterial = lit(createRojaoTexture(), 0.35);
   const noseMaterial = applyVertexSnap(
-    new THREE.MeshLambertMaterial({ color: 0x2447d6, emissive: 0x0e1f6a, flatShading: true }),
+    new THREE.MeshLambertMaterial({ color: INK_HEX.azul, emissive: 0x0e1f6a, flatShading: true }),
   );
   const flameMaterial = new THREE.MeshBasicMaterial({ color: 0xff9a2a });
   const flameGeometry = new THREE.OctahedronGeometry(0.15);
@@ -174,7 +177,7 @@ export function createWeaponView(ground: GroundHeightFn): WeaponView {
   const strawGeometry = new THREE.CylinderGeometry(0.05, 0.05, 0.6, 4);
   strawGeometry.translate(0, 0.3, 0);
   const strawMaterial = applyVertexSnap(
-    new THREE.MeshLambertMaterial({ color: 0xe4202a, emissive: 0x4a0a0c }),
+    new THREE.MeshLambertMaterial({ color: INK_HEX.vermelho, emissive: 0x4a0a0c }),
   );
   const targetGeometry = new THREE.RingGeometry(0.9, 1, 32);
   targetGeometry.rotateX(-Math.PI / 2);
@@ -233,27 +236,24 @@ export function createWeaponView(ground: GroundHeightFn): WeaponView {
   bolt.frustumCulled = false;
   bolt.visible = false;
   // Segunda passada deslocada: engrossa o raio (linha de GPU tem 1 px).
-  const boltGlow = new THREE.LineSegments(
-    boltGeometry,
-    new THREE.LineBasicMaterial({
-      color: 0x5aa8ff,
-      transparent: true,
-      opacity: 0.9,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      fog: false,
-    }),
-  );
+  const boltGlowMaterial = new THREE.LineBasicMaterial({
+    color: 0x5aa8ff,
+    transparent: true,
+    opacity: 0.9,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    fog: false,
+  });
+  const boltGlow = new THREE.LineSegments(boltGeometry, boltGlowMaterial);
   boltGlow.frustumCulled = false;
   boltGlow.visible = false;
   boltGlow.position.y = 0.07;
   group.add(bolt, boltGlow);
 
   // Sorteio barato só de apresentação (o zigue-zague muda a cada frame).
-  let jitterSeed = 1;
+  const jitterRng = makeRng(1);
   function jitter(): number {
-    jitterSeed = (jitterSeed * 1664525 + 1013904223) >>> 0;
-    return jitterSeed / 4294967296 - 0.5;
+    return jitterRng() - 0.5;
   }
 
   let clock = 0;
@@ -264,8 +264,8 @@ export function createWeaponView(ground: GroundHeightFn): WeaponView {
       clock += frameDt;
       const state = world.weapons;
       const { player } = world;
-      const playerX = player.prevX + (player.x - player.prevX) * alpha;
-      const playerZ = player.prevZ + (player.z - player.prevZ) * alpha;
+      const playerX = mix(player.prevX, player.x, alpha);
+      const playerZ = mix(player.prevZ, player.z, alpha);
 
       // Piões: mesma conta da sim (ângulo + k/n da volta), em volta do jogador.
       for (let k = 0; k < TOP_SLOTS; k++) {
@@ -291,8 +291,8 @@ export function createWeaponView(ground: GroundHeightFn): WeaponView {
       let dropCount = 0;
       for (let n = 0; n < shots.count; n++) {
         const kind = shots.kind[n]!;
-        const x = shots.prevX[n]! + (shots.x[n]! - shots.prevX[n]!) * alpha;
-        const z = shots.prevZ[n]! + (shots.z[n]! - shots.prevZ[n]!) * alpha;
+        const x = mix(shots.prevX[n]!, shots.x[n]!, alpha);
+        const z = mix(shots.prevZ[n]!, shots.z[n]!, alpha);
         const lifeFraction = shots.maxLife[n]! > 0 ? shots.life[n]! / shots.maxLife[n]! : 0;
 
         if (kind === ShotKind.Rocket) {
@@ -397,7 +397,7 @@ export function createWeaponView(ground: GroundHeightFn): WeaponView {
       boltAttribute.needsUpdate = true;
       const fade = 1 - since / BOLT_TICKS;
       boltMaterial.opacity = fade;
-      (boltGlow.material as THREE.LineBasicMaterial).opacity = fade * 0.9;
+      boltGlowMaterial.opacity = fade * 0.9;
       bolt.visible = true;
       boltGlow.visible = true;
     },

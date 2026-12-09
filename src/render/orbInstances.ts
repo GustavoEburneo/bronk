@@ -1,7 +1,10 @@
+import { mix } from '../core/math';
 import * as THREE from 'three';
 import type { GameData } from '../data/tables';
 import type { World } from '../sim/world';
+import { paintRadialGradient, toPlainTexture } from './canvasTexture';
 import { createLoft } from './loft';
+import { INSTANCE_WHITE, prepareInstanceColors, prepareInstanceMatrices } from './instancing';
 import type { GroundHeightFn } from './terrain';
 import { createCandyTexture } from './worldTextures';
 
@@ -57,22 +60,13 @@ function tierOf(xpValue: number): number {
 }
 
 function createHaloTexture(): THREE.CanvasTexture {
-  const size = 64;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const context = canvas.getContext('2d');
-  if (!context) throw new Error('não foi possível criar o contexto 2d do halo do orbe');
-  const half = size / 2;
-  const gradient = context.createRadialGradient(half, half, 0, half, half, half);
-  gradient.addColorStop(0, 'rgba(255,255,255,0.9)');
-  gradient.addColorStop(0.4, 'rgba(255,255,255,0.3)');
-  gradient.addColorStop(1, 'rgba(255,255,255,0)');
-  context.fillStyle = gradient;
-  context.fillRect(0, 0, size, size);
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  return texture;
+  return toPlainTexture(
+    paintRadialGradient(64, [
+      [0, 'rgba(255,255,255,0.9)'],
+      [0.4, 'rgba(255,255,255,0.3)'],
+      [1, 'rgba(255,255,255,0)'],
+    ]),
+  );
 }
 
 /**
@@ -110,25 +104,10 @@ export function createOrbInstances(data: GameData, ground: GroundHeightFn): OrbI
   );
   halo.renderOrder = 2;
 
-  const white = new THREE.Color(1, 1, 1);
-  for (const mesh of [gem, halo]) {
-    mesh.frustumCulled = false;
-    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    for (let i = 0; i < capacity; i++) mesh.setColorAt(i, white);
-    mesh.instanceColor!.setUsage(THREE.DynamicDrawUsage);
-    const matrices = mesh.instanceMatrix.array as Float32Array;
-    for (let i = 0; i < capacity; i++) {
-      const offset = i * 16;
-      matrices[offset] = 1;
-      matrices[offset + 5] = 1;
-      matrices[offset + 10] = 1;
-      matrices[offset + 15] = 1;
-    }
-  }
-  const gemMatrices = gem.instanceMatrix.array as Float32Array;
-  const gemColors = gem.instanceColor!.array as Float32Array;
-  const haloMatrices = halo.instanceMatrix.array as Float32Array;
-  const haloColors = halo.instanceColor!.array as Float32Array;
+  const gemColors = prepareInstanceColors(gem, capacity, INSTANCE_WHITE);
+  const gemMatrices = prepareInstanceMatrices(gem, capacity);
+  const haloColors = prepareInstanceColors(halo, capacity, INSTANCE_WHITE);
+  const haloMatrices = prepareInstanceMatrices(halo, capacity);
 
   return {
     meshes: [halo, gem],
@@ -137,8 +116,8 @@ export function createOrbInstances(data: GameData, ground: GroundHeightFn): OrbI
       const time = world.time;
       for (let i = 0; i < orbs.count; i++) {
         const offset = i * 16;
-        const x = orbs.prevX[i]! + (orbs.posX[i]! - orbs.prevX[i]!) * alpha;
-        const z = orbs.prevZ[i]! + (orbs.posZ[i]! - orbs.prevZ[i]!) * alpha;
+        const x = mix(orbs.prevX[i]!, orbs.posX[i]!, alpha);
+        const z = mix(orbs.prevZ[i]!, orbs.posZ[i]!, alpha);
         const y = ground(x, z);
         // Fase pela POSIÇÃO DE ORIGEM do slot não existe (o pool compacta):
         // usa o índice — troca de fase num swap é imperceptível numa gema.

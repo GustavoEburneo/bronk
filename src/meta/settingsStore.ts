@@ -18,11 +18,14 @@
  * para memória/padrões, números fora da faixa clampam, e nada aqui lança.
  */
 
+import type { KeyValueStorage } from './storage';
+import { readJsonRecord, resolveLocalStorage } from './storage';
+
 /** Chave versionada: mudança de formato incompatível = nova chave. */
 export const SETTINGS_STORAGE_KEY = 'bronk.settings.v1';
 
 /** Subconjunto de Storage usado (injetável nos testes). */
-export type SettingsStorage = Pick<Storage, 'getItem' | 'setItem'>;
+export type SettingsStorage = KeyValueStorage;
 
 /** Único idioma da v1 — todo texto do jogo já nasce em pt-BR. */
 export const LANGUAGE = 'pt-BR';
@@ -89,22 +92,9 @@ export function createSettingsStore(storage?: SettingsStorage): GameSettings {
 
   function load(): void {
     if (store === null) return;
-    let raw: string | null = null;
-    try {
-      raw = store.getItem(SETTINGS_STORAGE_KEY);
-    } catch {
-      return; // storage inacessível: padrões, em memória
-    }
-    if (raw === null) return;
-
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(raw);
-    } catch {
-      return; // lixo gravado: ignora (a próxima escrita regrava são)
-    }
-    if (typeof parsed !== 'object' || parsed === null) return;
-    const record = parsed as Record<string, unknown>;
+    // Storage inacessível ou lixo gravado: padrões, em memória.
+    const record = readJsonRecord(store, SETTINGS_STORAGE_KEY);
+    if (record === null) return;
 
     const rawVolume = sanitizeRange(record['volume'], 0, 1);
     if (rawVolume !== null) volume = rawVolume;
@@ -196,16 +186,4 @@ export function createSettingsStore(storage?: SettingsStorage): GameSettings {
       listeners.push(listener);
     },
   };
-}
-
-/**
- * localStorage com o ACESSO guardado (mesma borda do metaStore): em alguns
- * navegadores só tocar na propriedade lança. null = sem persistência.
- */
-function resolveLocalStorage(): SettingsStorage | null {
-  try {
-    return window.localStorage;
-  } catch {
-    return null;
-  }
 }

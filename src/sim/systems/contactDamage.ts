@@ -2,8 +2,8 @@ import type { World } from '../world';
 import { HitSource } from '../world';
 import { EnemyState } from '../enemyState';
 import { CONTACT_DAMAGE_MIN } from '../../data/upgrades';
-import { JUMP_CLEAR_HEIGHT } from './playerMovement';
-import { EnemyRank, enemyRadius } from '../enemyRank';
+import { JUMP_CLEAR_HEIGHT } from '../../data/rules';
+import { EnemyRank, enemyRadius, rankDamageMult } from '../enemyRank';
 
 /**
  * Dano de contato com janela de invulnerabilidade: no máximo um golpe por
@@ -44,12 +44,7 @@ export function updateContactDamage(world: World, dt: number): void {
     // Elite bate mais forte (`data.elite.damageMult`); normal e chefe usam o
     // dano do tipo sem multiplicar.
     const rank = enemies.rank[i]!;
-    const rankMult =
-      rank === EnemyRank.Elite
-        ? data.elite.damageMult
-        : rank === EnemyRank.MiniBoss && world.miniBossConfig !== null
-          ? world.miniBossConfig.damageMult
-          : 1;
+    const rankMult = rankDamageMult(world, rank);
     // `mods.enemyDamage` é 1 fora de maldição (x * 1 é exato).
     hitPlayer(
       world,
@@ -70,7 +65,7 @@ export function hitPlayer(
   world: World,
   baseDamage: number,
   source: number = HitSource.None,
-  sourceRank = 0,
+  sourceRank: number = EnemyRank.Normal,
 ): void {
   const { player, stats } = world;
   const damage = Math.max(CONTACT_DAMAGE_MIN, baseDamage - stats.contactArmor);

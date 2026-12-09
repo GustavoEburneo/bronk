@@ -3,6 +3,7 @@ import { formatLogEntry } from '../app/debugLog';
 import type { FrameStats } from '../app/frameStats';
 import { FRAME_HISTORY, SLOW_FRAME_MS } from '../app/frameStats';
 import { copyText } from './copyText';
+import { hasModifier, injectStyleOnce } from './dom';
 
 /**
  * Tela de diagnóstico (2026-12-03): a tecla ' abre/fecha um painel com FPS, gráfico
@@ -81,7 +82,7 @@ export function createDebugOverlay(deps: DebugOverlayDeps): DebugOverlay {
   let heapCount = 0;
 
   function mount(): void {
-    injectStyleOnce();
+    injectStyleOnce('debug-overlay-style', DEBUG_OVERLAY_CSS);
     root = document.createElement('div');
     root.id = 'debug-overlay';
     const left = document.createElement('div');
@@ -206,7 +207,7 @@ export function createDebugOverlay(deps: DebugOverlayDeps): DebugOverlay {
   }
 
   window.addEventListener('keydown', (event) => {
-    if (event.repeat || event.ctrlKey || event.altKey || event.metaKey) return;
+    if (event.repeat || hasModifier(event)) return;
     // Tecla ' (apóstrofo). No teclado ABNT2 ela é a tecla física à esquerda do
     // 1 (`Backquote`); com Shift ela vira " — por isso os três testes.
     if (event.code !== 'Backquote' && event.key !== "'" && event.key !== '"') return;
@@ -239,12 +240,7 @@ export function createDebugOverlay(deps: DebugOverlayDeps): DebugOverlay {
   };
 }
 
-function injectStyleOnce(): void {
-  const id = 'debug-overlay-style';
-  if (document.getElementById(id) !== null) return;
-  const style = document.createElement('style');
-  style.id = id;
-  style.textContent = `
+const DEBUG_OVERLAY_CSS = `
 #debug-overlay {
   position: fixed;
   inset: 8px;
@@ -289,5 +285,3 @@ function injectStyleOnce(): void {
 }
 #debug-overlay .dbg-log { color: var(--ui-text-dim, rgba(242, 245, 248, 0.72)); }
 `;
-  document.head.append(style);
-}

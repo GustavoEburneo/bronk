@@ -33,35 +33,6 @@ export interface SettingsSheet {
 export function createSettingsSheet(settings: GameSettings, idPrefix: string): SettingsSheet {
   injectStyleOnce('settings-sheet-style', SETTINGS_SHEET_CSS);
 
-  /** Linha de slider: rótulo | range | valor em %. O % ao lado é decorativo
-   * para leitores de tela (o range já anuncia o próprio valor). */
-  function sliderRow(options: {
-    id: string;
-    label: string;
-    minPct: number;
-    maxPct: number;
-    stepPct: number;
-    onInput(pct: number): void;
-  }): { row: HTMLElement; input: HTMLInputElement; value: HTMLElement } {
-    const row = el('div', 'settings-row', null);
-    const label = document.createElement('label');
-    label.className = 'settings-label';
-    label.htmlFor = options.id;
-    label.textContent = options.label;
-    const input = document.createElement('input');
-    input.type = 'range';
-    input.id = options.id;
-    input.className = 'settings-range';
-    input.min = String(options.minPct);
-    input.max = String(options.maxPct);
-    input.step = String(options.stepPct);
-    const value = el('span', 'settings-value', '');
-    value.setAttribute('aria-hidden', 'true');
-    input.addEventListener('input', () => options.onInput(input.valueAsNumber));
-    row.append(label, input, value);
-    return { row, input, value };
-  }
-
   // --- Volume geral (0–100% → 0..1 no cofre) --------------------------------
   const volume = sliderRow({
     id: `${idPrefix}-volume`,
@@ -69,19 +40,9 @@ export function createSettingsSheet(settings: GameSettings, idPrefix: string): S
     minPct: 0,
     maxPct: 100,
     stepPct: VOLUME_STEP_PCT,
-    onInput(pct) {
-      settings.setVolume(pct / 100);
-      syncVolume();
-    },
+    read: () => settings.volume,
+    write: (value) => settings.setVolume(value),
   });
-
-  function syncVolume(): void {
-    const pct = Math.round(settings.volume * 100);
-    // Só reatribui se divergiu (ex.: valor clampado): mexer no value durante o
-    // arrasto reiniciaria o gesto em alguns navegadores.
-    if (volume.input.valueAsNumber !== pct) volume.input.value = String(pct);
-    volume.value.textContent = `${pct}%`;
-  }
 
   // --- Volume da batida (2026-12-03; 0–100% → 0..1 no cofre) ----------------
   const music = sliderRow({
@@ -90,17 +51,9 @@ export function createSettingsSheet(settings: GameSettings, idPrefix: string): S
     minPct: 0,
     maxPct: 100,
     stepPct: VOLUME_STEP_PCT,
-    onInput(pct) {
-      settings.setMusicVolume(pct / 100);
-      syncMusic();
-    },
+    read: () => settings.musicVolume,
+    write: (value) => settings.setMusicVolume(value),
   });
-
-  function syncMusic(): void {
-    const pct = Math.round(settings.musicVolume * 100);
-    if (music.input.valueAsNumber !== pct) music.input.value = String(pct);
-    music.value.textContent = `${pct}%`;
-  }
 
   // --- Sensibilidade do mouse (% sobre a base; 100% = padrão) ---------------
   const sensitivity = sliderRow({
@@ -109,73 +62,27 @@ export function createSettingsSheet(settings: GameSettings, idPrefix: string): S
     minPct: Math.round(SENSITIVITY_MIN * 100),
     maxPct: Math.round(SENSITIVITY_MAX * 100),
     stepPct: SENSITIVITY_STEP_PCT,
-    onInput(pct) {
-      settings.setMouseSensitivity(pct / 100);
-      syncSensitivity();
-    },
+    read: () => settings.mouseSensitivity,
+    write: (value) => settings.setMouseSensitivity(value),
   });
-
-  function syncSensitivity(): void {
-    const pct = Math.round(settings.mouseSensitivity * 100);
-    if (sensitivity.input.valueAsNumber !== pct) sensitivity.input.value = String(pct);
-    sensitivity.value.textContent = `${pct}%`;
-  }
 
   // --- Números de dano (liga/desliga; padrão ligado — 2026-11-24) -----------
-  const damageRow = el('div', 'settings-row', null);
-  const damageLabel = document.createElement('label');
-  damageLabel.className = 'settings-label';
-  damageLabel.htmlFor = `${idPrefix}-damage-numbers`;
-  damageLabel.textContent = 'Números de dano';
-  const damageToggle = document.createElement('input');
-  damageToggle.type = 'checkbox';
-  damageToggle.id = `${idPrefix}-damage-numbers`;
-  damageToggle.className = 'settings-checkbox';
-  damageToggle.addEventListener('change', () => {
-    settings.setShowDamageNumbers(damageToggle.checked);
-    syncDamageNumbers();
+  const damageNumbers = checkboxRow({
+    id: `${idPrefix}-damage-numbers`,
+    label: 'Números de dano',
+    note: 'Mostra o dano causado (e sofrido) flutuando na run.',
+    read: () => settings.showDamageNumbers,
+    write: (checked) => settings.setShowDamageNumbers(checked),
   });
-  const damageValue = el('span', 'settings-value', '');
-  damageValue.setAttribute('aria-hidden', 'true');
-  damageRow.append(
-    damageLabel,
-    damageToggle,
-    damageValue,
-    el('span', 'settings-note', 'Mostra o dano causado (e sofrido) flutuando na run.'),
-  );
-
-  function syncDamageNumbers(): void {
-    damageToggle.checked = settings.showDamageNumbers;
-    damageValue.textContent = settings.showDamageNumbers ? 'ligado' : 'desligado';
-  }
 
   // --- Reduzir efeitos (2026-12-03; padrão desligado) -----------------------
-  const effectsRow = el('div', 'settings-row', null);
-  const effectsLabel = document.createElement('label');
-  effectsLabel.className = 'settings-label';
-  effectsLabel.htmlFor = `${idPrefix}-reduce-effects`;
-  effectsLabel.textContent = 'Reduzir efeitos';
-  const effectsToggle = document.createElement('input');
-  effectsToggle.type = 'checkbox';
-  effectsToggle.id = `${idPrefix}-reduce-effects`;
-  effectsToggle.className = 'settings-checkbox';
-  effectsToggle.addEventListener('change', () => {
-    settings.setReduceEffects(effectsToggle.checked);
-    syncReduceEffects();
+  const reduceEffects = checkboxRow({
+    id: `${idPrefix}-reduce-effects`,
+    label: 'Reduzir efeitos',
+    note: 'Desliga tremor de câmera extra, pausa de impacto e bordões.',
+    read: () => settings.reduceEffects,
+    write: (checked) => settings.setReduceEffects(checked),
   });
-  const effectsValue = el('span', 'settings-value', '');
-  effectsValue.setAttribute('aria-hidden', 'true');
-  effectsRow.append(
-    effectsLabel,
-    effectsToggle,
-    effectsValue,
-    el('span', 'settings-note', 'Desliga tremor de câmera extra, pausa de impacto e bordões.'),
-  );
-
-  function syncReduceEffects(): void {
-    effectsToggle.checked = settings.reduceEffects;
-    effectsValue.textContent = settings.reduceEffects ? 'ligado' : 'desligado';
-  }
 
   // --- Idioma (fixo em pt-BR na v1) -----------------------------------------
   const languageRow = el('div', 'settings-row', null);
@@ -200,20 +107,116 @@ export function createSettingsSheet(settings: GameSettings, idPrefix: string): S
   );
 
   const root = el('div', 'settings-sheet', null);
-  root.append(volume.row, music.row, sensitivity.row, damageRow, effectsRow, languageRow);
+  root.append(
+    volume.row,
+    music.row,
+    sensitivity.row,
+    damageNumbers.row,
+    reduceEffects.row,
+    languageRow,
+  );
 
   return {
     root,
     sync(): void {
       // Re-sincroniza do cofre: os valores podem ter sido clampados na carga
       // ou mudados pela OUTRA instância (menu ⇄ pausa).
-      syncVolume();
-      syncSensitivity();
-      syncDamageNumbers();
-      syncMusic();
-      syncReduceEffects();
+      volume.sync();
+      sensitivity.sync();
+      damageNumbers.sync();
+      music.sync();
+      reduceEffects.sync();
     },
   };
+}
+
+/** Linha do formulário já ligada ao cofre: `sync()` relê o valor guardado. */
+interface SettingsRow {
+  row: HTMLElement;
+  sync(): void;
+}
+
+function rowLabel(id: string, text: string): HTMLLabelElement {
+  const label = document.createElement('label');
+  label.className = 'settings-label';
+  label.htmlFor = id;
+  label.textContent = text;
+  return label;
+}
+
+/** Valor escrito ao lado do controle: decorativo para leitores de tela. */
+function rowValue(): HTMLElement {
+  const value = el('span', 'settings-value', '');
+  value.setAttribute('aria-hidden', 'true');
+  return value;
+}
+
+/**
+ * Linha de slider: rótulo | range | valor em %. O cofre guarda a FRAÇÃO
+ * (`read`/`write` em 0..1 ou no fator de sensibilidade); a tela mostra %.
+ */
+function sliderRow(options: {
+  id: string;
+  label: string;
+  minPct: number;
+  maxPct: number;
+  stepPct: number;
+  read(): number;
+  write(value: number): void;
+}): SettingsRow {
+  const row = el('div', 'settings-row', null);
+  const input = document.createElement('input');
+  input.type = 'range';
+  input.id = options.id;
+  input.className = 'settings-range';
+  input.min = String(options.minPct);
+  input.max = String(options.maxPct);
+  input.step = String(options.stepPct);
+  const value = rowValue();
+
+  function sync(): void {
+    const pct = Math.round(options.read() * 100);
+    // Só reatribui se divergiu (ex.: valor clampado): mexer no value durante o
+    // arrasto reiniciaria o gesto em alguns navegadores.
+    if (input.valueAsNumber !== pct) input.value = String(pct);
+    value.textContent = `${pct}%`;
+  }
+
+  input.addEventListener('input', () => {
+    options.write(input.valueAsNumber / 100);
+    sync();
+  });
+  row.append(rowLabel(options.id, options.label), input, value);
+  return { row, sync };
+}
+
+/** Linha liga/desliga: rótulo | checkbox | "ligado"/"desligado" | nota. */
+function checkboxRow(options: {
+  id: string;
+  label: string;
+  note: string;
+  read(): boolean;
+  write(checked: boolean): void;
+}): SettingsRow {
+  const row = el('div', 'settings-row', null);
+  const toggle = document.createElement('input');
+  toggle.type = 'checkbox';
+  toggle.id = options.id;
+  toggle.className = 'settings-checkbox';
+  const value = rowValue();
+
+  function sync(): void {
+    const checked = options.read();
+    toggle.checked = checked;
+    value.textContent = checked ? 'ligado' : 'desligado';
+  }
+
+  toggle.addEventListener('change', () => {
+    options.write(toggle.checked);
+    sync();
+  });
+  row.append(rowLabel(options.id, options.label), toggle, value, el('span', 'settings-note', options.note));
+  return { row, sync };
 }
 
 /**

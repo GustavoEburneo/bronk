@@ -1,6 +1,7 @@
 import type { World } from '../sim/world';
 import type { GameSettings } from '../meta/settingsStore';
-import { ABILITY_DISPLAY, formatRunTime } from './hud';
+import { formatNumber, formatRunTime } from './format';
+import { ABILITY_DISPLAY } from './abilityDisplay';
 import { createSettingsSheet } from './settingsSheet';
 import {
   el,
@@ -9,6 +10,7 @@ import {
   INPUT_GUARD_MS,
   MEDIA_COMPACT,
 } from './screens/screenTheme';
+import { blurWithin } from './dom';
 import { artIcon, richSpan, setRichText, upgradeCategory } from './itemArt';
 
 /**
@@ -80,29 +82,35 @@ export function createPauseOverlay(
     window.matchMedia?.('(pointer: coarse)').matches === true
       ? 'o botão ❚❚ também volta'
       : 'Esc também volta';
-  const resumeButton = actionButton('Voltar pra rua', escHint, () => {
+  /** Ação que respeita a janela de guarda de input da pausa recém-aberta. */
+  const guarded = (action: () => void) => (): void => {
     if (performance.now() < acceptInputAt) return;
-    actions.resume();
-  });
+    action();
+  };
+
+  const resumeButton = actionButton('Voltar pra rua', escHint, guarded(() => actions.resume()));
   resumeButton.id = 'pause-resume';
   resumeButton.classList.add('menu-play');
 
-  const settingsButton = actionButton('Configurações', 'volume e sensibilidade', () => {
-    if (performance.now() < acceptInputAt) return;
-    openSettingsView();
-  });
+  const settingsButton = actionButton(
+    'Configurações',
+    'volume e sensibilidade',
+    guarded(() => openSettingsView()),
+  );
   settingsButton.id = 'pause-settings-btn';
 
-  const endRunButton = actionButton('Fechar a conta', 'encerra a run e mostra o cupom', () => {
-    if (performance.now() < acceptInputAt) return;
-    actions.endRun();
-  });
+  const endRunButton = actionButton(
+    'Fechar a conta',
+    'encerra a run e mostra o cupom',
+    guarded(() => actions.endRun()),
+  );
   endRunButton.id = 'pause-end-run';
 
-  const exitButton = actionButton('Ir embora', 'as bananas vão pro cofre', () => {
-    if (performance.now() < acceptInputAt) return;
-    actions.exitToMenu();
-  });
+  const exitButton = actionButton(
+    'Ir embora',
+    'as bananas vão pro cofre',
+    guarded(() => actions.exitToMenu()),
+  );
   exitButton.id = 'pause-exit-menu';
 
   // Sub-painel de configurações: o formulário compartilhado + Voltar. Vive
@@ -153,47 +161,9 @@ export function createPauseOverlay(
     );
 
     const next = el('div', 'pause-build', null);
-
-    // --- Carta da habilidade equipada, com os números EFETIVOS de agora. ---
-    const ability = ABILITY_DISPLAY[world.ability.kind];
-    const skill = el('div', 'pause-skill', null);
-    skill.append(
-      artIcon('pause-skill-icon', world.ability.kind, 'solto', ability.icon),
-      el('span', 'pause-skill-name', ability.label),
-      el(
-        'span',
-        'pause-skill-stats',
-        `dano ${formatNumber(world.stats.abilityDamage)} · ` +
-          `recarga ${formatNumber(world.stats.abilityCooldown)} s · ` +
-          `alcance ${formatNumber(world.stats.abilityRange)} u`,
-      ),
-    );
-    next.append(labeled('Golpe da casa', skill));
-
-    // --- Passivas da run (melhorias com efeito contínuo e stack > 0). -------
-    const passives = el('div', 'pause-passives', null);
-    let passiveCount = 0;
-    for (let i = 0; i < world.data.upgrades.length; i++) {
-      const stacks = world.upgradeStacks[i] ?? 0;
-      const def = world.data.upgrades[i]!;
-      if (stacks <= 0 || (def.effect === undefined && def.weapon === undefined)) continue;
-      passiveCount++;
-      const item = el('div', 'pause-passive', null);
-      const stackLabel = Number.isFinite(def.maxStacks)
-        ? `×${stacks}/${def.maxStacks}`
-        : `×${stacks}`;
-      item.append(
-        richSpan('pause-passive-head', `${def.name} ${stackLabel}`, [def.id, upgradeCategory(def), def.icon]),
-        el('span', 'pause-passive-line', def.effectLine),
-      );
-      passives.append(item);
-    }
-    if (passiveCount === 0) {
-      passives.append(
-        el('p', 'pause-empty', 'Sacola vazia — sobe de nível que a oferta aparece.'),
-      );
-    }
-    next.append(labeled(`Na sacola desta run (${passiveCount})`, passives));
+    next.append(labeled('Golpe da casa', buildSkillCard(world)));
+    const { list, count } = buildPassiveList(world);
+    next.append(labeled(`Na sacola desta run (${count})`, list));
 
     build.replaceWith(next);
     build = next;
@@ -220,9 +190,7 @@ export function createPauseOverlay(
       if (settingsOpen) closeSettingsView(false);
       root.hidden = true;
       // Botão focado não pode sobrar recebendo Espaço/Enter do jogo retomado.
-      if (document.activeElement instanceof HTMLElement && root.contains(document.activeElement)) {
-        document.activeElement.blur();
-      }
+      blurWithin(root);
     },
     closeSettings(): boolean {
       if (!visible || !settingsOpen) return false;
@@ -230,6 +198,47 @@ export function createPauseOverlay(
       return true;
     },
   };
+}
+
+/** Carta da habilidade equipada, com os números EFETIVOS de agora. */
+function buildSkillCard(world: World): HTMLElement {
+  const ability = ABILITY_DISPLAY[world.ability.kind];
+  const skill = el('div', 'pause-skill', null);
+  skill.append(
+    artIcon('pause-skill-icon', world.ability.kind, 'solto', ability.icon),
+    el('span', 'pause-skill-name', ability.label),
+    el(
+      'span',
+      'pause-skill-stats',
+      `dano ${formatNumber(world.stats.abilityDamage)} · ` +
+        `recarga ${formatNumber(world.stats.abilityCooldown)} s · ` +
+        `alcance ${formatNumber(world.stats.abilityRange)} u`,
+    ),
+  );
+  return skill;
+}
+
+/** Passivas da run (melhorias com efeito contínuo ou arma, stack > 0) e quantas são. */
+function buildPassiveList(world: World): { list: HTMLElement; count: number } {
+  const list = el('div', 'pause-passives', null);
+  let count = 0;
+  for (let i = 0; i < world.data.upgrades.length; i++) {
+    const stacks = world.upgradeStacks[i] ?? 0;
+    const def = world.data.upgrades[i]!;
+    if (stacks <= 0 || (def.effect === undefined && def.weapon === undefined)) continue;
+    count++;
+    const item = el('div', 'pause-passive', null);
+    const stackLabel = Number.isFinite(def.maxStacks) ? `×${stacks}/${def.maxStacks}` : `×${stacks}`;
+    item.append(
+      richSpan('pause-passive-head', `${def.name} ${stackLabel}`, [def.id, upgradeCategory(def), def.icon]),
+      el('span', 'pause-passive-line', def.effectLine),
+    );
+    list.append(item);
+  }
+  if (count === 0) {
+    list.append(el('p', 'pause-empty', 'Sacola vazia — sobe de nível que a oferta aparece.'));
+  }
+  return { list, count };
 }
 
 /** Botão de placar (classes do screenTheme) com rótulo + sublinha. */
@@ -247,11 +256,6 @@ function labeled(label: string, content: HTMLElement): HTMLElement {
   const wrap = el('div', 'pause-section', null);
   wrap.append(el('p', 'pause-section-label', label), content);
   return wrap;
-}
-
-/** Número com até 1 casa, vírgula pt-BR, sem zero à toa (8, 12,5). */
-function formatNumber(value: number): string {
-  return (Math.round(value * 10) / 10).toString().replace('.', ',');
 }
 
 /**

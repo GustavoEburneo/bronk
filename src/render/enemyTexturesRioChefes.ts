@@ -202,7 +202,7 @@ function dot(c: Ctx, color: string, x: number, y: number, radius: number): void 
 }
 
 /** Linha quebrada: pontos em pares x, y. */
-function line(c: Ctx, color: string, width: number, points: readonly number[]): void {
+function strokeFlatPath(c: Ctx, color: string, width: number, points: readonly number[]): void {
   c.strokeStyle = color;
   c.lineWidth = width;
   c.beginPath();
@@ -252,7 +252,7 @@ function strokes(
     const x = rnd() * w;
     const y = rnd() * h;
     const length = 0.5 + rnd();
-    line(c, colors[Math.floor(rnd() * colors.length)]!, width, [
+    strokeFlatPath(c, colors[Math.floor(rnd() * colors.length)]!, width, [
       x,
       y,
       x + dx * length + (rnd() - 0.5) * 3,
@@ -297,7 +297,7 @@ function paintWheel(c: Ctx, rnd: Rnd, s: number, hub: string | null, mud: string
   dot(c, '#26262c', s / 2, s / 2, s * 0.5);
   for (let i = 0; i < 12; i++) {
     const angle = (i / 12) * Math.PI * 2;
-    line(c, '#3d3d45', 3, [
+    strokeFlatPath(c, '#3d3d45', 3, [
       s / 2 + Math.cos(angle) * s * 0.34,
       s / 2 + Math.sin(angle) * s * 0.34,
       s / 2 + Math.cos(angle + 0.2) * s * 0.5,
@@ -343,15 +343,15 @@ export function createSaguiAtlas() {
     fill(c, '#c3d0de', w * 0.64, 0, w * 0.22, h * 0.6);
     strokes(c, rnd, ['#2f426c', '#7c9cd0', '#2a3a5c'], 70, w, h * 0.6, 0, 7);
     for (let y = 6; y < h * 0.45; y += 9) {
-      line(c, '#263657', 3, [w * 0.08, y, w * 0.25, y + 3, w * 0.42, y - 1]);
+      strokeFlatPath(c, '#263657', 3, [w * 0.08, y, w * 0.25, y + 3, w * 0.42, y - 1]);
     }
     // Sunga: vermelhão com friso branco, listra lateral e o laço do cordão.
     fill(c, '#ff3324', 0, h * 0.48, w, h * 0.52);
     fill(c, '#fff4e0', 0, h * 0.48, w, 3);
     for (const side of [0, 0.5]) fill(c, '#ffd61f', w * side - 4, h * 0.53, 8, h * 0.5);
     fill(c, '#ffd61f', w - 4, h * 0.53, 4, h * 0.5);
-    line(c, '#fff4e0', 2, [w * 0.72, h * 0.5, w * 0.7, h * 0.72]);
-    line(c, '#fff4e0', 2, [w * 0.77, h * 0.5, w * 0.8, h * 0.74]);
+    strokeFlatPath(c, '#fff4e0', 2, [w * 0.72, h * 0.5, w * 0.7, h * 0.72]);
+    strokeFlatPath(c, '#fff4e0', 2, [w * 0.77, h * 0.5, w * 0.8, h * 0.74]);
     dot(c, '#fff4e0', w * 0.745, h * 0.54, 2.5);
   });
 
@@ -392,12 +392,12 @@ export function createSaguiAtlas() {
     c.strokeStyle = '#c9720c';
     c.lineWidth = 2;
     for (let x = 3; x < w; x += 7) {
-      line(c, '#c9720c', 2, [x, 0, x + 1, 8]);
-      line(c, '#c9720c', 2, [x, h - 8, x + 1, h]);
+      strokeFlatPath(c, '#c9720c', 2, [x, 0, x + 1, 8]);
+      strokeFlatPath(c, '#c9720c', 2, [x, h - 8, x + 1, h]);
     }
     for (let y = 3; y < h; y += 7) {
-      line(c, '#c9720c', 2, [0, y, 8, y + 1]);
-      line(c, '#c9720c', 2, [w - 8, y, w, y + 1]);
+      strokeFlatPath(c, '#c9720c', 2, [0, y, 8, y + 1]);
+      strokeFlatPath(c, '#c9720c', 2, [w - 8, y, w, y + 1]);
     }
     // Recheio aparecendo na mordida (canto da frente, à direita).
     dot(c, '#8a2f1a', w * 0.84, h * 0.08, 20);
@@ -470,11 +470,11 @@ export function createBolaAtlas() {
       c.restore();
     }
     // Rasgo costurado a linha vermelha.
-    line(c, '#2b1414', 3, [w * 0.62, h * 0.2, w * 0.7, h * 0.34, w * 0.68, h * 0.48]);
+    strokeFlatPath(c, '#2b1414', 3, [w * 0.62, h * 0.2, w * 0.7, h * 0.34, w * 0.68, h * 0.48]);
     for (let i = 0; i < 5; i++) {
       const x = w * (0.625 + i * 0.014);
       const y = h * (0.22 + i * 0.058);
-      line(c, '#e0202a', 2, [x - 7, y + 3, x + 8, y - 3]);
+      strokeFlatPath(c, '#e0202a', 2, [x - 7, y + 3, x + 8, y - 3]);
     }
   });
 
@@ -632,12 +632,12 @@ export function createUrubuAtlas() {
     scallops(c, w, h * 0.45, ['#7a5cc4', '#2a1a56']);
     for (let x = 0; x < w; x += 10) {
       fill(c, x % 20 === 0 ? '#553a9e' : '#35206e', x, h * 0.45, 10, h * 0.55);
-      line(c, '#1c1040', 1.5, [x, h * 0.45, x + 2, h]);
+      strokeFlatPath(c, '#1c1040', 1.5, [x, h * 0.45, x + 2, h]);
     }
     // Penas de ponta brancas: a "janela" que tira a asa do borrão.
     for (let x = w * 0.62; x < w; x += 9) {
       fill(c, '#f6f1e2', x, h * 0.18, 9, h * 0.82);
-      line(c, '#8a7fa8', 1.5, [x, h * 0.18, x + 1, h]);
+      strokeFlatPath(c, '#8a7fa8', 1.5, [x, h * 0.18, x + 1, h]);
     }
     fill(c, '#c9c2d8', w * 0.62, h * 0.12, w * 0.38, 7);
   });
@@ -645,7 +645,7 @@ export function createUrubuAtlas() {
   // Cabeça + bico: y = 0 é a ponta do bico, embaixo a nuca.
   const head = atlas.paint(128, 0, 64, 64, (c, w, h) => {
     fill(c, '#9c2a3c', 0, 0, w, h);
-    for (let y = h * 0.5; y < h; y += 5) line(c, '#5e1626', 1.5, [0, y, w * 0.3, y + 2, w * 0.6, y - 1, w, y + 1]);
+    for (let y = h * 0.5; y < h; y += 5) strokeFlatPath(c, '#5e1626', 1.5, [0, y, w * 0.3, y + 2, w * 0.6, y - 1, w, y + 1]);
     speckle(c, rnd, ['#c9505c', '#6a1a2a'], 14, w, h, 1, 2.5);
     fill(c, '#e9d9a4', 0, 0, w, h * 0.42);
     fill(c, '#3b2c24', 0, 0, w, h * 0.22);
@@ -694,7 +694,7 @@ export function createBetoneiraAtlas() {
       const x = i * 128;
       poly(c, '#ff6a14', [x, 0, x + 52, 0, x + 52 + 256, h, x + 256, h]);
     }
-    for (let y = 32; y < h; y += 32) line(c, 'rgba(70, 60, 50, 0.5)', 2, [0, y, w, y]);
+    for (let y = 32; y < h; y += 32) strokeFlatPath(c, 'rgba(70, 60, 50, 0.5)', 2, [0, y, w, y]);
     speckle(c, rnd, ['#a8501c', '#8a3c14'], 18, w, h, 2, 6);
     // Pichação: bolhas de spray, tags e um coração torto.
     for (const [x, y, color] of [
@@ -754,8 +754,8 @@ export function createBetoneiraAtlas() {
     dot(c, '#a3a39a', w * 0.2, h * 0.58, 16);
     dot(c, '#c2c2b8', w * 0.18, h * 0.3, 5);
     drip(c, '#a3a39a', w * 0.12, h * 0.2, 6, 0);
-    line(c, '#ff2fa0', 5, [w * 0.29, h * 0.55, w * 0.35, h * 0.9]);
-    line(c, '#ff2fa0', 5, [w * 0.35, h * 0.55, w * 0.29, h * 0.9]);
+    strokeFlatPath(c, '#ff2fa0', 5, [w * 0.29, h * 0.55, w * 0.35, h * 0.9]);
+    strokeFlatPath(c, '#ff2fa0', 5, [w * 0.35, h * 0.55, w * 0.29, h * 0.9]);
     speckle(c, rnd, ['#a8501c'], 12, w, h, 2, 5);
   });
 
@@ -765,10 +765,10 @@ export function createBetoneiraAtlas() {
     fill(c, '#1e2a3a', w * 0.07, h * 0.08, w * 0.86, h * 0.5);
     fill(c, '#7fd6ee', w * 0.1, h * 0.12, w * 0.8, h * 0.42);
     fill(c, '#b6ecf8', w * 0.1, h * 0.12, w * 0.8, h * 0.08);
-    line(c, '#f4fdff', 1.5, [w * 0.6, h * 0.14, w * 0.68, h * 0.3, w * 0.62, h * 0.38, w * 0.74, h * 0.52]);
-    line(c, '#f4fdff', 1.5, [w * 0.68, h * 0.3, w * 0.84, h * 0.26]);
-    line(c, '#17131c', 3, [w * 0.2, h * 0.54, w * 0.42, h * 0.3]);
-    line(c, '#17131c', 3, [w * 0.55, h * 0.54, w * 0.86, h * 0.38]);
+    strokeFlatPath(c, '#f4fdff', 1.5, [w * 0.6, h * 0.14, w * 0.68, h * 0.3, w * 0.62, h * 0.38, w * 0.74, h * 0.52]);
+    strokeFlatPath(c, '#f4fdff', 1.5, [w * 0.68, h * 0.3, w * 0.84, h * 0.26]);
+    strokeFlatPath(c, '#17131c', 3, [w * 0.2, h * 0.54, w * 0.42, h * 0.3]);
+    strokeFlatPath(c, '#17131c', 3, [w * 0.55, h * 0.54, w * 0.86, h * 0.38]);
     for (const [x, length] of [
       [0.16, 0.26],
       [0.25, 0.4],
@@ -870,7 +870,7 @@ export function createCarroOvoAtlas() {
     speckle(c, rnd, ['#a8501c', '#c97a3a'], 26, w, h, 2, 6);
     // Massa plástica e risco de chave.
     fill(c, '#c9c2ae', w * 0.01, h * 0.72, w * 0.08, h * 0.14);
-    line(c, '#8a8474', 1.5, [w * 0.4, h * 0.7, w * 0.5, h * 0.76, w * 0.56, h * 0.72]);
+    strokeFlatPath(c, '#8a8474', 1.5, [w * 0.4, h * 0.7, w * 0.5, h * 0.76, w * 0.56, h * 0.72]);
   });
 
   // Cabine em pé: x dá a volta (para-brisa em 3/4, vidro de trás em 1/4).
@@ -889,9 +889,9 @@ export function createCarroOvoAtlas() {
       }
     }
     // Para-brisa (frente): trincado e com adesivo; limpador torto.
-    line(c, '#f4fdff', 1.5, [w * 0.7, h * 0.2, w * 0.74, h * 0.5, w * 0.72, h * 0.74]);
-    line(c, '#f4fdff', 1.5, [w * 0.74, h * 0.5, w * 0.8, h * 0.44]);
-    line(c, '#17131c', 2.5, [w * 0.67, h * 0.76, w * 0.76, h * 0.4]);
+    strokeFlatPath(c, '#f4fdff', 1.5, [w * 0.7, h * 0.2, w * 0.74, h * 0.5, w * 0.72, h * 0.74]);
+    strokeFlatPath(c, '#f4fdff', 1.5, [w * 0.74, h * 0.5, w * 0.8, h * 0.44]);
+    strokeFlatPath(c, '#17131c', 2.5, [w * 0.67, h * 0.76, w * 0.76, h * 0.4]);
     fill(c, '#ffe72e', w * 0.8, h * 0.56, w * 0.04, h * 0.16);
     speckle(c, rnd, ['#a8501c'], 10, w, h, 1.5, 4);
   });
@@ -900,8 +900,8 @@ export function createCarroOvoAtlas() {
   const roof = atlas.paint(256, 128, 96, 64, (c, w, h) => {
     fill(c, '#f6efd8', 0, 0, w, h);
     speckle(c, rnd, ['#a8501c', '#c97a3a', '#e6dcc0'], 22, w, h, 2, 7);
-    line(c, '#8a8474', 3, [w * 0.1, h * 0.2, w * 0.9, h * 0.22]);
-    line(c, '#8a8474', 3, [w * 0.1, h * 0.8, w * 0.9, h * 0.78]);
+    strokeFlatPath(c, '#8a8474', 3, [w * 0.1, h * 0.2, w * 0.9, h * 0.22]);
+    strokeFlatPath(c, '#8a8474', 3, [w * 0.1, h * 0.8, w * 0.9, h * 0.78]);
     dot(c, '#fffdf4', w * 0.3, h * 0.55, 12);
     dot(c, '#fffdf4', w * 0.4, h * 0.62, 9);
     dot(c, '#ffb400', w * 0.32, h * 0.55, 6);
@@ -1062,12 +1062,12 @@ export function createTrioAtlas() {
   // Palco visto de cima: tábua amarela, cabo, fita crepe em X e confete.
   const deck = atlas.paint(384, 0, 128, 128, (c, w, h) => {
     fill(c, '#ffd21e', 0, 0, w, h);
-    for (let x = 0; x < w; x += 16) line(c, '#c99a0a', 1.5, [x, 0, x + 1, h]);
-    line(c, '#17131c', 3, [w * 0.1, h * 0.9, w * 0.3, h * 0.5, w * 0.7, h * 0.6, w * 0.9, h * 0.15]);
-    line(c, '#f4f0e0', 5, [w * 0.4, h * 0.25, w * 0.6, h * 0.45]);
-    line(c, '#f4f0e0', 5, [w * 0.6, h * 0.25, w * 0.4, h * 0.45]);
+    for (let x = 0; x < w; x += 16) strokeFlatPath(c, '#c99a0a', 1.5, [x, 0, x + 1, h]);
+    strokeFlatPath(c, '#17131c', 3, [w * 0.1, h * 0.9, w * 0.3, h * 0.5, w * 0.7, h * 0.6, w * 0.9, h * 0.15]);
+    strokeFlatPath(c, '#f4f0e0', 5, [w * 0.4, h * 0.25, w * 0.6, h * 0.45]);
+    strokeFlatPath(c, '#f4f0e0', 5, [w * 0.6, h * 0.25, w * 0.4, h * 0.45]);
     fill(c, '#f4f0e0', w * 0.12, h * 0.14, 20, 26);
-    for (let y = 0; y < 4; y++) line(c, '#17131c', 1, [w * 0.14, h * 0.17 + y * 5, w * 0.25, h * 0.17 + y * 5]);
+    for (let y = 0; y < 4; y++) strokeFlatPath(c, '#17131c', 1, [w * 0.14, h * 0.17 + y * 5, w * 0.25, h * 0.17 + y * 5]);
     for (let i = 0; i < 80; i++) fill(c, party[Math.floor(rnd() * 5)]!, rnd() * w, rnd() * h, 3, 3);
   });
 

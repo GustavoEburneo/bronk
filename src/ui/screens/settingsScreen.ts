@@ -7,7 +7,13 @@
  */
 import type { GameSettings } from '../../meta/settingsStore';
 import { createSettingsSheet } from '../settingsSheet';
-import { el, injectScreenThemeOnce, blurWithin, type Screen } from './screenTheme';
+import {
+  blurWithin,
+  createScreenShell,
+  el,
+  injectScreenThemeOnce,
+  type Screen,
+} from './screenTheme';
 
 export function createSettingsScreen(
   parent: HTMLElement,
@@ -16,18 +22,12 @@ export function createSettingsScreen(
 ): Screen {
   injectScreenThemeOnce();
 
-  const root = document.createElement('section');
-  root.className = 'screen settings-screen';
-  root.setAttribute('aria-label', 'Configurações');
-  root.hidden = true;
-
-  const backButton = document.createElement('button');
-  backButton.type = 'button';
-  backButton.className = 'screen-back';
-  backButton.textContent = '← Voltar (Esc)';
-  backButton.addEventListener('click', () => onBack());
-
-  const title = el('h1', 'screen-title', 'Configurações');
+  const { root, backButton, title } = createScreenShell({
+    className: 'settings-screen',
+    ariaLabel: 'Configurações',
+    title: 'Configurações',
+    onBack: () => onBack(),
+  });
   const hint = el('p', 'screen-hint', 'Os ajustes valem na hora e ficam salvos neste navegador.');
 
   const sheet = createSettingsSheet(settings, 'settings');

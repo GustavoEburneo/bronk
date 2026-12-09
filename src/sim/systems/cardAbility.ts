@@ -1,3 +1,4 @@
+import { EPSILON } from '../../core/math';
 import { enemyRadius } from '../enemyRank';
 import type { World } from '../world';
 import type { AbilityDef } from '../../data/characters';
@@ -5,9 +6,6 @@ import { CARD_FLIGHT_TIMEOUT, PROJECTILE_HIT_COOLDOWN } from '../../data/charact
 import { EnemyState } from '../enemyState';
 import { CardPhase, allocCard, freeCard } from '../pool';
 import { applyAbilityHit, beginHitBatch, emitHitBatch } from '../combat';
-
-/** Guarda numérica contra normalizar vetor nulo; não é constante de jogo. */
-const MIN_AIM_DISTANCE = 1e-6;
 
 type CardsAbility = Extract<AbilityDef, { kind: 'cartas' }>;
 
@@ -73,7 +71,7 @@ export function updateCardAbility(world: World, dt: number): void {
       const toPlayerX = player.x - cards.posX[c]!;
       const toPlayerZ = player.z - cards.posZ[c]!;
       const dist = Math.hypot(toPlayerX, toPlayerZ);
-      if (dist > MIN_AIM_DISTANCE) {
+      if (dist > EPSILON) {
         cards.dirX[c] = toPlayerX / dist;
         cards.dirZ[c] = toPlayerZ / dist;
       }
@@ -127,8 +125,8 @@ function tryLaunchCard(world: World, ability: CardsAbility): boolean {
   const toTargetZ = enemies.posZ[targetIndex]! - player.z;
   const dist = Math.hypot(toTargetX, toTargetZ);
   // Alvo em cima do player: arremessa na direção do facing (sempre unitário).
-  const dirX = dist > MIN_AIM_DISTANCE ? toTargetX / dist : player.facingX;
-  const dirZ = dist > MIN_AIM_DISTANCE ? toTargetZ / dist : player.facingZ;
+  const dirX = dist > EPSILON ? toTargetX / dist : player.facingX;
+  const dirZ = dist > EPSILON ? toTargetZ / dist : player.facingZ;
 
   cards.posX[index] = player.x;
   cards.posZ[index] = player.z;

@@ -1,14 +1,17 @@
+import { mix } from '../core/math';
 import * as THREE from 'three';
 import type { GameData } from '../data/tables';
 import { SIM_DT } from '../data/tables';
 import type { World } from '../sim/world';
 import { EnemyState } from '../sim/enemyState';
 import { applyVertexSnap } from './retro';
-import { EnemyRank } from '../sim/enemyRank';
+import { EnemyRank, rankScale } from '../sim/enemyRank';
+import { INSTANCE_WHITE, prepareInstanceColors, prepareInstanceMatrices } from './instancing';
 import type { GroundHeightFn } from './terrain';
 import { addRigInstanceAttributes } from './enemyRig';
 import type { EnemyAnimStyle } from './enemyModels';
 import { createEnemyTypeModel, rigged } from './enemyModels';
+import { EYE_BLACK_HEX, EYE_WHITE_HEX } from './palette';
 
 export interface EnemyInstances {
   /** Um InstancedMesh POR TIPO de inimigo (TECH, "Render: um InstancedMesh POR TIPO"). */
@@ -73,12 +76,11 @@ const KIND_CHARGE = 2;
  */
 export function createEnemyInstances(data: GameData, ground: GroundHeightFn): EnemyInstances {
   const capacity = data.enemies.maxAlive;
-  const eliteScale = data.elite.scale;
 
   // Materiais dos olhos compartilhados entre os tipos. O dispose da cena é
   // idempotente (ver disposeHierarchy no renderer): compartilhar é seguro.
-  const eyeWhite = rigged(applyVertexSnap(new THREE.MeshLambertMaterial({ color: 0xf4f0e6 })));
-  const eyeBlack = rigged(applyVertexSnap(new THREE.MeshLambertMaterial({ color: 0x141414 })));
+  const eyeWhite = rigged(applyVertexSnap(new THREE.MeshLambertMaterial({ color: EYE_WHITE_HEX })));
+  const eyeBlack = rigged(applyVertexSnap(new THREE.MeshLambertMaterial({ color: EYE_BLACK_HEX })));
 
   const types = data.enemyTypes;
   const meshes: THREE.InstancedMesh[] = [];
@@ -91,34 +93,19 @@ export function createEnemyInstances(data: GameData, ground: GroundHeightFn): En
   const windups: number[] = [];
   const chargeTimes: number[] = [];
 
-  const white = new THREE.Color(1, 1, 1);
   for (const type of types) {
     const model = createEnemyTypeModel(type, eyeWhite, eyeBlack);
     const rigAttributes = addRigInstanceAttributes(model.geometry, capacity);
     const mesh = new THREE.InstancedMesh(model.geometry, model.material, capacity);
-    // A esfera envolvente é a da geometria base: sem isto, a horda inteira
-    // some quando essa esfera sai do frustum.
-    mesh.frustumCulled = false;
-    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     // Cor por instância (flash de hit): nasce branca (multiplicador neutro).
-    for (let i = 0; i < capacity; i++) mesh.setColorAt(i, white);
-    mesh.instanceColor!.setUsage(THREE.DynamicDrawUsage);
-
-    // Buffer nasce zerado: inicializa identidade uma vez. O update reescreve
-    // sempre os mesmos 12 elementos (rotação × escala + translação); a última
-    // linha permanece a da identidade.
-    const matrices = mesh.instanceMatrix.array as Float32Array;
-    for (let i = 0; i < capacity; i++) {
-      const offset = i * 16;
-      matrices[offset] = 1;
-      matrices[offset + 5] = 1;
-      matrices[offset + 10] = 1;
-      matrices[offset + 15] = 1;
-    }
+    const colors = prepareInstanceColors(mesh, capacity, INSTANCE_WHITE);
+    // Nasce na identidade. O update reescreve sempre os mesmos 12 elementos
+    // (rotação × escala + translação); a última linha permanece a da identidade.
+    const matrices = prepareInstanceMatrices(mesh, capacity);
 
     meshes.push(mesh);
     matricesPerType.push(matrices);
-    colorsPerType.push(mesh.instanceColor!.array as Float32Array);
+    colorsPerType.push(colors);
     animPerType.push(rigAttributes.anim);
     clockPerType.push(rigAttributes.clock);
     styles.push(model.style);
@@ -138,8 +125,8 @@ export function createEnemyInstances(data: GameData, ground: GroundHeightFn): En
     update(world: World, alpha: number): void {
       const enemies = world.enemies;
       const player = world.player;
-      const playerX = player.prevX + (player.x - player.prevX) * alpha;
-      const playerZ = player.prevZ + (player.z - player.prevZ) * alpha;
+      const playerX = mix(player.prevX, player.x, alpha);
+      const playerZ = mix(player.prevZ, player.z, alpha);
       const playerRadius = world.stats.playerRadius;
       // O render desenha "atrás" do tick atual: tempos da sim voltam essa fração.
       const back = (1 - alpha) * SIM_DT;
@@ -160,16 +147,12 @@ export function createEnemyInstances(data: GameData, ground: GroundHeightFn): En
         const t = Math.max(0, enemies.stateTime[i]! - back);
 
         // Elite/mini-chefe: o corpo acompanha o raio efetivo da sim.
-        let scale = 1;
-        if (rank === EnemyRank.Elite) scale = eliteScale;
-        else if (rank === EnemyRank.MiniBoss && world.miniBossConfig !== null) {
-          scale = world.miniBossConfig.scale;
-        }
+        let scale = rankScale(world, rank);
         /** Raio visual: a régua de todo deslocamento do corpo. */
         const reach = type.radius * scale;
 
-        const x = enemies.prevX[i]! + (enemies.posX[i]! - enemies.prevX[i]!) * alpha;
-        const z = enemies.prevZ[i]! + (enemies.posZ[i]! - enemies.prevZ[i]!) * alpha;
+        const x = mix(enemies.prevX[i]!, enemies.posX[i]!, alpha);
+        const z = mix(enemies.prevZ[i]!, enemies.posZ[i]!, alpha);
 
         // Vetor unitário até o jogador (bote e recuo de dano usam os dois sentidos).
         const dx = playerX - x;

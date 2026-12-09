@@ -57,60 +57,7 @@ export interface MapDef {
   explosives?: { x: number; z: number }[];
   /** Veículo que atravessa a arena (2026-12-03, "a cidade participa"). */
   hazard?: HazardDef;
-  /**
-   * "Caiu do Caminhão" (2026-12-04). DESLIGADO em 2026-12-07: nenhum mapa
-   * oficial declara entrega — a arma nova voltou ao Panfleto.
-   */
-  delivery?: DeliveryDef;
 }
-
-/**
- * "Caiu do Caminhão" (2026-12-04): nos horários `atSec` um caminhão passa
- * perto do jogador (sem ferir ninguém) e derruba `crateCount` caixotes
- * abertos. Encostar num leva o conteúdo e os outros somem; ninguém pegou em
- * `crateLifeSec`, "o povo levou". Regras em `sim/systems/delivery.ts`.
- */
-export interface DeliveryDef {
-  /** Horários das entregas (s), crescentes e antes do chefe. */
-  atSec: number[];
-  /** Aviso antes de o caminhão entrar (s): faixa no chão e buzina. */
-  warnSec: number;
-  /** Velocidade (u/s) e comprimento (u) do caminhão. */
-  speed: number;
-  length: number;
-  /** Meia-largura da faixa pintada no aviso (u; só apresentação). */
-  laneHalfWidth: number;
-  /** Quanto o caminhão corre antes e depois do ponto de entrega (u). */
-  runway: number;
-  /** Distância da faixa ao jogador no momento do aviso (u): é preciso ir buscar. */
-  laneOffset: number;
-  /** Caixotes por entrega e o espaço entre eles ao longo da faixa (u). */
-  crateCount: number;
-  crateSpacing: number;
-  /** Tempo que os caixotes ficam no chão (s). */
-  crateLifeSec: number;
-}
-
-/**
- * Entregas em 1:15, 3:30 e 6:45 — longe dos elites (2/4/6/8 min), do
- * mini-chefe (5:00) e do chefe (10:00). Três entregas = três vagas de arma.
- * Hipótese: calibrar por playtest.
- *
- * DESLIGADO em 2026-12-07 (arma nova voltou ao Panfleto): nenhum mapa usa
- * esta base; ela fica exportada para os testes do sistema dormente.
- */
-export const DELIVERY_BASE: DeliveryDef = {
-  atSec: [75, 210, 405],
-  warnSec: 2,
-  speed: 30,
-  length: 7,
-  laneHalfWidth: 1.5,
-  runway: 45,
-  laneOffset: 6,
-  crateCount: 3,
-  crateSpacing: 5,
-  crateLifeSec: 25,
-};
 
 export interface HazardDef {
   /** Visual do veículo (ramo em `render/hazardView.ts`). */
@@ -198,8 +145,18 @@ export interface BossDef {
 
 /** Horários dos elites (2:00, 4:00, 6:00, 8:00) — iguais nos três mapas. */
 const ELITE_TIMES = [120, 240, 360, 480];
-/** Chefe aos 10:00 (hipótese: raspadinhas e contratos levam a run até lá). */
-const BOSS_AT_SEC = 600;
+/**
+ * Números comuns aos chefes: entram aos 10:00 (hipótese: raspadinhas e
+ * contratos levam a run até lá). Cada mapa informa só o tipo, quem ele convoca
+ * e a que distância.
+ */
+const BOSS_BASE = {
+  atSec: 600,
+  summonCount: 8,
+  summonEverySec: 10,
+  spawnRateMult: 0.5,
+  victoryBananas: 15,
+} as const;
 
 export const mapTable: MapDef[] = [
   {
@@ -219,13 +176,9 @@ export const mapTable: MapDef[] = [
     hazard: { vehicle: 'onibus', name: 'Ônibus Lotado', icon: '🚌', ...HAZARD_BASE },
     boss: {
       typeId: 'betoneira',
-      atSec: BOSS_AT_SEC,
       summonTypeId: 'rato',
-      summonCount: 8,
-      summonEverySec: 10,
       summonRadius: 5,
-      spawnRateMult: 0.5,
-      victoryBananas: 15,
+      ...BOSS_BASE,
     },
   },
   {
@@ -246,13 +199,9 @@ export const mapTable: MapDef[] = [
     hazard: { vehicle: 'frutas', name: 'Caminhão de Frutas', icon: '🚚', ...HAZARD_BASE },
     boss: {
       typeId: 'carroovo',
-      atSec: BOSS_AT_SEC,
       summonTypeId: 'galinha',
-      summonCount: 8,
-      summonEverySec: 10,
       summonRadius: 5,
-      spawnRateMult: 0.5,
-      victoryBananas: 15,
+      ...BOSS_BASE,
     },
   },
   {
@@ -277,13 +226,9 @@ export const mapTable: MapDef[] = [
     hazard: { vehicle: 'mudanca', name: 'Caminhão de Mudança', icon: '🚛', ...HAZARD_BASE },
     boss: {
       typeId: 'trio',
-      atSec: BOSS_AT_SEC,
       summonTypeId: 'sagui',
-      summonCount: 8,
-      summonEverySec: 10,
       summonRadius: 6,
-      spawnRateMult: 0.5,
-      victoryBananas: 15,
+      ...BOSS_BASE,
     },
   },
   { id: 'laje', name: 'Festa na Laje', playable: false, arena: { halfSize: 60 } },

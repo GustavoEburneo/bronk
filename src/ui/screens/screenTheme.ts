@@ -26,6 +26,12 @@
  * canvas, então o texto fica nítido independente da resolução do render.
  */
 
+import { el, hasModifier, injectStyleOnce } from '../dom';
+
+// Os helpers de DOM moram em `src/ui/dom.ts`; reexportados aqui porque as
+// telas importam o tema e os helpers do mesmo lugar.
+export { blurWithin, el, hasModifier, injectStyleOnce } from '../dom';
+
 /** Contrato mínimo de uma tela de menu (ver TECH, "Estado de aplicação"). */
 export interface Screen {
   show(): void;
@@ -40,40 +46,59 @@ export interface Screen {
  */
 export const INPUT_GUARD_MS = 250;
 
-/** Cria elemento com classe e texto. Sempre textContent: nada entra como HTML. */
-export function el(tag: string, className: string, text: string | null): HTMLElement {
-  const node = document.createElement(tag);
-  node.className = className;
-  if (text !== null) node.textContent = text;
-  return node;
-}
-
-/** Injeta um bloco de CSS uma única vez, identificado por `id`. */
-export function injectStyleOnce(id: string, css: string): void {
-  if (document.getElementById(id) !== null) return;
-  const style = document.createElement('style');
-  style.id = id;
-  style.textContent = css;
-  document.head.append(style);
-}
-
 /** Injeta o tema (classes compartilhadas do placar) uma vez. */
 export function injectScreenThemeOnce(): void {
   injectStyleOnce('screen-theme-style', THEME_CSS);
 }
 
-/**
- * Tira o foco de dentro de `root`: botão focado numa tela escondida seguiria
- * recebendo Enter/Espaço (e o jogo usa essas teclas).
- */
-export function blurWithin(root: HTMLElement): void {
-  const active = document.activeElement;
-  if (active instanceof HTMLElement && root.contains(active)) active.blur();
+/** Peças que toda tela de menu com "Voltar" tem. Quem cria decide a ordem no DOM. */
+export interface ScreenShell {
+  /** `<section class="screen …">`, nasce escondida. */
+  root: HTMLElement;
+  backButton: HTMLButtonElement;
+  title: HTMLElement;
 }
 
-/** Tecla com modificador não é atalho de tela. */
-export function hasModifier(event: KeyboardEvent): boolean {
-  return event.ctrlKey || event.altKey || event.metaKey;
+/**
+ * Esqueleto comum das telas de menu: raiz, botão "← Voltar (Esc)" e título.
+ * NÃO anexa nada — cada tela monta a própria ordem com `root.append(...)`.
+ */
+export function createScreenShell(options: {
+  /** Classe própria da tela (entra depois de `screen`). */
+  className: string;
+  ariaLabel: string;
+  title: string;
+  onBack: () => void;
+}): ScreenShell {
+  const root = document.createElement('section');
+  root.className = `screen ${options.className}`;
+  root.setAttribute('aria-label', options.ariaLabel);
+  root.hidden = true;
+
+  const backButton = document.createElement('button');
+  backButton.type = 'button';
+  backButton.className = 'screen-back';
+  backButton.textContent = '← Voltar (Esc)';
+  backButton.addEventListener('click', () => options.onBack());
+
+  return { root, backButton, title: el('h1', 'screen-title', options.title) };
+}
+
+/** Linha de aviso da tela: leitores de tela anunciam a mudança (aria-live). */
+export function createStatusLine(): HTMLElement {
+  const status = el('p', 'screen-status', '');
+  status.setAttribute('role', 'status');
+  status.setAttribute('aria-live', 'polite');
+  return status;
+}
+
+/** Feedback de "negado": escreve o motivo em `status` e balança o card. */
+export function denyCard(card: HTMLElement, status: HTMLElement, message: string): void {
+  status.textContent = message;
+  // Reinicia a animação de balanço mesmo em cliques seguidos.
+  card.classList.remove('denied');
+  void card.offsetWidth;
+  card.classList.add('denied');
 }
 
 /**
@@ -89,6 +114,18 @@ export function swallowEnterRepeat(event: KeyboardEvent): boolean {
 }
 
 /**
+ * Registra, para uma tela, o corte de Enter repetido: enquanto `isVisible()`
+ * for verdadeiro, repetição de Enter sem modificador não vira clique. O
+ * listener vive enquanto o app viver (as telas são criadas uma única vez).
+ */
+export function guardEnterRepeat(isVisible: () => boolean): void {
+  window.addEventListener('keydown', (event) => {
+    if (!isVisible() || hasModifier(event)) return;
+    swallowEnterRepeat(event);
+  });
+}
+
+/**
  * Breakpoint compacto compartilhado (janela estreita OU baixa, ex.: 800×500).
  * Os módulos interpolam `@media ${MEDIA_COMPACT} { ... }` — o valor para de
  * derivar entre os arquivos. Exceções documentadas nos próprios módulos:
@@ -96,6 +133,37 @@ export function swallowEnterRepeat(event: KeyboardEvent): boolean {
  * o álbum tem a dobra extra de 900px.
  */
 export const MEDIA_COMPACT = '(max-width: 640px), (max-height: 560px)';
+
+/** Letreiro de oferta: declarações comuns de `.sb-title` e `.screen-title`. */
+const POSTER_TITLE_DECLARATIONS = `  margin: 0;
+  position: relative;
+  padding: 8px 30px 10px;
+  font-size: clamp(30px, 5.6vw, 52px);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  line-height: 1.05;
+  color: var(--ui-ink);
+  background: var(--ui-yellow);
+  border: var(--ui-line) solid var(--ui-edge);
+  border-radius: var(--ui-wobble);
+  box-shadow: 7px 7px 0 0 var(--ui-red);
+  transform: rotate(-1.6deg);
+  animation: sb-slide-in 260ms cubic-bezier(0.2, 1.5, 0.4, 1);
+`;
+
+/** Botão de cartaz: declarações comuns de `.sb-btn` e dos botões de painel. */
+const POSTER_BUTTON_DECLARATIONS = `  font: inherit;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--ui-text);
+  background: var(--ui-panel);
+  border: var(--ui-line) solid var(--ui-edge);
+  box-shadow: var(--ui-off) var(--ui-yellow);
+  border-radius: var(--ui-wobble);
+  cursor: pointer;
+`;
 
 const THEME_CSS = `
 /* ===== Vocabulário "lambe-lambe de mercadinho" (compartilhado por telas, HUD
@@ -122,91 +190,21 @@ const THEME_CSS = `
   opacity: 0.9;
   pointer-events: none;
 }
-.sb-green { box-shadow: var(--ui-off) var(--ui-green); }
-.sb-blue { box-shadow: var(--ui-off) var(--ui-blue); }
 /* Folha mais "descolada" do muro: o fora-de-registro cresce. */
 .sb-raised { box-shadow: 8px 8px 0 0 var(--ui-ink); }
 
 /* Letreiro de oferta (título de tela/overlay): faixa amarela torta, letra de
    cartaz e vermelho fora de registro. Entra "colada com um tapa". */
 .sb-title {
-  margin: 0;
-  position: relative;
-  padding: 8px 30px 10px;
-  font-size: clamp(30px, 5.6vw, 52px);
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
-  line-height: 1.05;
-  color: var(--ui-ink);
-  background: var(--ui-yellow);
-  border: var(--ui-line) solid var(--ui-edge);
-  border-radius: var(--ui-wobble);
-  box-shadow: 7px 7px 0 0 var(--ui-red);
-  transform: rotate(-1.6deg);
-  animation: sb-slide-in 260ms cubic-bezier(0.2, 1.5, 0.4, 1);
-}
+${POSTER_TITLE_DECLARATIONS}}
 @keyframes sb-slide-in {
   from { transform: rotate(-7deg) scale(1.25); opacity: 0; }
-}
-
-/* Etiqueta de preço: aviso/nota curta — amarelo com tinta escura. */
-.sb-chip {
-  padding: 4px 14px 5px;
-  background: var(--ui-yellow);
-  color: var(--ui-ink);
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
-  border: 2px solid var(--ui-edge);
-  border-radius: 3px 9px 4px 8px;
-  transform: rotate(-0.8deg);
-}
-
-/* Plaquinha preta de giz: "EM BREVE", "ESGOTADO"… */
-.sb-stamp {
-  padding: 4px 10px;
-  background: var(--ui-led-bg);
-  color: var(--ui-led);
-  border: var(--ui-line) solid var(--ui-edge);
-  font-size: 13px;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-}
-
-/* Splash de oferta: selo torto ("ÚLTIMA CHANCE!", "É ESSE!"). */
-.sb-flag {
-  padding: 4px 12px;
-  background: var(--ui-red);
-  color: #fff;
-  font-size: 12px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  border: 2px solid var(--ui-edge);
-  border-radius: 9px 3px 8px 4px;
-  transform: rotate(3deg);
-}
-.sb-flag-green {
-  background: var(--ui-green);
-  color: #fff;
 }
 
 /* Botão de cartaz: caixa alta, papel com cor fora de registro. No hover a
    folha "descola" (sobe e a sombra cresce); no clique, gruda de volta. */
 .sb-btn {
-  font: inherit;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--ui-text);
-  background: var(--ui-panel);
-  border: var(--ui-line) solid var(--ui-edge);
-  box-shadow: var(--ui-off) var(--ui-yellow);
-  border-radius: var(--ui-wobble);
-  cursor: pointer;
-}
+${POSTER_BUTTON_DECLARATIONS}}
 .sb-btn:hover {
   background: var(--ui-panel-hover);
   transform: translate(-2px, -2px) rotate(-0.6deg);
@@ -278,22 +276,7 @@ const THEME_CSS = `
 
 /* Título de tela = letreiro de oferta (mesma receita do .sb-title). */
 .screen-title {
-  margin: 0;
-  position: relative;
-  padding: 8px 30px 10px;
-  font-size: clamp(30px, 5.6vw, 52px);
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
-  line-height: 1.05;
-  color: var(--ui-ink);
-  background: var(--ui-yellow);
-  border: var(--ui-line) solid var(--ui-edge);
-  border-radius: var(--ui-wobble);
-  box-shadow: 7px 7px 0 0 var(--ui-red);
-  transform: rotate(-1.6deg);
-  animation: sb-slide-in 260ms cubic-bezier(0.2, 1.5, 0.4, 1);
-}
+${POSTER_TITLE_DECLARATIONS}}
 
 .screen-hint { margin: 0; font-size: 17px; font-weight: 600; color: var(--ui-text); }
 
@@ -402,9 +385,7 @@ const THEME_CSS = `
   position: absolute;
   top: -10px;
   right: -8px;
-  padding: 4px 20px 4px 10px;
   background: var(--ui-green);
-  color: var(--ui-text);
   font-size: 13px;
   font-weight: 700;
   text-transform: uppercase;
@@ -447,17 +428,7 @@ const THEME_CSS = `
 /* Botões de painel (CONFIRMAR/Voltar): botão de cartaz. */
 .screen-primary,
 .screen-back {
-  font: inherit;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--ui-text);
-  background: var(--ui-panel);
-  border: var(--ui-line) solid var(--ui-edge);
-  box-shadow: var(--ui-off) var(--ui-yellow);
-  border-radius: var(--ui-wobble);
-  cursor: pointer;
-}
+${POSTER_BUTTON_DECLARATIONS}}
 .screen-primary:hover,
 .screen-back:hover {
   background: var(--ui-panel-hover);

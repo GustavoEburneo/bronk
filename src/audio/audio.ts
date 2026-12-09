@@ -17,9 +17,6 @@ import {
   playEnemyDeath,
   playExplosion,
   playHorn,
-  playDeliveryHorn,
-  playCrateTaken,
-  playCrateLost,
   playLevelUp,
   playOrb,
   playPhoneAnswer,
@@ -145,6 +142,9 @@ const WEAPON_MIN_INTERVAL = 0.09;
 /** O pião acerta o tempo todo: o tique dele é bem mais espaçado. */
 const WEAPON_TOP_MIN_INTERVAL = 0.22;
 
+/** Quantos tipos de efeito de arma existem (dimensiona o throttle por tipo). */
+const WEAPON_FX_KIND_COUNT = Object.keys(WeaponFxKind).length;
+
 /** Som de um efeito de arma de run (`WeaponFxKind`). */
 function playWeaponFx(sfx: SfxContext, kind: number): void {
   switch (kind) {
@@ -187,13 +187,14 @@ export function createAudio(): GameAudio {
   let musicBus: GainNode | null = null;
   let music: Music | null = null;
   let noiseBuffer: AudioBuffer | null = null;
+  let sfxContext: SfxContext | null = null;
   let masterVolume = 1;
   let musicVolume = 1;
   let orbStep = 0;
   let lastOrbAt = Number.NEGATIVE_INFINITY;
   let lastDeathAt = Number.NEGATIVE_INFINITY;
   /** Último toque de cada som de arma (índice = `WeaponFxKind`), em s reais. */
-  const lastWeaponAt = new Float64Array(8).fill(Number.NEGATIVE_INFINITY);
+  const lastWeaponAt = new Float64Array(WEAPON_FX_KIND_COUNT).fill(Number.NEGATIVE_INFINITY);
   let disposed = false;
   let lastBaseFreq = 0;
 
@@ -238,7 +239,16 @@ export function createAudio(): GameAudio {
   function readySfx(): SfxContext | null {
     if (ctx === null || sfxBus === null || noiseBuffer === null) return null;
     if (ctx.state !== 'running') return null; // suspenso: agendar soaria atrasado
-    return { ctx, out: sfxBus, noise: noiseBuffer, voices };
+    // Reaproveita o mesmo objeto enquanto o contexto for o mesmo (roda todo frame).
+    const stale =
+      sfxContext === null ||
+      sfxContext.ctx !== ctx ||
+      sfxContext.out !== sfxBus ||
+      sfxContext.noise !== noiseBuffer;
+    if (stale) {
+      sfxContext = { ctx, out: sfxBus, noise: noiseBuffer, voices };
+    }
+    return sfxContext;
   }
 
   /** Toca protegendo o frame: falha de síntese degrada para silêncio. */
@@ -281,7 +291,7 @@ export function createAudio(): GameAudio {
     return freq;
   }
 
-  function playToc(context: AudioContext, out: GainNode, noise: AudioBuffer, hit: HitPlayback): void {
+  function playToc(context: AudioContext, out: AudioNode, noise: AudioBuffer, hit: HitPlayback): void {
     let pitchMult = 1;
     let gainMult = 1;
     if (hit.critCount > 0) {
@@ -356,7 +366,7 @@ export function createAudio(): GameAudio {
 
       for (const hit of hits) {
         if (voices.size >= MAX_SFX_VOICES) break; // teto: descarta, nunca enfileira
-        safely(() => playToc(sfx.ctx, sfx.out as GainNode, sfx.noise, hit));
+        safely(() => playToc(sfx.ctx, sfx.out, sfx.noise, hit));
       }
 
       const { signals } = frame;
@@ -391,9 +401,6 @@ export function createAudio(): GameAudio {
       if (signals.orelhoesRinging > 0) safely(() => playPhoneRing(sfx));
       if (signals.orelhoesAnswered > 0) safely(() => playPhoneAnswer(sfx));
       if (signals.hazardWarnings > 0) safely(() => playHorn(sfx));
-      if (signals.deliveryWarnings > 0) safely(() => playDeliveryHorn(sfx));
-      if (signals.cratesTaken > 0) safely(() => playCrateTaken(sfx));
-      if (signals.deliveriesExpired > 0) safely(() => playCrateLost(sfx));
       if (signals.scratchCards > 0) safely(() => playCardDrop(sfx));
       if (signals.contractsWon > 0) safely(() => playContractWon(sfx));
       if (signals.contractsLost > 0) safely(() => playContractLost(sfx));
@@ -423,8 +430,12 @@ export function createAudio(): GameAudio {
         const horde = Math.min(1, world.enemies.count / MUSIC_FULL_HORDE);
         const combo = Math.min(1, frame.combo / MUSIC_FULL_COMBO);
         music.setIntensity(horde * 0.75 + combo * 0.25);
-        const activeMusic = music;
-        safely(() => activeMusic.update());
+        // try direto (sem `safely`): este trecho roda todo frame, sem closure.
+        try {
+          music.update();
+        } catch {
+          // falha de síntese degrada para silêncio
+        }
       }
     },
 

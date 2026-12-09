@@ -243,7 +243,7 @@ export function createAccountScreen(parent: HTMLElement, account: Account, onBac
   };
 }
 
-/** Peças do tema "placar": painel escuro, barra lateral, campos retos. */
+/** Peças da tela de conta sobre o papel claro do tema (`.sb-panel`): campos retos. */
 const ACCOUNT_CSS = `
 .account-panel {
   display: flex;

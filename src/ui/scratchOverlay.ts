@@ -6,6 +6,8 @@ import {
   INPUT_GUARD_MS,
   MEDIA_COMPACT,
 } from './screens/screenTheme';
+import { blurWithin } from './dom';
+import { DECISION_TITLE_DECLARATIONS, decisionOverlayRootCss } from './overlayStyles';
 import { artIcon, setRichText, upgradeCategory } from './itemArt';
 
 /**
@@ -218,9 +220,7 @@ export function createScratchOverlay(onClaim: () => void): ScratchOverlay {
     grid.replaceChildren();
     root.hidden = true;
     // Botão focado não pode sobrar recebendo Espaço/Enter do jogo retomado.
-    if (document.activeElement instanceof HTMLElement && root.contains(document.activeElement)) {
-      document.activeElement.blur();
-    }
+    blurWithin(root);
   }
 
   return {
@@ -244,39 +244,10 @@ export function createScratchOverlay(onClaim: () => void): ScratchOverlay {
 }
 
 const OVERLAY_CSS = `
-#scratch-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 10;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: var(--ui-gap);
-  padding: calc(var(--ui-gap) * 1.5);
-  overflow: auto;
-  background: var(--ui-halftone) 0 0 / 7px 7px, var(--ui-veil);
-  color: var(--ui-text);
-  font-weight: 500;
-  text-align: center;
-}
-#scratch-overlay[hidden] { display: none; }
-
+${decisionOverlayRootCss('scratch-overlay')}
 .scratch-title {
   margin: 0;
-  padding: 10px 28px 12px;
-  font-size: clamp(24px, 5vw, 42px);
-  font-weight: 700;
-  font-style: italic;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  line-height: 1.05;
-  background: var(--ui-panel);
-  border: var(--ui-line) solid var(--ui-edge);
-  box-shadow: var(--ui-off) var(--ui-yellow);
-  border-radius: var(--ui-wobble);
-  animation: sb-slide-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
-}
+${DECISION_TITLE_DECLARATIONS}}
 .scratch-hint { margin: 0; font-size: 16px; color: var(--ui-text-dim); }
 
 .scratch-grid {

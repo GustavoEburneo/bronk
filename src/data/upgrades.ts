@@ -13,6 +13,7 @@
  * capivara, cartas do carteiro, fumaça do churrasqueiro) — decisão do GDD de
  * 2026-11-17: pool único, textos genéricos, iguais para todos os personagens.
  */
+import { clamp } from '../core/math';
 import type { GameData } from './tables';
 import type { CharacterDef } from './characters';
 import type { WeaponDef } from './weapons';
@@ -437,5 +438,5 @@ export function effectiveStatValue(
   }
 
   const value = baseStatValue(data, character, stat) * (1 + percent) + flat;
-  return value < min ? min : value > max ? max : value;
+  return clamp(value, min, max);
 }

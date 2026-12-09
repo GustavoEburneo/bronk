@@ -1,3 +1,4 @@
+import { percentLabel, plural } from '../format';
 import { gameData } from '../../data/tables';
 import type { MasteryBlock, MetaStore } from '../../meta/metaStore';
 import { el, injectStyleOnce, MEDIA_COMPACT } from './screenTheme';
@@ -73,11 +74,11 @@ export function createMasteryPanel(parent: HTMLElement, meta: MetaStore): Master
 
     title.textContent = `🌳 Árvore de habilidades — ${character.name}`;
     levelLine.textContent = `Maestria nível ${status.level} · ${status.xpIntoLevel}/${status.xpToNext} XP para o próximo`;
-    xpFill.style.width = `${Math.round((status.xpIntoLevel / status.xpToNext) * 100)}%`;
+    xpFill.style.width = percentLabel(status.xpIntoLevel / status.xpToNext);
     points.textContent =
       status.pointsFree > 0
-        ? `⭐ ${status.pointsFree} ponto${status.pointsFree === 1 ? '' : 's'} para gastar`
-        : `Sem pontos livres (${status.pointsSpent} gasto${status.pointsSpent === 1 ? '' : 's'})`;
+        ? `⭐ ${status.pointsFree} ${plural(status.pointsFree, 'ponto')} para gastar`
+        : `Sem pontos livres (${status.pointsSpent} ${plural(status.pointsSpent, 'gasto')})`;
     points.classList.toggle('has', status.pointsFree > 0);
     resetButton.disabled = status.pointsSpent === 0;
 

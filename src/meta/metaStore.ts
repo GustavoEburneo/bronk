@@ -34,6 +34,8 @@ import { masteryLevelFor, masteryNodes, masteryXpForRun } from '../data/mastery'
 import type { StatSource } from '../data/upgrades';
 import type { MapDef } from '../data/maps';
 import { characterLock, mapLock } from '../data/unlocks';
+import type { KeyValueStorage } from './storage';
+import { readJsonRecord, resolveLocalStorage } from './storage';
 
 /** Chave versionada: mudança de formato incompatível = nova chave. Os campos
  * de 2026-11-19 (album/achievements/lifetime) são ADITIVOS: cofre antigo
@@ -41,7 +43,7 @@ import { characterLock, mapLock } from '../data/unlocks';
 export const META_STORAGE_KEY = 'bronk.meta.v1';
 
 /** Subconjunto de Storage usado (injetável nos testes). */
-export type MetaStorage = Pick<Storage, 'getItem' | 'setItem'>;
+export type MetaStorage = KeyValueStorage;
 
 /** Fechamento de UMA run (quem monta é o integrador, lendo o world). */
 export interface RunRecord {
@@ -280,152 +282,88 @@ export function createMetaStore(data: GameData, storage?: MetaStorage): MetaStor
     return index;
   }
 
-  /** Inteiro >= 0 a partir de valor desconhecido do storage; senão null. */
-  function sanitizeCount(value: unknown): number | null {
-    if (typeof value !== 'number' || !Number.isFinite(value)) return null;
-    return Math.max(0, Math.floor(value));
-  }
-
   function load(): void {
     if (store === null) return;
-    let raw: string | null = null;
-    try {
-      raw = store.getItem(META_STORAGE_KEY);
-    } catch {
-      return; // storage inacessível: começa zerado, em memória
-    }
-    if (raw === null) return;
-
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(raw);
-    } catch {
-      return; // lixo gravado: ignora (a próxima escrita regrava são)
-    }
-    if (typeof parsed !== 'object' || parsed === null) return;
-    const record = parsed as Record<string, unknown>;
+    // Storage inacessível ou lixo gravado: começa zerado, em memória.
+    const record = readJsonRecord(store, META_STORAGE_KEY);
+    if (record === null) return;
 
     const rawBananas = sanitizeCount(record['bananas']);
     if (rawBananas !== null) bananas = rawBananas;
 
-    const rawRanks = record['talentRanks'];
-    if (typeof rawRanks === 'object' && rawRanks !== null) {
-      for (const [id, value] of Object.entries(rawRanks as Record<string, unknown>)) {
-        const index = data.talents.findIndex((def) => def.id === id);
-        if (index < 0) continue; // talento removido da tabela: rank cai
-        const count = sanitizeCount(value);
-        if (count === null) continue;
-        ranks[index] = Math.min(data.talents[index]!.maxRank, count);
-      }
-    }
+    // Talento removido da tabela: o rank cai. Tipo removido: as figurinhas caem.
+    readIdCountMap(record['talentRanks'], data.talents, (index, count) => {
+      ranks[index] = Math.min(data.talents[index]!.maxRank, count);
+    });
+    readIdCountMap(record['album'], data.enemyTypes, (index, count) => {
+      album[index] = count;
+    });
+    readKnownIdSet(record['achievements'], data.achievements, unlocked);
 
-    const rawAlbum = record['album'];
-    if (typeof rawAlbum === 'object' && rawAlbum !== null) {
-      for (const [id, value] of Object.entries(rawAlbum as Record<string, unknown>)) {
-        const index = data.enemyTypes.findIndex((def) => def.id === id);
-        if (index < 0) continue; // tipo removido da tabela: figurinhas caem
-        const count = sanitizeCount(value);
-        if (count === null) continue;
-        album[index] = count;
-      }
-    }
+    loadMapBests(record['mapBests']);
+    loadMastery(record['mastery']);
+    loadLifetime(record['lifetime']);
+  }
 
-    const rawAchievements = record['achievements'];
-    if (Array.isArray(rawAchievements)) {
-      for (const id of rawAchievements) {
-        if (typeof id !== 'string') continue;
-        if (!data.achievements.some((def) => def.id === id)) continue; // removida
-        unlocked.add(id);
-      }
+  function loadMapBests(rawBests: unknown): void {
+    const bests = asRecord(rawBests);
+    if (bests === null) return;
+    for (const [id, value] of Object.entries(bests)) {
+      if (!data.maps.some((def) => def.id === id)) continue;
+      const entry = asRecord(value);
+      if (entry === null) continue;
+      mapBests.set(id, {
+        timeSec: sanitizeCount(entry['timeSec']) ?? 0,
+        kills: sanitizeCount(entry['kills']) ?? 0,
+        level: sanitizeCount(entry['level']) ?? 0,
+        combo: sanitizeCount(entry['combo']) ?? 0,
+        wins: sanitizeCount(entry['wins']) ?? 0,
+        fastestWinSec: sanitizeCount(entry['fastestWinSec']) ?? 0,
+      });
     }
+  }
 
-    const rawBests = record['mapBests'];
-    if (typeof rawBests === 'object' && rawBests !== null) {
-      for (const [id, value] of Object.entries(rawBests as Record<string, unknown>)) {
-        if (!data.maps.some((def) => def.id === id)) continue;
-        if (typeof value !== 'object' || value === null) continue;
-        const entry = value as Record<string, unknown>;
-        mapBests.set(id, {
-          timeSec: sanitizeCount(entry['timeSec']) ?? 0,
-          kills: sanitizeCount(entry['kills']) ?? 0,
-          level: sanitizeCount(entry['level']) ?? 0,
-          combo: sanitizeCount(entry['combo']) ?? 0,
-          wins: sanitizeCount(entry['wins']) ?? 0,
-          fastestWinSec: sanitizeCount(entry['fastestWinSec']) ?? 0,
-        });
+  function loadMastery(rawMastery: unknown): void {
+    const saved = asRecord(rawMastery);
+    if (saved === null) return;
+    for (const [id, value] of Object.entries(saved)) {
+      if (!data.characters.some((def) => def.id === id)) continue;
+      const savedEntry = asRecord(value);
+      if (savedEntry === null) continue;
+      const entry = masteryEntry(id);
+      entry.xp = sanitizeCount(savedEntry['xp']) ?? 0;
+      const tree = treeOf(id);
+      const savedNodeRanks = asRecord(savedEntry['ranks']);
+      if (tree === null || savedNodeRanks === null) continue;
+      // Nunca mais pontos gastos do que o nível dá: cofre adulterado ou
+      // árvore rebalanceada perdem o excedente, na ordem da árvore.
+      let budget = masteryLevelFor(entry.xp).level - 1;
+      for (const node of masteryNodes(tree)) {
+        const count = sanitizeCount(savedNodeRanks[node.id]);
+        if (count === null || count === 0) continue;
+        const rank = Math.min(node.maxRank, count, budget);
+        if (rank > 0) entry.ranks.set(node.id, rank);
+        budget -= rank;
       }
     }
+  }
 
-    const rawMastery = record['mastery'];
-    if (typeof rawMastery === 'object' && rawMastery !== null) {
-      for (const [id, value] of Object.entries(rawMastery as Record<string, unknown>)) {
-        if (!data.characters.some((def) => def.id === id)) continue;
-        if (typeof value !== 'object' || value === null) continue;
-        const raw = value as Record<string, unknown>;
-        const entry = masteryEntry(id);
-        entry.xp = sanitizeCount(raw['xp']) ?? 0;
-        const tree = treeOf(id);
-        const rawNodeRanks = raw['ranks'];
-        if (tree !== null && typeof rawNodeRanks === 'object' && rawNodeRanks !== null) {
-          // Nunca mais pontos gastos do que o nível dá: cofre adulterado ou
-          // árvore rebalanceada perdem o excedente, na ordem da árvore.
-          let budget = masteryLevelFor(entry.xp).level - 1;
-          for (const node of masteryNodes(tree)) {
-            const count = sanitizeCount((rawNodeRanks as Record<string, unknown>)[node.id]);
-            if (count === null || count === 0) continue;
-            const rank = Math.min(node.maxRank, count, budget);
-            if (rank > 0) entry.ranks.set(node.id, rank);
-            budget -= rank;
-          }
-        }
-      }
-    }
-
-    const rawLifetime = record['lifetime'];
-    if (typeof rawLifetime === 'object' && rawLifetime !== null) {
-      const lt = rawLifetime as Record<string, unknown>;
-      lifetime.runs = sanitizeCount(lt['runs']) ?? 0;
-      lifetime.kills = sanitizeCount(lt['kills']) ?? 0;
-      lifetime.bananas = sanitizeCount(lt['bananas']) ?? 0;
-      lifetime.bestTimeSec = sanitizeCount(lt['bestTimeSec']) ?? 0;
-      lifetime.victories = sanitizeCount(lt['victories']) ?? 0;
-      lifetime.scratchCards = sanitizeCount(lt['scratchCards']) ?? 0;
-      lifetime.eliteKills = sanitizeCount(lt['eliteKills']) ?? 0;
-      const mapsWon = lt['mapsWon'];
-      if (Array.isArray(mapsWon)) {
-        for (const id of mapsWon) {
-          if (typeof id === 'string' && data.maps.some((def) => def.id === id)) {
-            lifetime.mapsWon.add(id);
-          }
-        }
-      }
-      const killsByType = lt['killsByType'];
-      if (typeof killsByType === 'object' && killsByType !== null) {
-        for (const [id, value] of Object.entries(killsByType as Record<string, unknown>)) {
-          const index = data.enemyTypes.findIndex((def) => def.id === id);
-          if (index < 0) continue;
-          const count = sanitizeCount(value);
-          if (count === null) continue;
-          lifetime.killsByType[index] = count;
-        }
-      }
-      const characters = lt['characters'];
-      if (Array.isArray(characters)) {
-        for (const id of characters) {
-          if (typeof id === 'string' && data.characters.some((def) => def.id === id)) {
-            lifetime.characters.add(id);
-          }
-        }
-      }
-      const maps = lt['maps'];
-      if (Array.isArray(maps)) {
-        for (const id of maps) {
-          if (typeof id === 'string' && data.maps.some((def) => def.id === id)) {
-            lifetime.maps.add(id);
-          }
-        }
-      }
-    }
+  function loadLifetime(rawLifetime: unknown): void {
+    const saved = asRecord(rawLifetime);
+    if (saved === null) return;
+    lifetime.runs = sanitizeCount(saved['runs']) ?? 0;
+    lifetime.kills = sanitizeCount(saved['kills']) ?? 0;
+    lifetime.bananas = sanitizeCount(saved['bananas']) ?? 0;
+    lifetime.bestTimeSec = sanitizeCount(saved['bestTimeSec']) ?? 0;
+    lifetime.victories = sanitizeCount(saved['victories']) ?? 0;
+    lifetime.scratchCards = sanitizeCount(saved['scratchCards']) ?? 0;
+    lifetime.eliteKills = sanitizeCount(saved['eliteKills']) ?? 0;
+    readKnownIdSet(saved['mapsWon'], data.maps, lifetime.mapsWon);
+    readIdCountMap(saved['killsByType'], data.enemyTypes, (index, count) => {
+      lifetime.killsByType[index] = count;
+    });
+    readKnownIdSet(saved['characters'], data.characters, lifetime.characters);
+    readKnownIdSet(saved['maps'], data.maps, lifetime.maps);
   }
 
   function save(): void {
@@ -767,14 +705,43 @@ export function createMetaStore(data: GameData, storage?: MetaStorage): MetaStor
   };
 }
 
+/** Inteiro >= 0 a partir de valor desconhecido do storage; senão null. */
+function sanitizeCount(value: unknown): number | null {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return null;
+  return Math.max(0, Math.floor(value));
+}
+
+/** Valor desconhecido do storage como objeto de campos; null se não for objeto. */
+function asRecord(value: unknown): Record<string, unknown> | null {
+  if (typeof value !== 'object' || value === null) return null;
+  return value as Record<string, unknown>;
+}
+
 /**
- * localStorage com o ACESSO guardado: em alguns navegadores só tocar na
- * propriedade lança (política de privacidade). null = sem persistência.
+ * Lê um mapa "id → contagem" do save e entrega cada par válido a `assign`,
+ * já com o ÍNDICE do id na tabela. Id que saiu da tabela e contagem inválida
+ * são ignorados.
  */
-export function resolveLocalStorage(): Storage | null {
-  try {
-    return window.localStorage;
-  } catch {
-    return null;
+function readIdCountMap(
+  raw: unknown,
+  table: readonly { id: string }[],
+  assign: (index: number, count: number) => void,
+): void {
+  const saved = asRecord(raw);
+  if (saved === null) return;
+  for (const [id, value] of Object.entries(saved)) {
+    const index = table.findIndex((def) => def.id === id);
+    if (index < 0) continue;
+    const count = sanitizeCount(value);
+    if (count === null) continue;
+    assign(index, count);
+  }
+}
+
+/** Lê uma lista de ids do save para `target`, mantendo só os que ainda existem na tabela. */
+function readKnownIdSet(raw: unknown, table: readonly { id: string }[], target: Set<string>): void {
+  if (!Array.isArray(raw)) return;
+  for (const id of raw) {
+    if (typeof id === 'string' && table.some((def) => def.id === id)) target.add(id);
   }
 }

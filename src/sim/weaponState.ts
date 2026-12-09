@@ -15,6 +15,9 @@ export const ShotKind = {
   Drop: 3,
 } as const;
 
+/** Um dos valores de `ShotKind`. */
+export type ShotKindId = (typeof ShotKind)[keyof typeof ShotKind];
+
 /**
  * Efeitos pontuais que a apresentação transforma em partícula e som. A sim
  * só ESCREVE no anel (`WeaponsState.fx`); render e áudio guardam o próprio
@@ -30,6 +33,9 @@ export const WeaponFxKind = {
   CocoImpact: 6,
   TopHit: 7,
 } as const;
+
+/** Um dos valores de `WeaponFxKind`. */
+export type WeaponFxKindId = (typeof WeaponFxKind)[keyof typeof WeaponFxKind];
 
 export const SHOT_CAPACITY = 48;
 export const WEAPON_FX_CAPACITY = 32;

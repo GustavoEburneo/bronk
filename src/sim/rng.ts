@@ -1,19 +1,36 @@
-/** Única fonte de aleatoriedade da simulação. `Math.random` é proibido em `src/sim`. */
-export interface Rng {
-  /** Próximo número pseudoaleatório em [0, 1). */
-  next(): number;
+/**
+ * Única fonte de aleatoriedade da simulação. `Math.random` é proibido em
+ * `src/sim`. O gerador em si mora em `src/core/rng.ts` (as tabelas de `data`
+ * usam o mesmo); aqui ficam os sorteios que só a simulação faz.
+ *
+ * ATENÇÃO: cada helper consome o RNG numa ordem fixa. Mudar essa ordem muda
+ * toda run com a mesma seed (determinism.test.ts).
+ */
+import type { Rng } from '../core/rng';
+
+export { mulberry32 } from '../core/rng';
+export type { Rng } from '../core/rng';
+
+/** Fisher–Yates completo, in-place: 1 sorteio por posição, da última à segunda. */
+export function shuffleInPlace(list: number[], rng: Rng): void {
+  for (let i = list.length - 1; i > 0; i--) {
+    const j = Math.floor(rng.next() * (i + 1));
+    const swap = list[i]!;
+    list[i] = list[j]!;
+    list[j] = swap;
+  }
 }
 
-/** PRNG mulberry32: determinístico por seed, rápido e sem dependências. */
-export function mulberry32(seed: number): Rng {
-  let state = seed >>> 0;
-  return {
-    next(): number {
-      state = (state + 0x6d2b79f5) >>> 0;
-      let t = state;
-      t = Math.imul(t ^ (t >>> 15), t | 1);
-      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    },
-  };
+/**
+ * Fisher–Yates parcial: sorteia `count` itens distintos para o começo da lista
+ * e a trunca nesse tamanho. 1 sorteio por item escolhido.
+ */
+export function drawInPlace(list: number[], count: number, rng: Rng): void {
+  for (let k = 0; k < count; k++) {
+    const j = k + Math.floor(rng.next() * (list.length - k));
+    const swap = list[k]!;
+    list[k] = list[j]!;
+    list[j] = swap;
+  }
+  list.length = count;
 }

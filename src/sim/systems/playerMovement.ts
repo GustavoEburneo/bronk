@@ -1,17 +1,10 @@
+import { JUMP_GRAVITY, JUMP_SPEED } from '../../data/rules';
 import type { World } from '../world';
 import type { InputFrame } from '../tick';
 import { pushOutOfObstacles, pushed } from '../obstacles';
 
-/** Velocidade inicial do pulo (u/s). Ápice = SPEED²/(2·GRAVITY) ≈ 2,1 u. */
-export const JUMP_SPEED = 9;
-/** Gravidade do pulo (u/s²). */
-const JUMP_GRAVITY = 19;
-/**
- * Altura (u) acima da qual o player passou "por cima" dos inimigos: o dano de
- * contato não acerta (contactDamage). Abaixo disso — subindo ou aterrissando —
- * o contato vale: pular não é invulnerabilidade, é janela de voo.
- */
-export const JUMP_CLEAR_HEIGHT = 0.8;
+// Reexport: o render e os testes leem as constantes do pulo por este módulo.
+export { JUMP_CLEAR_HEIGHT, JUMP_SPEED } from '../../data/rules';
 
 export function updatePlayerMovement(world: World, input: InputFrame, dt: number): void {
   const { player } = world;

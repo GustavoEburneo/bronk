@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { applyVertexSnap } from './retro';
 import type { RigSpec } from './enemyRig';
 import { applyEnemyRig, ensureRig, liftRigged, rig } from './enemyRig';
 
@@ -68,21 +67,12 @@ export interface EnemyTypeModel {
 /** Todo material de inimigo leva o rig (os atributos vêm da geometria). */
 export const rigged = applyEnemyRig;
 
-export function textured(map: THREE.Texture): THREE.Material {
-  return rigged(applyVertexSnap(new THREE.MeshLambertMaterial({ map })));
-}
-
-/** Material chapado (cor sólida com o snap de vértice do estilo). */
-export function flat(color: number): THREE.Material {
-  return rigged(applyVertexSnap(new THREE.MeshLambertMaterial({ color })));
-}
-
 // ---------------------------------------------------------------------------
 // Montagem
 // ---------------------------------------------------------------------------
 
 /** Mescla primitivas numa geometria só; null do merge é bug de construção. */
-export function mergeParts(parts: THREE.BufferGeometry[], useGroups = false): THREE.BufferGeometry {
+function mergeParts(parts: THREE.BufferGeometry[], useGroups = false): THREE.BufferGeometry {
   // O merge exige os mesmos atributos em todas: peça sem receita vira estática.
   for (const part of parts) ensureRig(part);
   const merged = mergeGeometries(parts, useGroups);
@@ -162,37 +152,6 @@ export function foot(
 }
 
 /**
- * Asa de pássaro (tábua aberta): bate em torno do ombro. `side` -1 esquerda,
- * +1 direita — as duas sobem juntas (ângulos espelhados).
- */
-export function wing(
-  r: number,
-  side: number,
-  flightY: number,
-  span: number,
-  depth: number,
-  offsetX: number,
-  dihedral: number,
-  flap: number,
-  glide: number,
-): THREE.BufferGeometry {
-  const box = new THREE.BoxGeometry(r * span, r * 0.09, r * depth);
-  box.rotateZ(side * dihedral);
-  box.translate(side * r * offsetX, flightY + r * 0.25, -r * 0.1);
-  const half = (r * span) / 2;
-  const pivotX = side * (r * offsetX - half * Math.cos(dihedral));
-  const pivotY = flightY + r * 0.25 - half * Math.sin(dihedral);
-  return rig(box, {
-    pivot: [pivotX, pivotY, -r * 0.1],
-    axis: 'z',
-    swing: side * flap,
-    idle: side * glide,
-    attack: side * 0.45,
-    hit: side * -0.8,
-  });
-}
-
-/**
  * Roda com travessa (sem ela o giro de um cilindro liso não se lê). Gira em
  * torno do próprio eixo conforme a fase — a fase do tipo é distância / raio
  * da roda de referência; `spin` corrige rodas de outro tamanho.
@@ -219,15 +178,6 @@ export function wheel(
     axis: [Math.cos(yaw), 0, -Math.sin(yaw)],
     spin,
   });
-}
-
-/** Quatro rodas de um veículo de meia-largura `halfW`, eixos em ±`axleZ`. */
-export function vehicleWheels(r: number, halfW: number, axleZ: number, wheelR: number): THREE.BufferGeometry[] {
-  const wheels: THREE.BufferGeometry[] = [];
-  for (const sx of [-1, 1]) {
-    for (const sz of [-1, 1]) wheels.push(wheel(wheelR, r * 0.16, sx * halfW, sz * axleZ));
-  }
-  return wheels;
 }
 
 /** Par de olhos esbugalhados (desiguais, como manda a casa) na frente +Z. */

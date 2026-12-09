@@ -3,8 +3,7 @@
  * melhoria comum (`UpgradeDef` com o campo `weapon`): o stack É o nível da
  * arma. Desde 2026-12-07 a arma NOVA vem do "Panfleto na Esquina" enquanto
  * houver vaga (cabem `MAX_WEAPONS` por run); com as vagas cheias ele só
- * oferece NÍVEL de arma em mãos. O "Caiu do Caminhão"
- * (`sim/systems/delivery.ts`) está desligado. Elas atiram sozinhas, em paralelo à
+ * oferece NÍVEL de arma em mãos. Elas atiram sozinhas, em paralelo à
  * habilidade do personagem, e nenhuma repete o desenho das três habilidades
  * base (mordida em leque, carta bumerangue, pulso de fumaça).
  *
@@ -93,6 +92,8 @@ export const MAX_WEAPONS = 3;
 export const PUDDLE_TICK_SEC = 0.5;
 /** Distância das poças extras (acessório) ao jogador, em raios de poça. */
 export const PUDDLE_EXTRA_OFFSET = 1.6;
+/** Espera até o PRIMEIRO pulso da poça (s): quem já está em cima sente ela cair. */
+export const PUDDLE_FIRST_PULSE_SEC = 0.1;
 /** Janela em que um inimigo atravessado pela bola não leva outro acerto dela (s). */
 export const BALL_REHIT_SEC = 0.45;
 /** Abertura entre projéteis de um mesmo disparo múltiplo (rad). */

@@ -30,7 +30,7 @@ import {
  * acende a própria pintura (emissivo com o mesmo mapa): é o que segura a
  * leitura das assinaturas no entardecer.
  */
-export function painted(map: THREE.Texture, glow = 0): THREE.Material {
+export function atlasMaterial(map: THREE.Texture, glow = 0): THREE.Material {
   const material = new THREE.MeshLambertMaterial({ map, flatShading: true });
   if (glow > 0) {
     material.emissiveMap = map;
@@ -40,7 +40,7 @@ export function painted(map: THREE.Texture, glow = 0): THREE.Material {
 }
 
 /** Casca deitada (ao longo do Z, frente na última seção) já no atlas. */
-export function shell(
+export function lyingShell(
   sections: readonly LoftSection[],
   sides: number,
   squareness: number,
@@ -63,7 +63,7 @@ export interface TowerSection {
  * Casca em pé (de baixo para cima). Na textura a FRENTE (+Z) cai em 3/4 da
  * largura e o texto sai no sentido de leitura; `top` é a tampa de cima.
  */
-export function tower(
+export function uprightShell(
   sections: readonly TowerSection[],
   sides: number,
   squareness: number,
@@ -72,7 +72,7 @@ export function tower(
   bottom?: AtlasRegion,
 ): THREE.BufferGeometry {
   const lying = sections.map((s) => ({ z: s.y, w: s.w, h: s.d, y: -(s.z ?? 0) }));
-  return shell(lying, sides, squareness, side, top, bottom).rotateX(-Math.PI / 2);
+  return lyingShell(lying, sides, squareness, side, top, bottom).rotateX(-Math.PI / 2);
 }
 
 /**
@@ -129,7 +129,7 @@ export function createSaguiModel(r: number, eyeWhite: THREE.Material, eyeBlack: 
   });
 
   // Tronco em pé, bundudo (a sunga ocupa o terço de baixo), ombro estreito.
-  const torso = tower(
+  const torso = uprightShell(
     [
       { y: r * 0.55, w: r * 0.7, d: r * 0.65, z: -r * 0.05 },
       { y: r * 0.85, w: r * 1.0, d: r * 0.9, z: -r * 0.1 },
@@ -151,7 +151,7 @@ export function createSaguiModel(r: number, eyeWhite: THREE.Material, eyeBlack: 
     hit: -0.55,
     pulse: 0.15,
   };
-  const head = shell(
+  const head = lyingShell(
     [
       { z: -r * 0.35, w: r * 0.5, h: r * 0.5, y: 0 },
       { z: -r * 0.1, w: r * 1.15, h: r * 0.95, y: r * 0.02 },
@@ -236,7 +236,7 @@ export function createSaguiModel(r: number, eyeWhite: THREE.Material, eyeBlack: 
   rig(pastel, carry);
 
   // Rabo anelado em gancho, abanando de lado.
-  const tail = tower(
+  const tail = uprightShell(
     [
       { y: 0, w: r * 0.26, d: r * 0.26, z: 0 },
       { y: r * 0.5, w: r * 0.24, d: r * 0.24, z: -r * 0.32 },
@@ -254,8 +254,8 @@ export function createSaguiModel(r: number, eyeWhite: THREE.Material, eyeBlack: 
 
   return buildGroupedModel(
     [
-      { material: painted(map), parts: [torso, head, tail, ...legs, ...arms] },
-      { material: painted(map, 0.45), parts: [pastel] },
+      { material: atlasMaterial(map), parts: [torso, head, tail, ...legs, ...arms] },
+      { material: atlasMaterial(map, 0.45), parts: [pastel] },
       { material: eyeWhite, parts: [...tufts, ...whites] },
       { material: eyeBlack, parts: pupils },
     ],
@@ -323,8 +323,8 @@ export function createBolaModel(
   const rightEye: [number, number, number] = [r * 0.38, r * 1.22, r * 0.78];
   return buildGroupedModel(
     [
-      { material: painted(map), parts: [body, valve, flap, brow] },
-      { material: painted(map, 0.5), parts: [...horns, grin] },
+      { material: atlasMaterial(map), parts: [body, valve, flap, brow] },
+      { material: atlasMaterial(map, 0.5), parts: [...horns, grin] },
       { material: eyeWhite, parts: [eyeball(r * 0.34, ...leftEye, 7), eyeball(r * 0.26, ...rightEye, 7)] },
       {
         material: eyeBlack,
@@ -357,7 +357,7 @@ export function createCocoModel(r: number, eyeWhite: THREE.Material, eyeBlack: T
   const { map, at } = createCocoAtlas();
 
   // Casca: ponta embaixo, ombro largo, boca cortada reta (polpa à mostra).
-  const body = tower(
+  const body = uprightShell(
     [
       { y: r * 0.28, w: r * 0.7, d: r * 0.7 },
       { y: r * 0.7, w: r * 1.8, d: r * 1.65 },
@@ -457,8 +457,8 @@ export function createCocoModel(r: number, eyeWhite: THREE.Material, eyeBlack: T
   const rightEye: [number, number, number] = [r * 0.36, r * 1.9, r * 0.95];
   return buildGroupedModel(
     [
-      { material: painted(map), parts: [body, lid, ...feet, ...arms, ...brows] },
-      { material: painted(map, 0.4), parts: [canopy, stick, strawLow, strawTip] },
+      { material: atlasMaterial(map), parts: [body, lid, ...feet, ...arms, ...brows] },
+      { material: atlasMaterial(map, 0.4), parts: [canopy, stick, strawLow, strawTip] },
       { material: eyeWhite, parts: [eyeball(r * 0.27, ...leftEye, 8), eyeball(r * 0.2, ...rightEye, 8)] },
       {
         material: eyeBlack,
@@ -493,7 +493,7 @@ export function createUrubuModel(r: number, eyeBlack: THREE.Material): EnemyType
   const { map, at } = createUrubuAtlas();
   const flightY = r * 2.2;
 
-  const body = shell(
+  const body = lyingShell(
     [
       { z: -r * 1.0, w: r * 0.3, h: r * 0.22, y: r * 0.05 },
       { z: -r * 0.6, w: r * 0.85, h: r * 0.65, y: 0 },
@@ -527,7 +527,7 @@ export function createUrubuModel(r: number, eyeBlack: THREE.Material): EnemyType
   const neck = paintFlat(new THREE.CylinderGeometry(r * 0.17, r * 0.24, r * 0.5, 5), at.neck);
   neck.rotateX(0.8);
   neck.translate(0, flightY + r * 0.62, r * 0.92);
-  const head = shell(
+  const head = lyingShell(
     [
       { z: 0, w: r * 0.3, h: r * 0.3, y: 0 },
       { z: r * 0.15, w: r * 0.58, h: r * 0.54, y: r * 0.02 },
@@ -648,8 +648,8 @@ export function createUrubuModel(r: number, eyeBlack: THREE.Material): EnemyType
 
   return buildGroupedModel(
     [
-      { material: painted(map), parts: [body, tail, ...legs] },
-      { material: painted(map, 0.4), parts: [...wings, ruff, neck, head, ...whites, ...sandal] },
+      { material: atlasMaterial(map), parts: [body, tail, ...legs] },
+      { material: atlasMaterial(map, 0.4), parts: [...wings, ruff, neck, head, ...whites, ...sandal] },
       { material: eyeBlack, parts: pupils },
     ],
     styleOf({ gaitRate: 7, sway: 0.3, lean: 0.08, death: 'fall', center: 2.2, lunge: 0 }),

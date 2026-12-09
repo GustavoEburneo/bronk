@@ -2,8 +2,10 @@ import * as THREE from 'three';
 import type { World } from '../sim/world';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { applyVertexSnap } from './retro';
+import { injectRenderStyle, isProjectedOnScreen, placeAtProjection, placeEdgeArrow } from './screenLabel';
 import type { GroundHeightFn } from './terrain';
 import { createOrelhaoTexture } from './worldTextures';
+import { INK_HEX } from './palette';
 
 /**
  * Vista dos orelhões (2026-11-24): o aparelho laranja clássico (poste + concha
@@ -27,12 +29,7 @@ const STYLE_ID = 'orelhao-view-style';
 const ARROW_EDGE = 0.86;
 
 export function createOrelhaoView(capacity: number, ground: GroundHeightFn): OrelhaoView {
-  if (document.getElementById(STYLE_ID) === null) {
-    const style = document.createElement('style');
-    style.id = STYLE_ID;
-    style.textContent = ORELHAO_CSS;
-    document.head.append(style);
-  }
+  injectRenderStyle(STYLE_ID, ORELHAO_CSS);
 
   const group = new THREE.Group();
   const layer = document.createElement('div');
@@ -61,12 +58,12 @@ export function createOrelhaoView(capacity: number, ground: GroundHeightFn): Ore
   }));
   const poleMaterial = applyVertexSnap(new THREE.MeshLambertMaterial({ color: 0x4a4a52 }));
   const tapeMaterial = applyVertexSnap(
-    new THREE.MeshLambertMaterial({ color: 0xffd21f, emissive: 0x4a3c00 }),
+    new THREE.MeshLambertMaterial({ color: INK_HEX.amarelo, emissive: 0x4a3c00 }),
   );
   const phoneMaterial = applyVertexSnap(
-    new THREE.MeshLambertMaterial({ color: 0x2447d6, emissive: 0x0a1440 }),
+    new THREE.MeshLambertMaterial({ color: INK_HEX.azul, emissive: 0x0a1440 }),
   );
-  const handsetMaterial = applyVertexSnap(new THREE.MeshLambertMaterial({ color: 0xf7f0dd, emissive: 0x3a3830 }));
+  const handsetMaterial = applyVertexSnap(new THREE.MeshLambertMaterial({ color: INK_HEX.papel, emissive: 0x3a3830 }));
   // Concha: meia-casca esticada em ovo (a "orelha" laranja icônica, exagerada).
   const shellGeometry = new THREE.SphereGeometry(0.8, 7, 5, 0, Math.PI);
   shellGeometry.scale(1, 1.2, 1.15);
@@ -170,8 +167,7 @@ export function createOrelhaoView(capacity: number, ground: GroundHeightFn): Ore
 
         // Rótulo projetado acima da concha.
         projected.set(state.x, baseY + 3.4, state.z).project(camera);
-        const onScreen =
-          projected.z < 1 && Math.abs(projected.x) <= 1.02 && Math.abs(projected.y) <= 1.02;
+        const onScreen = isProjectedOnScreen(projected);
         // Run encerrada: rótulo e seta somem (ficavam acesos por cima do véu
         // da tela de fim de jogo, que não tem z-index próprio).
         if (world.status !== 'running') {
@@ -182,21 +178,10 @@ export function createOrelhaoView(capacity: number, ground: GroundHeightFn): Ore
         slot.label.hidden = !onScreen;
         slot.arrow.hidden = onScreen || !ready;
         if (!onScreen) {
-          if (ready) {
-            // Atrás da câmera a projeção espelha: desfaz antes de mirar.
-            let nx = projected.z > 1 ? -projected.x : projected.x;
-            let ny = projected.z > 1 ? -projected.y : projected.y;
-            const reach = Math.max(Math.abs(nx), Math.abs(ny), 1e-4);
-            nx = (nx / reach) * ARROW_EDGE;
-            ny = (ny / reach) * ARROW_EDGE;
-            slot.arrow.style.left = `${((nx + 1) / 2) * 100}%`;
-            slot.arrow.style.top = `${((1 - ny) / 2) * 100}%`;
-            slot.chevron.style.transform = `rotate(${Math.atan2(-ny, nx)}rad)`;
-          }
+          if (ready) placeEdgeArrow(slot.arrow, slot.chevron, projected, ARROW_EDGE);
           continue;
         }
-        slot.label.style.left = `${((projected.x + 1) / 2) * 100}%`;
-        slot.label.style.top = `${((1 - projected.y) / 2) * 100}%`;
+        placeAtProjection(slot.label, projected);
 
         const text = state.answered
           ? '✅ atendido'

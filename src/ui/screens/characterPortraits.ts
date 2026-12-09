@@ -13,7 +13,7 @@
  */
 
 /** Lado do grid de pixels (o canvas interno é GRID×GRID; o CSS amplia). */
-export const PORTRAIT_GRID = 24;
+const PORTRAIT_GRID = 24;
 
 type Paint = (x: number, y: number, w: number, h: number, color: string) => void;
 

@@ -1,7 +1,8 @@
 import * as THREE from 'three';
+import { mix } from '../core/math';
 import type { World } from '../sim/world';
 import { SIM_DT } from '../data/tables';
-import { JUMP_SPEED } from '../sim/systems/playerMovement';
+import { JUMP_SPEED } from '../data/rules';
 import type { GroundHeightFn } from './terrain';
 
 /**
@@ -100,9 +101,9 @@ export function createMotionTracker(strideRad: number): MotionTracker {
     motion,
     update(world, alpha, frameDt, group, ground): void {
       const player = world.player;
-      const x = player.prevX + (player.x - player.prevX) * alpha;
-      const z = player.prevZ + (player.z - player.prevZ) * alpha;
-      const jump = player.prevJumpOffset + (player.jumpOffset - player.prevJumpOffset) * alpha;
+      const x = mix(player.prevX, player.x, alpha);
+      const z = mix(player.prevZ, player.z, alpha);
+      const jump = mix(player.prevJumpOffset, player.jumpOffset, alpha);
       group.position.set(x, ground(x, z) + jump, z);
 
       motion.clock += frameDt;
@@ -197,17 +198,6 @@ function bounceOut(t: number): number {
   }
   const u = t - 2.625 / d;
   return n * u * u + 0.984375;
-}
-
-/** Mistura linear. */
-export function mix(from: number, to: number, weight: number): number {
-  return from + (to - from) * weight;
-}
-
-/** Rampa suave 0→1 entre `edge0` e `edge1`. */
-export function smoothstep(edge0: number, edge1: number, value: number): number {
-  const t = Math.max(0, Math.min(1, (value - edge0) / (edge1 - edge0)));
-  return t * t * (3 - 2 * t);
 }
 
 /**

@@ -12,7 +12,9 @@
 import type { GameData } from '../data/tables';
 import { UPGRADE_CHOICE_COUNT } from '../data/upgrades';
 import { MAX_WEAPONS } from '../data/weapons';
+import { drawInPlace } from './rng';
 import type { World } from './world';
+import { isSimBlocked } from './world';
 import { recomputeEffectiveStats } from './stats';
 
 /** Índice da melhoria `id` em `data.upgrades`. Lança se não existir. */
@@ -24,7 +26,7 @@ export function findUpgradeIndex(data: GameData, id: string): number {
 }
 
 /** Quantas armas diferentes o jogador tem (stack ≥ 1), dado um vetor de stacks. */
-export function countOwnedWeapons(world: World, stacks: readonly number[]): number {
+function countOwnedWeapons(world: World, stacks: readonly number[]): number {
   let owned = 0;
   for (const slot of world.weapons.slots) {
     if (stacks[slot]! > 0) owned++;
@@ -171,13 +173,10 @@ export function rerollChoice(world: World): void {
  */
 export function openPendingUpgradeChoice(world: World): void {
   if (world.status !== 'running') return;
-  if (world.upgradeChoice !== null) return;
-  // Proposta do orelhão aberta vence a fila: o Panfleto abre depois dela.
-  if (world.orelhaoOffer !== null) return;
-  // Raspadinha aberta: idem (os prêmios dela mudam o que ainda é elegível).
-  if (world.scratchCard !== null) return;
-  // Baú de relíquia aberto: idem.
-  if (world.relicChoice !== null) return;
+  // Outra decisão aberta (Panfleto, proposta do orelhão, raspadinha ou baú de
+  // relíquia) vence a fila: o próximo Panfleto abre depois dela — os prêmios
+  // da raspadinha, por exemplo, mudam o que ainda é elegível.
+  if (isSimBlocked(world)) return;
   if (world.pendingLevelUps === 0) return;
   world.upgradeChoice = { options: rollOptions(world), rerollAvailable: true };
 }
@@ -201,12 +200,6 @@ function rollOptions(world: World): number[] {
   if (eligible.length === 0) return [fallbackIndex];
 
   const count = Math.min(UPGRADE_CHOICE_COUNT, eligible.length);
-  for (let k = 0; k < count; k++) {
-    const j = k + Math.floor(rng.next() * (eligible.length - k));
-    const swap = eligible[k]!;
-    eligible[k] = eligible[j]!;
-    eligible[j] = swap;
-  }
-  eligible.length = count;
+  drawInPlace(eligible, count, rng);
   return eligible;
 }

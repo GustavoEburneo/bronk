@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { makeCanvas, makeRng, toCrudeTexture } from './jankTextures';
 
 /**
- * Texturas do MUNDO (2026-12-07): coletáveis, armas, caminhão, orelhão,
+ * Texturas do MUNDO (2026-12-07): coletáveis, armas, veículos, orelhão,
  * botijão, oratório e as placas pintadas à mão do cenário. É o passe da
  * capivara (DECISIONS 2026-12-06) levado para tudo que não é personagem nem
  * inimigo: tinta de cartaz saturada (as mesmas de `theme/tokens.ts`), traço
@@ -464,43 +464,6 @@ export function createChestTexture(): THREE.CanvasTexture {
   return toCrudeTexture(ctx);
 }
 
-/** Caixote do caminhão: ripa de pinho clara, estêncil vermelho e fita zebrada de remendo. */
-export function createDropCrateTexture(): THREE.CanvasTexture {
-  const W = 128;
-  const H = 64;
-  const ctx = makeCanvas(W, H);
-  const rnd = makeRng(1315);
-  ctx.fillStyle = '#e8b45a';
-  ctx.fillRect(0, 0, W, H);
-  // Três ripas com fresta escura entre elas.
-  ctx.fillStyle = '#3a2408';
-  ctx.fillRect(0, 19, W, 4);
-  ctx.fillRect(0, 42, W, 4);
-  ctx.strokeStyle = '#c48a34';
-  ctx.lineWidth = 1.5;
-  for (let i = 0; i < 30; i++) {
-    const x = rnd() * W;
-    const y = rnd() * H;
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-    ctx.lineTo(x + 8 + rnd() * 14, y + (rnd() - 0.5) * 2);
-    ctx.stroke();
-  }
-  brushText(ctx, 'FRÁGIL', W * 0.36, 11, 14, INK.vermelho, rnd, 70);
-  brushText(ctx, 'CAIU É SEU', W / 2, 33, 15, INK.preto, rnd, W - 16);
-  // Remendo de fita zebrada atravessado.
-  ctx.save();
-  ctx.translate(W * 0.8, H * 0.5);
-  ctx.rotate(-0.9);
-  zebra(ctx, -34, -6, 68, 12, 8);
-  ctx.restore();
-  // Pregos.
-  ctx.fillStyle = '#4a3a2a';
-  for (const x of [5, W - 8]) for (const y of [8, 31, 54]) ctx.fillRect(x, y, 3, 3);
-  wobblyFrame(ctx, 2, 2, W - 4, H - 4, INK.preto, 3.5, rnd);
-  return toCrudeTexture(ctx);
-}
-
 // ---------------------------------------------------------------------------
 // Armas
 // ---------------------------------------------------------------------------
@@ -682,43 +645,8 @@ export function createDendeTexture(): THREE.CanvasTexture {
 }
 
 // ---------------------------------------------------------------------------
-// Caminhão do "Caiu do Caminhão" e veículos da cidade
+// Veículos da cidade
 // ---------------------------------------------------------------------------
-
-/** Lateral da carroceria: tábua verde de caminhão de feira com letreiro de cartazista. */
-export function createTruckSideTexture(): THREE.CanvasTexture {
-  const W = 256;
-  const H = 64;
-  const ctx = makeCanvas(W, H);
-  const rnd = makeRng(1113);
-  ctx.fillStyle = INK.verde;
-  ctx.fillRect(0, 0, W, H);
-  ctx.fillStyle = INK.verdeFundo;
-  for (let x = 0; x < W; x += 32) ctx.fillRect(x + (rnd() - 0.5) * 3, 0, 3, H);
-  ctx.fillStyle = INK.amarelo;
-  ctx.fillRect(0, 0, W, 7);
-  ctx.fillRect(0, H - 7, W, 7);
-  brushText(ctx, 'FRETE E CARRETO', W / 2, 23, 22, INK.amarelo, rnd, W - 20, INK.preto);
-  brushText(ctx, 'CAIU, É SEU', W / 2, 46, 16, INK.papel, rnd, W - 60, INK.preto);
-  grime(ctx, 0, H - 22, W, 22, 'rgba(70,45,20,0.55)', 40, rnd);
-  wobblyFrame(ctx, 2, 2, W - 4, H - 4, INK.preto, 3.5, rnd);
-  return toCrudeTexture(ctx);
-}
-
-/** Traseira: a frase de para-choque, pintada à mão sobre a zebra. */
-export function createTruckBackTexture(): THREE.CanvasTexture {
-  const W = 128;
-  const H = 64;
-  const ctx = makeCanvas(W, H);
-  const rnd = makeRng(1114);
-  ctx.fillStyle = INK.papel;
-  ctx.fillRect(0, 0, W, H);
-  zebra(ctx, 0, H - 14, W, 14, 9);
-  brushText(ctx, 'CARGA SOLTA', W / 2, 16, 17, INK.vermelho, rnd, W - 14, INK.preto);
-  brushText(ctx, 'CORAÇÃO PRESO', W / 2, 37, 14, INK.azul, rnd, W - 14);
-  wobblyFrame(ctx, 2, 2, W - 4, H - 4, INK.preto, 3.5, rnd);
-  return toCrudeTexture(ctx);
-}
 
 export type VehicleKind = 'onibus' | 'frutas' | 'mudanca';
 

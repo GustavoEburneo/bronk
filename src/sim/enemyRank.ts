@@ -13,18 +13,40 @@ export const EnemyRank = {
 } as const;
 
 /**
+ * Multiplicadores por rank: elite usa `data.elite`, mini-chefe usa
+ * `world.miniBossConfig` (quando o mapa tem um), os demais não multiplicam
+ * (1 — e `x * 1` é exato, os cenários congelados não mudam um bit).
+ */
+export function rankScale(world: World, rank: number | undefined): number {
+  if (rank === EnemyRank.Elite) return world.data.elite.scale;
+  if (rank === EnemyRank.MiniBoss && world.miniBossConfig !== null) return world.miniBossConfig.scale;
+  return 1;
+}
+
+/** Multiplicador do dano de contato pelo rank (ver `rankScale`). */
+export function rankDamageMult(world: World, rank: number | undefined): number {
+  if (rank === EnemyRank.Elite) return world.data.elite.damageMult;
+  if (rank === EnemyRank.MiniBoss && world.miniBossConfig !== null) {
+    return world.miniBossConfig.damageMult;
+  }
+  return 1;
+}
+
+/** Multiplicador do XP do orbe pelo rank (ver `rankScale`). */
+export function rankXpMult(world: World, rank: number | undefined): number {
+  if (rank === EnemyRank.Elite) return world.data.elite.xpMult;
+  if (rank === EnemyRank.MiniBoss && world.miniBossConfig !== null) return world.miniBossConfig.xpMult;
+  return 1;
+}
+
+/**
  * Raio EFETIVO do inimigo `i` (colisão de contato, cartas, clamp e render):
  * o raio do tipo, escalado se for elite. Rank normal devolve `type.radius`
  * sem multiplicar — os cenários congelados não mudam um bit.
  */
 export function enemyRadius(world: World, i: number): number {
   const radius = world.data.enemyTypes[world.enemies.typeIndex[i]!]!.radius;
-  const rank = world.enemies.rank[i];
-  if (rank === EnemyRank.Elite) return radius * world.data.elite.scale;
-  if (rank === EnemyRank.MiniBoss && world.miniBossConfig !== null) {
-    return radius * world.miniBossConfig.scale;
-  }
-  return radius;
+  return radius * rankScale(world, world.enemies.rank[i]);
 }
 
 /**
@@ -32,7 +54,7 @@ export function enemyRadius(world: World, i: number): number {
  * BORDA do corpo (são grandes; medir ao centro deixaria o chefe intocável por
  * habilidade de alcance curto). Inimigo normal segue medido ao centro (0).
  */
-export function enemyReachBonus(world: World, i: number): number {
+function enemyReachBonus(world: World, i: number): number {
   return world.enemies.rank[i] === EnemyRank.Normal ? 0 : enemyRadius(world, i);
 }
 

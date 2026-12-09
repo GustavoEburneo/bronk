@@ -1,9 +1,11 @@
 import * as THREE from 'three';
+import { mod } from '../core/math';
 import type { World } from '../sim/world';
 import { EnemyState } from '../sim/enemyState';
 import { EnemyRank, enemyRadius } from '../sim/enemyRank';
-import { makeRng } from './jankTextures';
+import { makeCanvas, makeRng, paintRadialGradient, toPlainTexture } from './canvasTexture';
 import type { GroundHeightFn } from './terrain';
+import { INSTANCE_BLACK, prepareInstanceColors, prepareInstanceMatrices } from './instancing';
 import { ShotKind, WEAPON_FX_CAPACITY, WeaponFxKind } from '../sim/weaponState';
 
 /**
@@ -97,33 +99,16 @@ function lookForMap(mapId: string): {
   }
 }
 
-function makeCanvas(size: number): CanvasRenderingContext2D {
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const context = canvas.getContext('2d');
-  if (!context) throw new Error('não foi possível criar o contexto 2d das partículas');
-  return context;
-}
-
-function toTexture(context: CanvasRenderingContext2D): THREE.CanvasTexture {
-  const texture = new THREE.CanvasTexture(context.canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  return texture;
-}
-
 /** Ponto de luz suave com um "cruzado" discreto de estrelinha. */
 function createGlowTexture(): THREE.CanvasTexture {
   const size = 64;
-  const context = makeCanvas(size);
   const half = size / 2;
-  const core = context.createRadialGradient(half, half, 0, half, half, half);
-  core.addColorStop(0, 'rgba(255,255,255,1)');
-  core.addColorStop(0.22, 'rgba(255,255,255,0.75)');
-  core.addColorStop(0.55, 'rgba(255,255,255,0.16)');
-  core.addColorStop(1, 'rgba(255,255,255,0)');
-  context.fillStyle = core;
-  context.fillRect(0, 0, size, size);
+  const context = paintRadialGradient(size, [
+    [0, 'rgba(255,255,255,1)'],
+    [0.22, 'rgba(255,255,255,0.75)'],
+    [0.55, 'rgba(255,255,255,0.16)'],
+    [1, 'rgba(255,255,255,0)'],
+  ]);
   // Raios finos em cruz: lê como "brilho de prêmio", não como bolinha.
   context.globalCompositeOperation = 'lighter';
   for (const horizontal of [true, false]) {
@@ -137,13 +122,13 @@ function createGlowTexture(): THREE.CanvasTexture {
     if (horizontal) context.fillRect(0, half - 1.5, size, 3);
     else context.fillRect(half - 1.5, 0, 3, size);
   }
-  return toTexture(context);
+  return toPlainTexture(context);
 }
 
 /** Nuvem de gibi mal recortada: bolotas brancas com contorno escuro grosso. */
 function createPuffTexture(): THREE.CanvasTexture {
   const size = 64;
-  const context = makeCanvas(size);
+  const context = makeCanvas(size, size);
   const blobs: ReadonlyArray<readonly [number, number, number]> = [
     [24, 36, 15],
     [40, 38, 14],
@@ -169,24 +154,16 @@ function createPuffTexture(): THREE.CanvasTexture {
   context.beginPath();
   context.ellipse(32, 48, 26, 9, 0, 0, Math.PI * 2);
   context.fill();
-  return toTexture(context);
+  return toPlainTexture(context);
 }
 
-/** Buffers de uma malha instanciada já preparados para escrita direta. */
+/** Buffers de uma malha de partículas: nasce invisível (escala 0) e preta. */
 function prepareInstanced(mesh: THREE.InstancedMesh, capacity: number): {
   matrices: Float32Array;
   colors: Float32Array;
 } {
-  mesh.frustumCulled = false;
-  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  const black = new THREE.Color(0, 0, 0);
-  for (let i = 0; i < capacity; i++) mesh.setColorAt(i, black);
-  mesh.instanceColor!.setUsage(THREE.DynamicDrawUsage);
-  const matrices = mesh.instanceMatrix.array as Float32Array;
-  // Nasce com escala 0 (invisível) e w = 1.
-  matrices.fill(0);
-  for (let i = 0; i < capacity; i++) matrices[i * 16 + 15] = 1;
-  return { matrices, colors: mesh.instanceColor!.array as Float32Array };
+  const colors = prepareInstanceColors(mesh, capacity, INSTANCE_BLACK);
+  return { matrices: prepareInstanceMatrices(mesh, capacity, true), colors };
 }
 
 export function createJuiceFx(mapId: string, ground: GroundHeightFn): JuiceFx {
@@ -977,9 +954,4 @@ export function createJuiceFx(mapId: string, ground: GroundHeightFn): JuiceFx {
       ambientMesh.instanceColor!.needsUpdate = true;
     },
   };
-}
-
-/** Módulo sempre positivo (o % do JS devolve negativo para dividendo negativo). */
-function mod(value: number, span: number): number {
-  return ((value % span) + span) % span;
 }

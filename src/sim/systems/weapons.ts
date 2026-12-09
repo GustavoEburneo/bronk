@@ -1,15 +1,17 @@
+import { TWO_PI } from '../../core/math';
 import type { World } from '../world';
 import type { WeaponDef, WeaponLevel } from '../../data/weapons';
 import {
   BALL_REHIT_SEC,
   PUDDLE_EXTRA_OFFSET,
+  PUDDLE_FIRST_PULSE_SEC,
   PUDDLE_TICK_SEC,
   SALVO_SPREAD,
 } from '../../data/weapons';
-import { applyFlatHit, beginHitBatch, emitHitBatch } from '../combat';
+import { applyFlatHit, beginHitBatch, blast, emitHitBatch } from '../combat';
 import { enemyRadius } from '../enemyRank';
 import { EnemyState } from '../enemyState';
-import type { WeaponsState } from '../weaponState';
+import type { ShotKindId, WeaponFxKindId, WeaponsState } from '../weaponState';
 import {
   CHAIN_MAX_TARGETS,
   SHOT_CAPACITY,
@@ -118,7 +120,7 @@ function updateOrbit(
 ): void {
   const state = world.weapons;
   const { player, enemies } = world;
-  state.orbitAngle = (state.orbitAngle + def.speed * dt) % (Math.PI * 2);
+  state.orbitAngle = (state.orbitAngle + def.speed * dt) % TWO_PI;
   state.orbitCount = tier.count;
   state.orbitRadius = tier.area;
 
@@ -127,7 +129,7 @@ function updateOrbit(
   let hitZ = 0;
   beginHitBatch();
   for (let k = 0; k < tier.count; k++) {
-    const angle = state.orbitAngle + (k / tier.count) * Math.PI * 2;
+    const angle = state.orbitAngle + (k / tier.count) * TWO_PI;
     const topX = player.x + Math.cos(angle) * tier.area;
     const topZ = player.z + Math.sin(angle) * tier.area;
     for (let i = 0; i < enemies.count; i++) {
@@ -157,8 +159,8 @@ function fireStraight(
   def: WeaponDef,
   tier: WeaponLevel,
   damage: number,
-  kind: number,
-  fxKind: number,
+  kind: ShotKindId,
+  fxKind: WeaponFxKindId,
 ): boolean {
   const { player, enemies } = world;
   const target = nearestEnemy(world, player.x, player.z, def.range, 0);
@@ -223,14 +225,13 @@ function firePuddle(world: World, def: WeaponDef, tier: WeaponLevel, damage: num
     let x = player.x;
     let z = player.z;
     if (k > 0) {
-      const angle = aim + ((k - 1) / extras) * Math.PI * 2;
+      const angle = aim + ((k - 1) / extras) * TWO_PI;
       x += Math.cos(angle) * tier.area * PUDDLE_EXTRA_OFFSET;
       z += Math.sin(angle) * tier.area * PUDDLE_EXTRA_OFFSET;
     }
     const slot = allocShot(world.weapons, ShotKind.Puddle, x, z, def.duration, damage, tier.area);
     if (slot < 0) break;
-    // Primeiro pulso logo: quem já está em cima sente a poça cair.
-    world.weapons.shots.pulse[slot] = 0.1;
+    world.weapons.shots.pulse[slot] = PUDDLE_FIRST_PULSE_SEC;
     pushFx(world.weapons, WeaponFxKind.PuddleDrop, x, z, tier.area);
     dropped = true;
   }
@@ -357,21 +358,6 @@ function updateShots(world: World, dt: number): void {
   }
 }
 
-/** Dano em área: todo inimigo perseguindo dentro do raio (medido até a borda dele). */
-function blast(world: World, x: number, z: number, radius: number, damage: number): void {
-  const { enemies } = world;
-  beginHitBatch();
-  for (let i = 0; i < enemies.count; i++) {
-    if (enemies.state[i] !== EnemyState.Chasing) continue;
-    const reach = radius + enemyRadius(world, i);
-    const dx = enemies.posX[i]! - x;
-    const dz = enemies.posZ[i]! - z;
-    if (dx * dx + dz * dz > reach * reach) continue;
-    applyFlatHit(world, i, damage);
-  }
-  emitHitBatch(world);
-}
-
 /**
  * Inimigo perseguindo mais próximo de (x, z) dentro de `range`, pulando os
  * `skip` primeiros de `chainHit` (os já atingidos pelo raio). -1 = ninguém.
@@ -421,7 +407,7 @@ function ballSpeed(world: World): number {
 
 function allocShot(
   state: WeaponsState,
-  kind: number,
+  kind: ShotKindId,
   x: number,
   z: number,
   life: number,
@@ -467,7 +453,13 @@ function freeShot(state: WeaponsState, index: number): void {
   shots.count = last;
 }
 
-function pushFx(state: WeaponsState, kind: number, x: number, z: number, size: number): void {
+function pushFx(
+  state: WeaponsState,
+  kind: WeaponFxKindId,
+  x: number,
+  z: number,
+  size: number,
+): void {
   const fx = state.fx;
   const slot = fx.total % WEAPON_FX_CAPACITY;
   fx.kind[slot] = kind;

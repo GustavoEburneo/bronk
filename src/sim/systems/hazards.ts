@@ -1,3 +1,4 @@
+import { clampSym } from '../../core/math';
 import type { World } from '../world';
 import { HitSource } from '../world';
 import { beginHitBatch, applyFlatHit, emitHitBatch } from '../combat';
@@ -34,7 +35,7 @@ export function updateHazards(world: World, dt: number): void {
     // A faixa passa por onde o player está AGORA; sair dela é o desvio.
     const limit = world.arenaHalfSize - config.laneHalfWidth;
     const through = hazard.axis === 0 ? world.player.z : world.player.x;
-    hazard.lane = through < -limit ? -limit : through > limit ? limit : through;
+    hazard.lane = clampSym(through, limit);
     hazard.timer = config.warnSec;
     hazard.state = 'warning';
     hazard.warnings++;

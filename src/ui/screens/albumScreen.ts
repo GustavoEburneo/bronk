@@ -11,22 +11,19 @@
  * `portraitOf` vem do integrador (a UI não importa de `src/render`): devolve a
  * URL da imagem do bicho ou null — aí vale o emoji da tabela, como antes.
  */
+import { percentLabel, plural } from '../format';
 import { gameData } from '../../data/tables';
 import { albumDamageBonus, nextAlbumTier } from '../../data/album';
 import type { MetaStore } from '../../meta/metaStore';
 import {
+  blurWithin,
+  createScreenShell,
   el,
   injectScreenThemeOnce,
   injectStyleOnce,
-  blurWithin,
   MEDIA_COMPACT,
   type Screen,
 } from './screenTheme';
-
-/** Percentual exibível de uma fração (0.05 → "5%"). */
-function percentLabel(fraction: number): string {
-  return `${Math.round(fraction * 100)}%`;
-}
 
 /** URL da imagem do inimigo (o modelo do jogo fotografado) ou null se não houver. */
 export type EnemyPortraitSource = (enemyTypeId: string) => string | null;
@@ -43,18 +40,12 @@ export function createAlbumScreen(
   const types = gameData.enemyTypes;
   const album = gameData.album;
 
-  const root = document.createElement('section');
-  root.className = 'screen album-screen';
-  root.setAttribute('aria-label', 'Álbum de figurinhas');
-  root.hidden = true;
-
-  const backButton = document.createElement('button');
-  backButton.type = 'button';
-  backButton.className = 'screen-back';
-  backButton.textContent = '← Voltar (Esc)';
-  backButton.addEventListener('click', () => onBack());
-
-  const title = el('h1', 'screen-title', 'Álbum de Figurinhas');
+  const { root, backButton, title } = createScreenShell({
+    className: 'album-screen',
+    ariaLabel: 'Álbum de figurinhas',
+    title: 'Álbum de Figurinhas',
+    onBack: () => onBack(),
+  });
   // Instruções impressas no topo da página direita, como nos álbuns de banca.
   const hint = el(
     'p',
@@ -174,7 +165,7 @@ export function createAlbumScreen(
     });
 
     counter.textContent =
-      `🃏 ${totalCopies} figurinha${totalCopies === 1 ? '' : 's'} · ` +
+      `🃏 ${totalCopies} ${plural(totalCopies, 'figurinha')} · ` +
       `${typesCollected} de ${types.length} bichos colecionados`;
   }
 

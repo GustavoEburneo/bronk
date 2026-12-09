@@ -8,10 +8,9 @@ import {
   injectStyleOnce,
   MEDIA_COMPACT,
 } from './screens/screenTheme';
-import { formatRunTime } from './hud';
+import { formatRunTime, percentLabel, plural } from './format';
 import type { RunCeremony } from '../meta/runCeremony';
 import { setRichText } from './itemArt';
-
 
 /** O que o fim de run anuncia além dos números do world (vem do recordRun). */
 export interface RunCloseout {
@@ -71,6 +70,208 @@ const ACHIEVEMENT_STAGGER_MS = 260;
 const SECTION_GAP_MS = 220;
 
 /**
+ * Linha da súmula (rótulo | valor). Cada valor numérico conta de 0 até
+ * `target`; `format` escreve o texto de um valor parcial.
+ */
+interface SummaryRow {
+  label: string;
+  target: number;
+  format(value: number): string;
+}
+
+/** Peça revelada pela cerimônia: aparece em `at` ms, com som opcional. */
+interface Reveal {
+  node: HTMLElement;
+  at: number;
+  sound?: (() => void) | undefined;
+}
+
+/** Célula que conta até o valor final da linha, a partir de `at` ms. */
+interface Counter {
+  cell: HTMLElement;
+  row: SummaryRow;
+  at: number;
+}
+
+/**
+ * Roteiro da cerimônia, preenchido enquanto o DOM é montado. `cursor` é o
+ * relógio (ms): cada bloco avança o cursor e agenda as próprias peças nele.
+ */
+interface CeremonyPlan {
+  reveals: Reveal[];
+  counters: Counter[];
+  cursor: number;
+}
+
+/** Linhas da súmula, na ordem em que aparecem. */
+function summaryRows(world: World, ceremony: RunCeremony | undefined): SummaryRow[] {
+  const won = world.status === 'victory';
+  let cardsEarned = 0;
+  for (const copies of world.cardsEarned) cardsEarned += copies;
+  let orelhoesAnswered = 0;
+  for (const orelhao of world.orelhoes) if (orelhao.answered) orelhoesAnswered++;
+
+  const rows: SummaryRow[] = [
+    { label: won ? 'Tempo de expediente' : 'Tempo sobrevivido', target: world.time, format: (v) => formatRunTime(v) },
+    { label: 'Nível alcançado', target: world.player.level, format: (v) => String(Math.round(v)) },
+    { label: 'Abates', target: world.kills, format: (v) => String(Math.round(v)) },
+    // O crédito em si é do integrador (main.ts), no momento do fim de run.
+    { label: '🍌 Bananas pro cofre', target: world.bananasEarned, format: (v) => `+${Math.round(v)}` },
+  ];
+  if (cardsEarned > 0) {
+    rows.push({ label: '🃏 Figurinhas pro álbum', target: cardsEarned, format: (v) => `+${Math.round(v)}` });
+  }
+  if (world.orelhoes.length > 0) {
+    const total = world.orelhoes.length;
+    rows.push({
+      label: 'Orelhões atendidos',
+      target: orelhoesAnswered,
+      format: (v) => `${Math.round(v)}/${total}`,
+    });
+  }
+  // Cofre: o saldo de antes CONTA até o de agora (run + prêmios de
+  // conquista). Linha da própria súmula: sempre visível, sem rolagem.
+  if (ceremony !== undefined) {
+    const before = ceremony.bananasBefore;
+    const gain = ceremony.bananasEarned + ceremony.rewardBananas;
+    rows.push({
+      label: 'Cofre',
+      target: gain,
+      format: (v) => `${before} → ${before + Math.round(v)}`,
+    });
+  }
+  return rows;
+}
+
+/** Súmula em TABELA (2026-11-24): uma linha por `SummaryRow`, entrando em cascata. */
+function buildSummaryTable(rows: readonly SummaryRow[], plan: CeremonyPlan): HTMLElement {
+  const table = document.createElement('table');
+  table.className = 'death-table';
+  const body = document.createElement('tbody');
+  for (const row of rows) {
+    const tr = document.createElement('tr');
+    tr.className = 'pending';
+    const th = document.createElement('th');
+    th.scope = 'row';
+    setRichText(th, row.label);
+    const td = document.createElement('td');
+    td.textContent = row.format(0);
+    tr.append(th, td);
+    body.append(tr);
+    plan.reveals.push({ node: tr, at: plan.cursor });
+    plan.counters.push({ cell: td, row, at: plan.cursor });
+    plan.cursor += ROW_STAGGER_MS;
+  }
+  table.append(body);
+  plan.cursor += COUNT_MS;
+  return table;
+}
+
+/** Pacotinho: as figurinhas da run, uma a uma. Vazio sem figurinha. */
+function buildCardPack(
+  ceremony: RunCeremony | undefined,
+  plan: CeremonyPlan,
+  onCardReveal: (() => void) | undefined,
+): HTMLElement[] {
+  if (ceremony === undefined || ceremony.cards.length === 0) return [];
+  plan.cursor += SECTION_GAP_MS;
+  const title = el('div', 'death-section pending', 'Pacotinho da run');
+  const pack = el('div', 'death-pack', null);
+  plan.reveals.push({ node: title, at: plan.cursor });
+  for (const card of ceremony.cards) {
+    plan.cursor += CARD_STAGGER_MS;
+    const node = el('div', 'death-card pending', null);
+    node.append(
+      el('span', 'death-card-icon', card.icon),
+      el('span', 'death-card-name', card.name),
+      el('span', 'death-card-count', `×${card.count}`),
+    );
+    if (card.isNew) node.append(el('span', 'death-card-tag new', 'NOVA!'));
+    if (card.tierReached !== null) {
+      node.append(el('span', 'death-card-tag tier', `+${percentLabel(card.tierReached)} de dano`));
+    }
+    pack.append(node);
+    plan.reveals.push({ node, at: plan.cursor, sound: onCardReveal });
+  }
+  return [title, pack];
+}
+
+/**
+ * Conquistas da run: uma linha por desbloqueio, com o prêmio (o crédito já
+ * aconteceu no recordRun; aqui é só o anúncio). Vazio sem conquista.
+ */
+function buildAchievementList(
+  achievements: readonly AchievementDef[],
+  plan: CeremonyPlan,
+  onAchievementReveal: (() => void) | undefined,
+): HTMLElement[] {
+  if (achievements.length === 0) return [];
+  plan.cursor += SECTION_GAP_MS;
+  const list = el('ul', 'death-achievements', null);
+  for (const def of achievements) {
+    plan.cursor += ACHIEVEMENT_STAGGER_MS;
+    const item = document.createElement('li');
+    item.className = 'pending';
+    setRichText(item, `🏆 ${def.icon} ${def.name} (+${def.reward} 🍌)`);
+    list.append(item);
+    plan.reveals.push({ node: item, at: plan.cursor, sound: onAchievementReveal });
+  }
+  return [list];
+}
+
+/** "🌳 Capivara: +40 XP de maestria · nível 3 (10/50) — SUBIU! …". */
+function masteryLine(mastery: MasteryCloseout): string {
+  const status = mastery.status;
+  const levelUp =
+    mastery.levelsGained > 0
+      ? ` — SUBIU! ${status.pointsFree} ${plural(status.pointsFree, 'ponto')} pra gastar na árvore`
+      : '';
+  return (
+    `🌳 ${mastery.characterName}: +${mastery.xp} XP de maestria · nível ${status.level} ` +
+    `(${status.xpIntoLevel}/${status.xpToNext})${levelUp}`
+  );
+}
+
+/** Recordes do mapa, maestria e próxima meta: o "e agora?" da run. */
+function buildNextSteps(closeout: RunCloseout | undefined, plan: CeremonyPlan): HTMLElement[] {
+  const records = closeout?.newRecords ?? [];
+  const mastery = closeout?.mastery;
+  const goals = closeout?.goals ?? [];
+  if (records.length === 0 && mastery === undefined && goals.length === 0) return [];
+
+  plan.cursor += SECTION_GAP_MS;
+  const list = el('ul', 'death-next', null);
+  const addLine = (className: string, text: string): HTMLElement => {
+    plan.cursor += ACHIEVEMENT_STAGGER_MS;
+    const item = document.createElement('li');
+    item.className = `pending ${className}`;
+    item.textContent = text;
+    list.append(item);
+    plan.reveals.push({ node: item, at: plan.cursor });
+    return item;
+  };
+  if (records.length > 0) {
+    addLine('death-record', `🏅 Novo recorde neste mapa: ${records.join(' · ')}`);
+  }
+  if (mastery !== undefined) {
+    addLine(mastery.levelsGained > 0 ? 'death-mastery up' : 'death-mastery', masteryLine(mastery));
+  }
+  for (const entry of goals) {
+    const item = addLine(
+      'death-goal',
+      `🎯 ${entry.def.icon} ${entry.def.name} — ${remainingText(entry.goal)}`,
+    );
+    item.append(el('span', 'death-goal-desc', entry.def.description));
+    const bar = el('span', 'death-goal-bar', null);
+    const fill = el('span', 'death-goal-fill', null);
+    fill.style.width = percentLabel(Math.min(1, entry.fraction));
+    bar.append(fill);
+    item.append(bar);
+  }
+  return [list];
+}
+
+/**
  * Overlay de fim de run. A UI lê o estado e dispara as ações (reinício e
  * volta ao menu) via callbacks — nunca mexe na simulação por dentro.
  *
@@ -120,6 +321,50 @@ export function createDeathOverlay(
     finish = null;
   }
 
+  /** Roda a linha do tempo de `plan`; `reduced` entrega tudo pronto de uma vez. */
+  function playCeremony(plan: CeremonyPlan, reduced: boolean): void {
+    const { reveals, counters } = plan;
+    const complete = (): void => {
+      cancelTimeline();
+      for (const reveal of reveals) reveal.node.classList.remove('pending');
+      for (const counter of counters) counter.cell.textContent = counter.row.format(counter.row.target);
+    };
+
+    if (reduced) {
+      complete();
+      return;
+    }
+    finish = complete;
+    for (const reveal of reveals) {
+      timers.push(
+        window.setTimeout(() => {
+          reveal.node.classList.remove('pending');
+          reveal.sound?.();
+        }, reveal.at),
+      );
+    }
+    // Contagem: um único rAF anima todas as células até a última terminar.
+    const startedAt = performance.now();
+    const lastCounterEnd = counters.reduce((max, c) => Math.max(max, c.at + COUNT_MS), 0);
+    const step = (now: number): void => {
+      const elapsed = now - startedAt;
+      for (const counter of counters) {
+        const t = Math.min(1, Math.max(0, (elapsed - counter.at) / COUNT_MS));
+        // ease-out cúbico: dispara e assenta no valor final.
+        const eased = 1 - Math.pow(1 - t, 3);
+        counter.cell.textContent = counter.row.format(counter.row.target * eased);
+      }
+      rafId = elapsed < lastCounterEnd ? requestAnimationFrame(step) : 0;
+    };
+    rafId = requestAnimationFrame(step);
+    // Fim natural: solta o "pular" quando a última peça entrou.
+    timers.push(
+      window.setTimeout(() => {
+        complete();
+      }, plan.cursor + 50),
+    );
+  }
+
   restartButton.addEventListener('click', () => {
     onRestart();
   });
@@ -161,211 +406,22 @@ export function createDeathOverlay(
         deathTip.textContent = `💡 ${closeout.death.tip}`;
       }
 
-      let cardsEarned = 0;
-      for (const n of world.cardsEarned) cardsEarned += n;
-      let orelhoesAnswered = 0;
-      for (const o of world.orelhoes) if (o.answered) orelhoesAnswered++;
-
-      // Súmula em TABELA (2026-11-24): rótulo | valor. Cada valor numérico
-      // conta de 0 até o alvo; `format` escreve o texto de um valor parcial.
-      interface Row {
-        label: string;
-        target: number;
-        format(value: number): string;
-      }
-      const rows: Row[] = [
-        { label: won ? 'Tempo de expediente' : 'Tempo sobrevivido', target: world.time, format: (v) => formatRunTime(v) },
-        { label: 'Nível alcançado', target: world.player.level, format: (v) => String(Math.round(v)) },
-        { label: 'Abates', target: world.kills, format: (v) => String(Math.round(v)) },
-        // O crédito em si é do integrador (main.ts), no momento do fim de run.
-        { label: '🍌 Bananas pro cofre', target: world.bananasEarned, format: (v) => `+${Math.round(v)}` },
-      ];
-      if (cardsEarned > 0) {
-        rows.push({ label: '🃏 Figurinhas pro álbum', target: cardsEarned, format: (v) => `+${Math.round(v)}` });
-      }
-      if (world.orelhoes.length > 0) {
-        const total = world.orelhoes.length;
-        rows.push({
-          label: 'Orelhões atendidos',
-          target: orelhoesAnswered,
-          format: (v) => `${Math.round(v)}/${total}`,
-        });
-      }
-
-      // Cofre: o saldo de antes CONTA até o de agora (run + prêmios de
-      // conquista). Linha da própria súmula: sempre visível, sem rolagem.
-      const ceremony = closeout?.ceremony;
-      if (ceremony !== undefined) {
-        const before = ceremony.bananasBefore;
-        const gain = ceremony.bananasEarned + ceremony.rewardBananas;
-        rows.push({
-          label: 'Cofre',
-          target: gain,
-          format: (v) => `${before} → ${before + Math.round(v)}`,
-        });
-      }
-
-      /** Peças reveladas em ordem: [elemento, atraso em ms, som opcional]. */
-      const reveals: Array<{ node: HTMLElement; at: number; sound?: (() => void) | undefined }> = [];
-      /** Contadores: célula, linha da tabela, início e alvo. */
-      const counters: Array<{ cell: HTMLElement; row: Row; at: number }> = [];
-      let cursor = 0;
-
+      // Todo o DOM nasce de uma vez, na ordem de leitura; `plan` anota quando
+      // cada peça aparece.
+      const plan: CeremonyPlan = { reveals: [], counters: [], cursor: 0 };
       stats.textContent = '';
-      const table = document.createElement('table');
-      table.className = 'death-table';
-      const body = document.createElement('tbody');
-      for (const row of rows) {
-        const tr = document.createElement('tr');
-        tr.className = 'pending';
-        const th = document.createElement('th');
-        th.scope = 'row';
-        setRichText(th, row.label);
-        const td = document.createElement('td');
-        td.textContent = row.format(0);
-        tr.append(th, td);
-        body.append(tr);
-        reveals.push({ node: tr, at: cursor });
-        counters.push({ cell: td, row, at: cursor });
-        cursor += ROW_STAGGER_MS;
-      }
-      table.append(body);
-      stats.append(table);
-      cursor += COUNT_MS;
-
-      // Pacotinho: as figurinhas da run, uma a uma.
-      if (ceremony !== undefined && ceremony.cards.length > 0) {
-        cursor += SECTION_GAP_MS;
-        const title = el('div', 'death-section pending', 'Pacotinho da run');
-        const pack = el('div', 'death-pack', null);
-        reveals.push({ node: title, at: cursor });
-        for (const card of ceremony.cards) {
-          cursor += CARD_STAGGER_MS;
-          const node = el('div', 'death-card pending', null);
-          node.append(
-            el('span', 'death-card-icon', card.icon),
-            el('span', 'death-card-name', card.name),
-            el('span', 'death-card-count', `×${card.count}`),
-          );
-          if (card.isNew) node.append(el('span', 'death-card-tag new', 'NOVA!'));
-          if (card.tierReached !== null) {
-            node.append(
-              el('span', 'death-card-tag tier', `+${Math.round(card.tierReached * 100)}% de dano`),
-            );
-          }
-          pack.append(node);
-          reveals.push({ node, at: cursor, sound: hooks.onCardReveal });
-        }
-        stats.append(title, pack);
-      }
-
-      // Conquistas da run: uma linha por desbloqueio, com o prêmio (o crédito
-      // já aconteceu no recordRun; aqui é só o anúncio).
-      const achievements = closeout?.newAchievements ?? [];
-      if (achievements.length > 0) {
-        cursor += SECTION_GAP_MS;
-        const list = el('ul', 'death-achievements', null);
-        for (const def of achievements) {
-          cursor += ACHIEVEMENT_STAGGER_MS;
-          const item = document.createElement('li');
-          item.className = 'pending';
-          setRichText(item, `🏆 ${def.icon} ${def.name} (+${def.reward} 🍌)`);
-          list.append(item);
-          reveals.push({ node: item, at: cursor, sound: hooks.onAchievementReveal });
-        }
-        stats.append(list);
-      }
-
-      // Recordes do mapa, maestria e próxima meta: o "e agora?" da run.
-      const records = closeout?.newRecords ?? [];
-      const masteryInfo = closeout?.mastery;
-      const goals = closeout?.goals ?? [];
-      if (records.length > 0 || masteryInfo !== undefined || goals.length > 0) {
-        cursor += SECTION_GAP_MS;
-        const list = el('ul', 'death-next', null);
-        const addLine = (className: string, text: string): HTMLElement => {
-          cursor += ACHIEVEMENT_STAGGER_MS;
-          const item = document.createElement('li');
-          item.className = `pending ${className}`;
-          item.textContent = text;
-          list.append(item);
-          reveals.push({ node: item, at: cursor });
-          return item;
-        };
-        if (records.length > 0) {
-          addLine('death-record', `🏅 Novo recorde neste mapa: ${records.join(' · ')}`);
-        }
-        if (masteryInfo !== undefined) {
-          const status = masteryInfo.status;
-          const levelUp =
-            masteryInfo.levelsGained > 0
-              ? ` — SUBIU! ${status.pointsFree} ponto${status.pointsFree === 1 ? '' : 's'} pra gastar na árvore`
-              : '';
-          addLine(
-            masteryInfo.levelsGained > 0 ? 'death-mastery up' : 'death-mastery',
-            `🌳 ${masteryInfo.characterName}: +${masteryInfo.xp} XP de maestria · nível ${status.level} ` +
-              `(${status.xpIntoLevel}/${status.xpToNext})${levelUp}`,
-          );
-        }
-        for (const entry of goals) {
-          const item = addLine(
-            'death-goal',
-            `🎯 ${entry.def.icon} ${entry.def.name} — ${remainingText(entry.goal)}`,
-          );
-          item.append(el('span', 'death-goal-desc', entry.def.description));
-          const bar = el('span', 'death-goal-bar', null);
-          const fill = el('span', 'death-goal-fill', null);
-          fill.style.width = `${Math.round(Math.min(1, entry.fraction) * 100)}%`;
-          bar.append(fill);
-          item.append(bar);
-        }
-        stats.append(list);
-      }
+      stats.append(buildSummaryTable(summaryRows(world, closeout?.ceremony), plan));
+      stats.append(...buildCardPack(closeout?.ceremony, plan, hooks.onCardReveal));
+      stats.append(
+        ...buildAchievementList(closeout?.newAchievements ?? [], plan, hooks.onAchievementReveal),
+      );
+      stats.append(...buildNextSteps(closeout, plan));
 
       const reduced =
         closeout?.instant === true ||
         (typeof window.matchMedia === 'function' &&
           window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-
-      const complete = (): void => {
-        cancelTimeline();
-        for (const reveal of reveals) reveal.node.classList.remove('pending');
-        for (const counter of counters) counter.cell.textContent = counter.row.format(counter.row.target);
-      };
-
-      if (reduced) {
-        complete();
-      } else {
-        finish = complete;
-        for (const reveal of reveals) {
-          timers.push(
-            window.setTimeout(() => {
-              reveal.node.classList.remove('pending');
-              reveal.sound?.();
-            }, reveal.at),
-          );
-        }
-        // Contagem: um único rAF anima todas as células até a última terminar.
-        const startedAt = performance.now();
-        const lastCounterEnd = counters.reduce((max, c) => Math.max(max, c.at + COUNT_MS), 0);
-        const step = (now: number): void => {
-          const elapsed = now - startedAt;
-          for (const counter of counters) {
-            const t = Math.min(1, Math.max(0, (elapsed - counter.at) / COUNT_MS));
-            // ease-out cúbico: dispara e assenta no valor final.
-            const eased = 1 - Math.pow(1 - t, 3);
-            counter.cell.textContent = counter.row.format(counter.row.target * eased);
-          }
-          rafId = elapsed < lastCounterEnd ? requestAnimationFrame(step) : 0;
-        };
-        rafId = requestAnimationFrame(step);
-        // Fim natural: solta o "pular" quando a última peça entrou.
-        timers.push(
-          window.setTimeout(() => {
-            complete();
-          }, cursor + 50),
-        );
-      }
+      playCeremony(plan, reduced);
 
       root.hidden = false;
       // Foco no reinício: Enter repete a ação mais comum, sem caçar o botão.

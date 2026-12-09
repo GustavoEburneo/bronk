@@ -12,7 +12,6 @@ import { updateContract } from './systems/contract';
 import { updateScheduledSpawns } from './systems/scheduledSpawns';
 import { updatePickups } from './systems/pickups';
 import { updateHazards } from './systems/hazards';
-import { updateDelivery } from './systems/delivery';
 import { updateExplosives } from './systems/explosives';
 import { updateShrines } from './systems/shrines';
 import { updateWeapons } from './systems/weapons';
@@ -68,8 +67,6 @@ export function tick(world: World, input: InputFrame, dt: number): void {
   updateWeapons(world, dt);
   // Veículo da cidade (no-op antes do horário; só `eventRng`).
   updateHazards(world, dt);
-  // "Caiu do Caminhão": caixotes de arma (no-op antes do horário; só `deliveryRng`).
-  updateDelivery(world, dt);
   // Botijões do mapa (no-op sem botijão; sem RNG).
   updateExplosives(world, dt);
   updateXpOrbs(world, dt);
