@@ -4,23 +4,24 @@ import type { Perf } from '../app/perf';
 import type { RunSignals } from '../sim/runSignals';
 import type { ComboState } from '../app/combo';
 import { COMBO_MILESTONES } from '../app/combo';
-import { MAX_WEAPONS } from '../data/weapons';
 import { el, injectScreenThemeOnce, injectStyleOnce } from './screens/screenTheme';
 import { ABILITY_DISPLAY } from './abilityDisplay';
 import { hasModifier } from './dom';
 import { formatRunTime } from './format';
+import { createBuildRow } from './hudBuildRow';
 import { HUD_CSS } from './hudStyles';
 import type { ArtCategory } from './itemArt';
 import { artIcon, paintArt, setRichText, upgradeCategory } from './itemArt';
 
 /**
- * HUD da run no tema "placar esportivo BR" (2026-11-26, ver screenTheme):
- * barra de XP de ponta a ponta no topo (o medidor principal do gênero), crachá
- * do jogador com a vida, cronômetro de partida em visor LED, mini-placar,
- * escudo da habilidade com a recarga e escudinhos das passivas. DOM por cima
- * do canvas: texto nítido independente da resolução do render. O `#hud` do
- * index.html é só a camada (fixed + pointer-events none); todo o resto nasce
- * aqui, como nos overlays.
+ * HUD da run na direção "Brasil de rua, encardido" (2026-12-09, ver hudStyles):
+ * cartela de bingo de ponta a ponta no topo (o XP, medidor principal do
+ * gênero) com a placa da rodada (o nível), senha de repartição com a vida,
+ * plaquinha de giz com o relógio, mini-placar, tarja de programa policial do
+ * chefe, plaquinhas de oferta para bordões e avisos, escudo da habilidade com
+ * a recarga e escudinhos das passivas. DOM por cima do canvas: texto nítido
+ * independente da resolução do render. O `#hud` do index.html é só a camada
+ * (fixed + pointer-events none); todo o resto nasce aqui, como nos overlays.
  *
  * Os painéis da HUD NÃO usam drop-shadow (regra da casa do screenTheme: o
  * filter re-rasteriza a cada repaint, e as barras repintam POR FRAME).
@@ -45,7 +46,7 @@ import { artIcon, paintArt, setRichText, upgradeCategory } from './itemArt';
 export interface HudFrame {
   signals: RunSignals;
   combo: ComboState;
-  /** "Reduzir efeitos" das configurações: sem bordões animados. */
+  /** "Reduzir efeitos" das configurações: bordões aparecem parados, sem pops. */
   reduceEffects: boolean;
 }
 
@@ -64,7 +65,7 @@ const MAX_TOASTS = 3;
 /** Atualização textual limitada a ~5 Hz: números legíveis e sem custo de layout por frame. */
 const UPDATE_INTERVAL_MS = 200;
 
-/** Vida abaixo desta fração: a barra vira vermelho-promoção, pulsa e o crachá ganha a flâmula. */
+/** Vida abaixo desta fração: a barra fica vermelha, pulsa e a senha leva o carimbo. */
 const LOW_HP_FRACTION = 0.25;
 
 /** Intervalos mínimos entre efeitos repetidos (ms): pop a cada abate viraria borrão. */
@@ -74,6 +75,8 @@ const COMBO_POP_GAP_MS = 70;
 /** Fantasma do dano na barra de vida: espera, depois escorre (fração da barra por segundo). */
 const HP_GHOST_HOLD_MS = 280;
 const HP_GHOST_DRAIN_PER_SEC = 0.55;
+/** Número da senha: vida atual com zeros à esquerda ("047"), como no painel da fila. */
+const SENHA_DIGITS = 3;
 
 const EASE_OUT = 'cubic-bezier(0.2, 0.8, 0.2, 1)';
 const EASE_BOUNCE = 'cubic-bezier(0.22, 1.4, 0.36, 1)';
@@ -119,14 +122,18 @@ const COUNT_TOASTS: readonly (readonly [
   'eliteSpawns' | 'eliteKills' | 'contractsWon' | 'contractsLost',
   string,
 ])[] = [
-  ['eliteSpawns', '⚠️ Elite na área: derrube e leve o baú'],
-  ['eliteKills', '🧰 O elite largou um baú!'],
-  ['contractsWon', '✅ Contrato cumprido!'],
-  ['contractsLost', '❌ O bico furou'],
+  ['eliteSpawns', '⚠️ ATENÇÃO FREGUESIA: elite na área, baú pra quem derrubar'],
+  ['eliteKills', '🧰 Elite no chão. O baú ficou sem dono'],
+  ['contractsWon', '✅ Bico entregue. Recibo, só na outra vida'],
+  ['contractsLost', '❌ O bico furou. Reclame no guichê ao lado'],
 ];
 
-/** Tremida do crachá ao levar dano. */
-const BADGE_SHAKE: Keyframe[] = [
+/** Selos da tarja do chefe: plantão policial para o chefe, chamada menor para o mini. */
+const BOSS_TAG = 'URGENTE';
+const MINI_BOSS_TAG = 'PLANTÃO';
+
+/** Tremida da senha ao levar dano. */
+const SENHA_SHAKE: Keyframe[] = [
   { transform: 'translate(0, 0)' },
   { transform: 'translate(-5px, 2px)' },
   { transform: 'translate(4px, -2px)' },
@@ -159,8 +166,12 @@ export function createHud(element: HTMLElement): Hud {
   // Camada: limpa o "carregando…" do index.html e monta a estrutura uma vez.
   element.textContent = '';
 
-  // --- Barra de XP (topo, de ponta a ponta) + placa do nível. ---------------
-  const levelChip = el('div', 'hud-level', '');
+  // --- Cartela de bingo do XP (topo, de ponta a ponta) + placa da rodada. ----
+  // A placa MOSTRA "RODADA N" (o rótulo vem do CSS); o texto real segue
+  // "Nível N" para leitores de tela e para o textContent que o harness registra.
+  const levelNumber = el('span', 'hud-level-num', '');
+  const levelChip = el('div', 'hud-level', null);
+  levelChip.append(el('span', 'hud-sr', 'Nível '), levelNumber);
   const xpFill = el('div', 'hud-xp-fill', null);
   const xpFlash = el('div', 'hud-xp-flash', null);
   const xpText = el('span', 'hud-xp-text', '');
@@ -170,10 +181,10 @@ export function createHud(element: HTMLElement): Hud {
   // O separador só existe para o textContent (harness/leitores): "Nível 3 · 4/12 XP".
   xp.append(levelChip, el('span', 'hud-sep', ' · '), xpTrack);
 
-  // --- Crachá do personagem (topo-esquerda): nome, mapa e vida. -------------
+  // --- Senha do personagem (topo-esquerda): nome, mapa e vida. --------------
   const charName = el('span', 'hud-char', '');
   const mapName = el('span', 'hud-map', '');
-  // Vida baixa por FORMA, não só cor: flâmula no lugar do nome do mapa.
+  // Vida baixa por FORMA, não só cor: carimbo no lugar do nome do mapa.
   // (texto só enquanto vale: o harness lê o textContent de #hud como estado.)
   const lowFlag = el('span', 'hud-low-flag', '');
   lowFlag.hidden = true;
@@ -184,14 +195,19 @@ export function createHud(element: HTMLElement): Hud {
   const hpGhost = el('div', 'hud-bar-ghost', null);
   const hpFill = el('div', 'hud-bar-fill', null);
   const hpFlash = el('div', 'hud-bar-flash', null);
-  const hpText = el('span', 'hud-bar-text', '');
   const hpBar = el('div', 'hud-bar hud-hp', null);
-  hpBar.append(hpGhost, hpFill, hpFlash, hpText);
+  hpBar.append(hpGhost, hpFill, hpFlash);
 
-  const badge = el('div', 'hud-badge hud-paper', null);
-  badge.append(nameRow, hpBar);
+  // O número da senha É a vida atual; o máximo vai miúdo ao lado ("047/100").
+  const hpNumber = el('span', 'hud-senha-num', '');
+  const hpMax = el('span', 'hud-senha-max', '');
+  const senhaRow = el('div', 'hud-senha-row', null);
+  senhaRow.append(hpNumber, hpMax);
 
-  // --- Contrato do orelhão (sob o crachá): nome, progresso, prazo. ----------
+  const senha = el('div', 'hud-senha', null);
+  senha.append(nameRow, senhaRow, hpBar);
+
+  // --- Contrato do orelhão (sob a senha): nome, progresso, prazo. -----------
   const contractText = el('span', 'hud-contract-text', '');
   const contractFill = el('div', 'hud-contract-fill', null);
   const contractBar = el('div', 'hud-contract-bar', null);
@@ -209,12 +225,12 @@ export function createHud(element: HTMLElement): Hud {
   curse.append(curseText, curseBar);
   curse.hidden = true;
 
-  // Coluna esquerda: o contrato empilha sob o crachá sem depender da altura dele.
+  // Coluna esquerda: o contrato empilha sob a senha sem depender da altura dela.
   const leftColumn = el('div', 'hud-left', null);
-  leftColumn.append(badge, contract, curse);
+  leftColumn.append(senha, contract, curse);
 
   // --- Relógio da run (topo-CENTRO, grande — destaque pedido em 2026-11-24).
-  const timeText = el('div', 'hud-timer hud-paper', '0:00');
+  const timeText = el('div', 'hud-timer', '0:00');
 
   // --- Mini-placar (topo-direita): inimigos vivos, bananas e figurinhas. ----
   const aliveNumber = el('span', 'hud-stat-num', '0');
@@ -242,24 +258,31 @@ export function createHud(element: HTMLElement): Hud {
   const skillIcon = el('div', 'hud-skill-icon', '');
   const skillVeil = el('div', 'hud-skill-cd', null);
   const skillLabel = el('div', 'hud-skill-label', '');
-  const skill = el('div', 'hud-skill hud-paper', null);
+  const skill = el('div', 'hud-skill', null);
   skill.append(skillIcon, skillVeil, skillLabel);
 
   // Esquiva (2026-12-03): mesmo escudo da habilidade, com o véu da recarga.
   const dashVeil = el('div', 'hud-skill-cd', null);
-  const dash = el('div', 'hud-skill hud-dash hud-paper', null);
+  const dash = el('div', 'hud-skill hud-dash', null);
   const dashIcon = el('div', 'hud-skill-icon', '');
   paintArt(dashIcon, 'esquiva', 'solto', '💨');
   dash.append(dashIcon, dashVeil, el('div', 'hud-skill-label', 'Esquiva'));
 
-  const passives = el('div', 'hud-passives', null);
-  // Pochete (2026-12-04): as vagas de arma ficam SEMPRE à vista, vazias
-  // incluídas — o jogador vê quantas armas ainda cabem na run.
-  const pouch = el('div', 'hud-pouch', null);
-  pouch.setAttribute('aria-label', 'Armas da run');
+  // Vagas da build (2026-12-09): armas e passivas SEMPRE à vista — as vazias
+  // e, com cadeado, as que a Loja de Talentos ainda libera (até 6 de cada).
+  const weaponRow = createBuildRow({
+    label: 'Armas',
+    slotClass: 'hud-passive hud-passive-weapon',
+    vacancyIcon: () => artIcon('hud-passive-icon', 'caixote', 'solto', '📦'),
+  });
+  const passiveRow = createBuildRow({ label: 'Passivas', slotClass: 'hud-passive', vacancyIcon: null });
+  const build = el('div', 'hud-build', null);
+  build.append(weaponRow.root, passiveRow.root);
+  // Relíquias e fusões: não ocupam vaga, ficam numa fila à parte.
+  const extras = el('div', 'hud-extras', null);
 
   const kit = el('div', 'hud-kit', null);
-  kit.append(skill, dash, pouch, passives);
+  kit.append(skill, dash, build, extras);
 
   // --- Instrumentação (base-direita): FPS e tempos; só com ?debug=1 ou F3. --
   const perfLine = el('div', 'hud-perf', '');
@@ -276,13 +299,17 @@ export function createHud(element: HTMLElement): Hud {
   shout.hidden = true;
   shout.setAttribute('aria-hidden', 'true');
 
-  // --- Chefe (topo-centro, sob o cronômetro): nome e barra de vida. ---------
+  // --- Chefe (topo-centro, sob o relógio): tarja de plantão policial — selo
+  // ("URGENTE"/"PLANTÃO"), nome em caixa alta e a barra de vida embaixo. ------
+  const bossTag = el('span', 'hud-boss-tag', '');
   const bossName = el('span', 'hud-boss-name', '');
+  const bossStrap = el('div', 'hud-boss-strap', null);
+  bossStrap.append(bossTag, bossName);
   const bossFill = el('div', 'hud-boss-fill', null);
   const bossBar = el('div', 'hud-boss-bar', null);
   bossBar.append(bossFill);
   const boss = el('div', 'hud-boss', null);
-  boss.append(bossName, bossBar);
+  boss.append(bossStrap, bossBar);
   boss.hidden = true;
 
   element.append(xp, leftColumn, timeText, boss, rightColumn, combo, shout, kit, perfLine);
@@ -312,9 +339,10 @@ export function createHud(element: HTMLElement): Hud {
   }
   const POP = [{ transform: 'scale(1.3)' }, { transform: 'scale(1)' }];
 
-  const setLevel = textCell(levelChip);
+  const setLevel = textCell(levelNumber);
   const setXpText = textCell(xpText);
-  const setHpText = textCell(hpText);
+  const setHpNumber = textCell(hpNumber);
+  const setHpMax = textCell(hpMax);
   const setTime = textCell(timeText);
   const setAlive = textCell(aliveNumber);
   const setBananas = richCell(bananaText);
@@ -365,13 +393,16 @@ export function createHud(element: HTMLElement): Hud {
     window.setTimeout(() => toast.remove(), TOAST_MS);
   }
 
+  /** Bordão na plaquinha; com efeitos reduzidos ela aparece parada, sem o pop. */
   function showShout(text: string): void {
     shout.textContent = text;
     shout.hidden = false;
-    // Reinicia a animação se um bordão cair em cima do outro.
     shout.classList.remove('on');
-    void shout.offsetWidth;
-    shout.classList.add('on');
+    if (!calm) {
+      // Reinicia a animação se um bordão cair em cima do outro.
+      void shout.offsetWidth;
+      shout.classList.add('on');
+    }
     window.clearTimeout(shoutTimer);
     shoutTimer = window.setTimeout(() => {
       shout.hidden = true;
@@ -399,17 +430,10 @@ export function createHud(element: HTMLElement): Hud {
   function resetForWorld(world: World): void {
     lastWorld = world;
     passiveNodes = new Array(world.data.upgrades.length).fill(null);
-    passives.textContent = '';
-    pouch.textContent = '';
-    pouch.hidden = world.weapons.slots.length === 0;
-    if (!pouch.hidden) {
-      for (let n = 0; n < MAX_WEAPONS; n++) {
-        const empty = el('div', 'hud-passive hud-passive-weapon hud-weapon-empty', null);
-        empty.title = 'Vaga de arma — pegue uma no panfleto';
-        empty.append(artIcon('hud-passive-icon', 'caixote', 'solto', '📦'));
-        pouch.append(empty);
-      }
-    }
+    extras.textContent = '';
+    weaponRow.root.hidden = world.weapons.slots.length === 0;
+    weaponRow.reset(world.stats.weaponSlots);
+    passiveRow.reset(world.stats.passiveSlots);
     shownRelics = 0;
     shownEvolutions = 0;
     toasts.textContent = '';
@@ -433,6 +457,8 @@ export function createHud(element: HTMLElement): Hud {
   }
 
   function syncPassives(world: World): void {
+    weaponRow.setOpen(world.stats.weaponSlots);
+    passiveRow.setOpen(world.stats.passiveSlots);
     for (let i = 0; i < world.data.upgrades.length; i++) {
       const stacks = world.upgradeStacks[i] ?? 0;
       if (stacks <= 0) continue;
@@ -452,10 +478,8 @@ export function createHud(element: HTMLElement): Hud {
         root.title = `${def.name} — ${def.effectLine}`;
         root.setAttribute('aria-label', root.title);
         root.append(icon, count);
-        // Arma ocupa a primeira vaga vazia da pochete; passiva vai para a fila.
-        const vacancy = def.weapon === undefined ? null : pouch.querySelector('.hud-weapon-empty');
-        if (vacancy !== null) vacancy.replaceWith(root);
-        else passives.append(root);
+        // Cada um ocupa a primeira vaga livre da própria fileira.
+        (def.weapon === undefined ? passiveRow : weaponRow).place(root);
         node = { root, count, stacks: 0 };
         passiveNodes[i] = node;
       }
@@ -475,7 +499,7 @@ export function createHud(element: HTMLElement): Hud {
     root.title = title;
     root.setAttribute('aria-label', title);
     root.append(icon);
-    passives.append(root);
+    extras.append(root);
     juice(root, POP, 320, EASE_BOUNCE);
   }
 
@@ -512,9 +536,7 @@ export function createHud(element: HTMLElement): Hud {
       }
     }
     if (comboNow > 0) scaleCombo(clamp01(frame.combo.timeLeft));
-    if (frame.combo.milestone >= 0 && !frame.reduceEffects) {
-      showShout(COMBO_MILESTONES[frame.combo.milestone]!.shout);
-    }
+    if (frame.combo.milestone >= 0) showShout(COMBO_MILESTONES[frame.combo.milestone]!.shout);
   }
 
   /** Contrato do orelhão: a barra do prazo é transform por frame. */
@@ -525,8 +547,9 @@ export function createHud(element: HTMLElement): Hud {
   }
 
   /**
-   * Chefe: a barra aparece com ele vivo; a vida é transform por frame.
-   * O mini-chefe usa a MESMA barra (o chefe, quando chega, toma o lugar).
+   * Chefe: a tarja aparece com ele vivo; a vida é transform por frame.
+   * O mini-chefe usa a MESMA tarja com outro selo (o chefe, quando chega, toma
+   * o lugar).
    */
   function updateBossBar(world: World): void {
     const owner =
@@ -535,15 +558,19 @@ export function createHud(element: HTMLElement): Hud {
     if (owner !== bossBarOwner) {
       bossBarOwner = owner;
       boss.hidden = !bossAlive;
-      // O combo desce um andar enquanto a barra do chefe ocupa o lugar dele.
+      // O combo desce um andar enquanto a tarja do chefe ocupa o lugar dele.
       element.classList.toggle('hud-boss-on', bossAlive);
+      // O selo muda de texto E de cor (data-rank): chefe e mini-chefe não se confundem.
+      boss.dataset['rank'] = owner;
       if (owner === 'boss' && world.bossConfig !== null) {
         const type = world.data.enemyTypes[world.bossConfig.typeIndex]!;
+        bossTag.textContent = BOSS_TAG;
         bossName.textContent = `${type.icon} ${type.name}`;
       } else if (owner === 'mini' && world.miniBossConfig !== null) {
         const type = world.data.enemyTypes[world.miniBossConfig.typeIndex]!;
         const name = world.data.maps.find((m) => m.id === world.mapId)?.miniBoss?.name;
-        bossName.textContent = `${type.icon} Mini-chefe: ${name ?? type.name}`;
+        bossTag.textContent = MINI_BOSS_TAG;
+        bossName.textContent = `${type.icon} ${name ?? type.name}`;
       }
     }
     if (owner === 'boss') scaleBoss(clamp01(world.boss.hp / world.boss.maxHp));
@@ -572,18 +599,17 @@ export function createHud(element: HTMLElement): Hud {
    */
   function announceSignals(world: World, frame: HudFrame): void {
     const signals = frame.signals;
-    const shoutsOn = !frame.reduceEffects;
 
     if (signals.miniBossArrived) {
-      pushToast('👹 Mini-chefe na área — derrube para ganhar um baú!');
-      if (shoutsOn) showShout('MINI-CHEFE!');
+      pushToast('👹 Mini-chefe na área: derrube e leve o baú');
+      showShout('PLANTÃO NA ÁREA!');
     }
-    if (signals.miniBossDefeated) pushToast('🧰 Mini-chefe caiu: baú no chão!');
+    if (signals.miniBossDefeated) pushToast('🧰 Mini-chefe caiu. Baú no chão, sem nota');
     for (const index of signals.evolutions) {
       const def = world.data.evolutions[index];
       if (def === undefined) continue;
       pushToast(`FUSÃO: ${def.name} — ${def.effectLine}`, [def.id, 'fusao', def.icon]);
-      if (shoutsOn) showShout('FUSÃO!');
+      showShout('FUSÃO NA GAMBIARRA!');
     }
     for (const index of signals.relics) {
       const def = world.data.relics[index];
@@ -600,8 +626,8 @@ export function createHud(element: HTMLElement): Hud {
     }
     if (signals.relics.length > 0 || signals.evolutions.length > 0) syncExtras(world);
     if (signals.bossArrived) {
-      pushToast('🚨 O chefe chegou — derrube para bater o ponto!');
-      if (shoutsOn) showShout('OLHA O CHEFE!');
+      pushToast('🚨 O chefe chegou e não trouxe pão: derrube pra bater o ponto');
+      showShout('OLHA O CHEFE AÍ!');
     }
     if (signals.hazardWarnings > 0 && world.hazardConfig !== null) {
       const vehicle = world.hazardConfig;
@@ -617,7 +643,7 @@ export function createHud(element: HTMLElement): Hud {
     }
   }
 
-  /** Vida: barra por frame; dano treme o crachá e acende a barra. */
+  /** Vida: barra por frame; dano treme a senha e acende a barra. */
   function updateHp(world: World, now: number): void {
     const hp = world.player.hp;
     const hpFraction = clamp01(hp / world.stats.maxHp);
@@ -635,7 +661,7 @@ export function createHud(element: HTMLElement): Hud {
     scaleHpGhost(ghostFraction);
     if (tookDamage && now - lastShakeAt >= HIT_SHAKE_GAP_MS) {
       lastShakeAt = now;
-      juice(badge, BADGE_SHAKE, 240, 'linear');
+      juice(senha, SENHA_SHAKE, 240, 'linear');
       juice(hpFlash, [{ opacity: 0.85 }, { opacity: 0 }], 260, EASE_OUT);
     }
     lastHp = hp;
@@ -643,21 +669,21 @@ export function createHud(element: HTMLElement): Hud {
     const lowNow = hpFraction < LOW_HP_FRACTION && hp > 0;
     if (lowNow !== lowHp) {
       lowHp = lowNow;
-      badge.classList.toggle('low', lowNow);
+      senha.classList.toggle('low', lowNow);
       lowFlag.textContent = lowNow ? 'NO SUFOCO!' : '';
       lowFlag.hidden = !lowNow;
       mapName.hidden = lowNow;
     }
   }
 
-  /** XP: a barra enche por frame; ganho pisca, nível novo faz a festa. */
+  /** XP: a cartela marca por frame; ganho pisca, rodada nova faz a festa. */
   function updateXp(world: World, now: number): void {
     const xpNow = world.player.xp;
     const level = world.player.level;
     scaleXp(clamp01(xpNow / world.player.xpToNext));
     if (lastLevel >= 0 && level > lastLevel) {
       // O nível é o número mais esperado da tela: sai na hora, não a 5 Hz.
-      setLevel(`Nível ${level}`);
+      setLevel(String(level));
       juice(levelChip, LEVEL_UP_POP, 520, EASE_OUT);
       juice(xpFlash, [{ opacity: 1 }, { opacity: 0 }], 700, EASE_OUT);
     } else if (lastXp >= 0 && xpNow > lastXp && now - lastXpFlashAt >= XP_FLASH_GAP_MS) {
@@ -741,8 +767,10 @@ export function createHud(element: HTMLElement): Hud {
       lastTextUpdateAt = now;
 
       // maxHp efetivo (base + melhorias), senão "Marmita de Frango com Batata-Doce" dessincroniza.
-      setHpText(`${Math.ceil(world.player.hp)}/${Math.round(world.stats.maxHp)}`);
-      setLevel(`Nível ${world.player.level}`);
+      // A senha arredonda para cima: nunca mostra 000 com o jogador vivo.
+      setHpNumber(String(Math.ceil(world.player.hp)).padStart(SENHA_DIGITS, '0'));
+      setHpMax(`/${Math.round(world.stats.maxHp)}`);
+      setLevel(String(world.player.level));
       setXpText(`${Math.floor(world.player.xp)}/${Math.ceil(world.player.xpToNext)} XP`);
       updateScoreboard(world);
       updateContractText(world);

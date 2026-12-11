@@ -43,6 +43,9 @@ export interface EffectiveStats {
   bananaDropChance: number;
   /** Bananas por drop (base `data.bananas.dropAmount`). */
   bananaDropAmount: number;
+  /** Vagas da build: armas e passivas DIFERENTES que cabem na run (inteiros). */
+  weaponSlots: number;
+  passiveSlots: number;
 }
 
 export function createEffectiveStats(
@@ -72,6 +75,8 @@ export function createEffectiveStats(
     weaponAreaMultiplier: 1,
     bananaDropChance: 0,
     bananaDropAmount: 0,
+    weaponSlots: 0,
+    passiveSlots: 0,
   };
   fillEffectiveStats(data, character, stacks, talentRanks, extras, stats);
   return stats;
@@ -135,4 +140,10 @@ function fillEffectiveStats(
   out.weaponAreaMultiplier = effectiveStatValue(data, character, 'weapon.area', stacks, talentRanks, extras);
   out.bananaDropChance = effectiveStatValue(data, character, 'banana.dropChance', stacks, talentRanks, extras);
   out.bananaDropAmount = effectiveStatValue(data, character, 'banana.dropAmount', stacks, talentRanks, extras);
+  out.weaponSlots = Math.round(
+    effectiveStatValue(data, character, 'build.weaponSlots', stacks, talentRanks, extras),
+  );
+  out.passiveSlots = Math.round(
+    effectiveStatValue(data, character, 'build.passiveSlots', stacks, talentRanks, extras),
+  );
 }

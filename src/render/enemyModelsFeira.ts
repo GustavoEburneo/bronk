@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { rig } from './enemyRig';
 import type { RigSpec } from './enemyRig';
 import type { EnemyTypeModel } from './enemyParts';
-import { buildGroupedModel, eyeball, foot, limb, styleOf, wheel } from './enemyParts';
+import { buildGroupedModel, eyeball, foot, limb, pupil, styleOf, wheel } from './enemyParts';
 // Peças do passe de arte (casca de loft, atlas, asa de pena) moram com os
 // modelos da Avenida — mesma receita, mesmo dia.
 import { featherWing, lyingLoft, mapTo, paint, rod, atlasGlowMaterial, tailFan, uprightLoft } from './enemyModelsAvenida';
@@ -76,15 +76,14 @@ export function createGalinhaModel(
   beak.rotateX(Math.PI / 2);
   beak.translate(0, r * 2.21, r * 2.18);
 
-  // Olhos esbugalhados desiguais (regra de ouro do tosco).
-  const leftEye = new THREE.SphereGeometry(r * 0.22, 6, 5);
-  leftEye.translate(-r * 0.33, r * 2.39, r * 1.8);
-  const rightEye = new THREE.SphereGeometry(r * 0.29, 6, 5);
-  rightEye.translate(r * 0.34, r * 2.35, r * 1.74);
-  const leftPupil = new THREE.SphereGeometry(r * 0.09, 5, 4);
-  leftPupil.translate(-r * 0.36, r * 2.41, r * 1.99);
-  const rightPupil = new THREE.SphereGeometry(r * 0.12, 5, 4);
-  rightPupil.translate(r * 0.38, r * 2.37, r * 1.99);
+  // Olhos pela peça comum (pálpebra caída, pupila vesga, sobrancelha): o
+  // laço abaixo troca o rig deles pelo do pescoço.
+  const leftSocket: [number, number, number] = [-r * 0.33, r * 2.39, r * 1.8];
+  const rightSocket: [number, number, number] = [r * 0.34, r * 2.35, r * 1.74];
+  const leftEye = eyeball(r * 0.22, ...leftSocket);
+  const rightEye = eyeball(r * 0.29, ...rightSocket);
+  const leftPupil = pupil(r * 0.09, -r * 0.36, r * 2.41, r * 1.99, leftSocket);
+  const rightPupil = pupil(r * 0.12, r * 0.38, r * 2.37, r * 1.99, rightSocket);
 
   for (const part of [neck, head, ...crest, ...wattles, beak, leftEye, rightEye, leftPupil, rightPupil]) {
     rig(part, neckSpec);
@@ -273,8 +272,8 @@ export function createCarrinhoModel(
       {
         material: eyeBlack,
         parts: [
-          eyeball(r * 0.12, -r * 0.42, r * 1.97, r * 1.15, 5, leftEye),
-          eyeball(r * 0.09, r * 0.44, r * 2.04, r * 1.1, 5, rightEye),
+          pupil(r * 0.12, -r * 0.42, r * 1.97, r * 1.15, leftEye),
+          pupil(r * 0.09, r * 0.44, r * 2.04, r * 1.1, rightEye),
         ],
       },
     ],
@@ -408,8 +407,8 @@ export function createAbacaxiModel(
       {
         material: eyeBlack,
         parts: [
-          eyeball(r * 0.085, -r * 0.34, r * 2.3, r * 0.92, 5, leftEye),
-          eyeball(r * 0.07, r * 0.36, r * 2.38, r * 0.84, 5, rightEye),
+          pupil(r * 0.085, -r * 0.34, r * 2.3, r * 0.92, leftEye),
+          pupil(r * 0.07, r * 0.36, r * 2.38, r * 0.84, rightEye),
         ],
       },
     ],
@@ -571,8 +570,8 @@ export function createMaritacaModel(r: number, eyeBlack: THREE.Material): EnemyT
       {
         material: eyeBlack,
         parts: [
-          eyeball(r * 0.07, -r * 0.42, flightY + r * 0.8, r * 1.42, 5, leftEye),
-          eyeball(r * 0.09, r * 0.45, flightY + r * 0.77, r * 1.42, 5, rightEye),
+          pupil(r * 0.07, -r * 0.42, flightY + r * 0.8, r * 1.42, leftEye),
+          pupil(r * 0.09, r * 0.45, flightY + r * 0.77, r * 1.42, rightEye),
         ],
       },
     ],

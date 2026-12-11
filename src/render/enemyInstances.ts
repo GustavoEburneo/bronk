@@ -4,14 +4,12 @@ import type { GameData } from '../data/tables';
 import { SIM_DT } from '../data/tables';
 import type { World } from '../sim/world';
 import { EnemyState } from '../sim/enemyState';
-import { applyVertexSnap } from './retro';
 import { EnemyRank, rankScale } from '../sim/enemyRank';
 import { INSTANCE_WHITE, prepareInstanceColors, prepareInstanceMatrices } from './instancing';
 import type { GroundHeightFn } from './terrain';
 import { addRigInstanceAttributes } from './enemyRig';
 import type { EnemyAnimStyle } from './enemyModels';
-import { createEnemyTypeModel, rigged } from './enemyModels';
-import { EYE_BLACK_HEX, EYE_WHITE_HEX } from './palette';
+import { createEnemyEyeMaterials, createEnemyTypeModel } from './enemyModels';
 
 export interface EnemyInstances {
   /** Um InstancedMesh POR TIPO de inimigo (TECH, "Render: um InstancedMesh POR TIPO"). */
@@ -79,8 +77,7 @@ export function createEnemyInstances(data: GameData, ground: GroundHeightFn): En
 
   // Materiais dos olhos compartilhados entre os tipos. O dispose da cena é
   // idempotente (ver disposeHierarchy no renderer): compartilhar é seguro.
-  const eyeWhite = rigged(applyVertexSnap(new THREE.MeshLambertMaterial({ color: EYE_WHITE_HEX })));
-  const eyeBlack = rigged(applyVertexSnap(new THREE.MeshLambertMaterial({ color: EYE_BLACK_HEX })));
+  const { eyeWhite, eyeBlack } = createEnemyEyeMaterials();
 
   const types = data.enemyTypes;
   const meshes: THREE.InstancedMesh[] = [];

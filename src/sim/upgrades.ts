@@ -10,8 +10,8 @@
  *   usado) lança `Error`: é bug do chamador, nunca estado alcançável pelo jogo.
  */
 import type { GameData } from '../data/tables';
-import { UPGRADE_CHOICE_COUNT } from '../data/upgrades';
-import { MAX_WEAPONS } from '../data/weapons';
+import type { UpgradeDef } from '../data/upgrades';
+import { UPGRADE_CHOICE_COUNT, isPassiveUpgrade } from '../data/upgrades';
 import { drawInPlace } from './rng';
 import type { World } from './world';
 import { isSimBlocked } from './world';
@@ -26,7 +26,7 @@ export function findUpgradeIndex(data: GameData, id: string): number {
 }
 
 /** Quantas armas diferentes o jogador tem (stack ≥ 1), dado um vetor de stacks. */
-function countOwnedWeapons(world: World, stacks: readonly number[]): number {
+export function countOwnedWeapons(world: World, stacks: readonly number[]): number {
   let owned = 0;
   for (const slot of world.weapons.slots) {
     if (stacks[slot]! > 0) owned++;
@@ -34,24 +34,39 @@ function countOwnedWeapons(world: World, stacks: readonly number[]): number {
   return owned;
 }
 
+/** Quantas passivas diferentes o jogador tem (stack ≥ 1), dado um vetor de stacks. */
+export function countOwnedPassives(world: World, stacks: readonly number[]): number {
+  const upgrades = world.data.upgrades;
+  let owned = 0;
+  for (let i = 0; i < upgrades.length; i++) {
+    if (stacks[i]! > 0 && isPassiveUpgrade(upgrades[i]!)) owned++;
+  }
+  return owned;
+}
+
+/**
+ * VAGAS DA BUILD (2026-12-09): a melhoria `def`, ainda no stack 0, cabe? Arma
+ * nova disputa `stats.weaponSlots`; passiva nova, `stats.passiveSlots`. Quem
+ * já está em mãos (nível de arma, stack de passiva) nunca ocupa vaga nova.
+ */
+function hasFreeSlot(world: World, def: UpgradeDef, stacks: readonly number[]): boolean {
+  if (def.weapon !== undefined) return countOwnedWeapons(world, stacks) < world.stats.weaponSlots;
+  if (isPassiveUpgrade(def)) return countOwnedPassives(world, stacks) < world.stats.passiveSlots;
+  return true;
+}
+
 /**
  * A melhoria `index` pode ser OFERECIDA (Panfleto, raspadinha) com os stacks
- * `stacks`? Não-fallback, abaixo do teto, sem filtro de outro personagem e —
- * desde 2026-12-07 — arma NOVA só enquanto houver vaga (`MAX_WEAPONS`); com
- * as vagas cheias, só nível de arma que o jogador já tem. Acessório de arma
+ * `stacks`? Não-fallback, abaixo do teto, sem filtro de outro personagem e
+ * com vaga: arma ou passiva NOVA só enquanto couber (`hasFreeSlot`); com as
+ * vagas cheias, só nível/stack do que o jogador já tem. Acessório de arma
  * (`requiresWeapon`) só para quem já tem pelo menos uma arma.
  */
 export function isOfferable(world: World, index: number, stacks: readonly number[]): boolean {
   const def = world.data.upgrades[index]!;
   if (def.isFallback === true) return false;
   if (stacks[index]! >= def.maxStacks) return false;
-  if (
-    def.weapon !== undefined &&
-    stacks[index]! === 0 &&
-    countOwnedWeapons(world, stacks) >= MAX_WEAPONS
-  ) {
-    return false;
-  }
+  if (stacks[index]! === 0 && !hasFreeSlot(world, def, stacks)) return false;
   // Acessório de arma: inútil (e poluição) para quem ainda não tem arma.
   if (def.requiresWeapon === true && countOwnedWeapons(world, stacks) === 0) return false;
   const equippedId = world.data.characters[world.characterIndex]!.id;
@@ -62,9 +77,9 @@ export function isOfferable(world: World, index: number, stacks: readonly number
  * Aplica uma melhoria: incrementa o stack, recalcula os stats efetivos e
  * aplica a cura instantânea (clampada no maxHp JÁ melhorado — a marmita cura
  * contra o novo máximo). Lança se a melhoria já estiver no teto ou se for
- * filtrada (`characterId`) para outro personagem, ou se for uma arma NOVA com
- * as `MAX_WEAPONS` vagas cheias — build inválida é bug do chamador, nunca
- * estado alcançável pelo jogo.
+ * filtrada (`characterId`) para outro personagem, ou se for arma ou passiva
+ * NOVA com as vagas cheias — build inválida é bug do chamador, nunca estado
+ * alcançável pelo jogo.
  */
 export function applyUpgrade(world: World, upgradeIndex: number): void {
   const def = world.data.upgrades[upgradeIndex];
@@ -80,12 +95,10 @@ export function applyUpgrade(world: World, upgradeIndex: number): void {
   if (world.upgradeStacks[upgradeIndex]! >= def.maxStacks) {
     throw new Error(`melhoria ${def.id} já está no teto de ${def.maxStacks} stacks`);
   }
-  if (
-    def.weapon !== undefined &&
-    world.upgradeStacks[upgradeIndex]! === 0 &&
-    countOwnedWeapons(world, world.upgradeStacks) >= MAX_WEAPONS
-  ) {
-    throw new Error(`arma ${def.id} não cabe: limite de ${MAX_WEAPONS} armas por run`);
+  if (world.upgradeStacks[upgradeIndex]! === 0 && !hasFreeSlot(world, def, world.upgradeStacks)) {
+    const kind = def.weapon !== undefined ? 'arma' : 'passiva';
+    const slots = def.weapon !== undefined ? world.stats.weaponSlots : world.stats.passiveSlots;
+    throw new Error(`${kind} ${def.id} não cabe: limite de ${slots} vagas de ${kind} nesta run`);
   }
 
   world.upgradeStacks[upgradeIndex]!++;
@@ -124,8 +137,9 @@ function formEvolutions(world: World): void {
 
 /**
  * Aplica uma sequência de melhorias por id, em ordem (montagem de build para
- * verificação, ex. `?melhorias=cafe,cafe,bocao`). Id desconhecido ou teto de
- * stacks estourado lançam: build de teste inválida é bug do chamador.
+ * verificação, ex. `?melhorias=cafe,cafe,bocao`). Id desconhecido, teto de
+ * stacks estourado ou arma/passiva nova sem vaga lançam: build de teste
+ * inválida é bug do chamador.
  */
 export function applyUpgradesById(world: World, ids: readonly string[]): void {
   for (const id of ids) {

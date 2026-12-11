@@ -693,6 +693,26 @@ export const ART: Record<string, Art> = {
       ['-', 'M24 14q1 14 0 26'],
     ],
   },
+  pochete: {
+    shapes: [
+      // Pochete: cinto, bolsa e zíper.
+      ['N', r(2, 15, 44, 6, 2)],
+      ['R', 'M9 19h30v9q0 13 -15 13q-15 0 -15 -13Z'],
+      ['-', l(13, 26, 35, 26)],
+      ['Y', r(22, 25, 4, 6, 1)],
+    ],
+  },
+  mochila: {
+    shapes: [
+      // Mochila de rodinha: alça de puxar, corpo, bolso e rodas.
+      ['-', 'M17 13v-9h14v9'],
+      ['B', r(10, 12, 28, 27, 5)],
+      ['W', r(15, 23, 18, 11, 2)],
+      ['-', l(15, 28, 33, 28)],
+      ['N', c(15, 42, 3.5)],
+      ['N', c(33, 42, 3.5)],
+    ],
+  },
 
   // ---- maestria (os que não reaproveitam desenho) ---------------------------
   raio: { shapes: [['Y', BOLT]], bg: ['blob', 'B'] },

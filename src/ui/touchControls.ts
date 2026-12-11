@@ -238,7 +238,7 @@ const TOUCH_CSS = `
   margin: -${STICK_RADIUS}px 0 0 -${STICK_RADIUS}px;
   border: 2px solid var(--ui-edge);
   border-radius: 50%;
-  background: rgba(247, 240, 221, 0.4); /* --ui-panel translúcido */
+  background: color-mix(in srgb, var(--ui-panel) 40%, transparent);
   pointer-events: none; /* visual puro: quem rastreia o dedo é o canvas */
   z-index: 6; /* acima da HUD (sem z), abaixo dos overlays (10) */
 }
@@ -270,7 +270,7 @@ const TOUCH_CSS = `
   text-transform: uppercase;
   letter-spacing: 0.05em;
   color: var(--ui-text);
-  background: rgba(247, 240, 221, 0.82); /* --ui-panel translúcido: HUD de jogo */
+  background: color-mix(in srgb, var(--ui-panel) 82%, transparent); /* HUD de jogo */
   border: 2px solid var(--ui-edge);
   border-radius: 50%;
   z-index: 6;

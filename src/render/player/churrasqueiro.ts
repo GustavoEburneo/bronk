@@ -20,13 +20,14 @@ import {
   BIPED_STRIDE,
   PLAYER_BODY_NAME,
   addBipedEyes,
+  createEyeWhiteMaterial,
   applyInvulnBlink,
   createTaperLimb,
   createUprightLoft,
   hangingBox,
   snapped,
 } from './shared';
-import { EYE_BLACK_HEX, EYE_WHITE_HEX } from '../palette';
+import { EYE_BLACK_HEX } from '../palette';
 
 /** Tufos da nuvem de fumaça do churrasqueiro (1 InstancedMesh = 1 draw call). */
 const SMOKE_PUFF_COUNT = 16;
@@ -81,7 +82,7 @@ export function createChurrasqueiroView(ground: GroundHeightFn): PlayerView {
   const sockMaterial = snapped({ color: 0xfbf7ea, emissive: 0x3c3a32, flatShading: true });
   const slideMaterial = snapped({ color: 0x1b57d6, emissive: 0x04103a });
   const hairMaterial = snapped({ color: 0x4a4744 });
-  const whiteMaterial = snapped({ color: EYE_WHITE_HEX });
+  const whiteMaterial = createEyeWhiteMaterial();
   const blackMaterial = snapped({ color: EYE_BLACK_HEX });
   const woodMaterial = snapped({ color: 0x6b4423 });
   const metalMaterial = snapped({ color: 0xc8ccd2, emissive: 0x2a2c30 });

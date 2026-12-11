@@ -56,7 +56,7 @@ export const evolutionTable: EvolutionDef[] = [
   },
   {
     id: 'pf-completo',
-    name: 'PF Completo com Suco',
+    name: 'PF Completo com Suco de Pó',
     icon: '🍛',
     effectLine: '+50 de HP máximo e +1 de HP por segundo',
     requires: ['marmita', 'soro'],
@@ -78,7 +78,7 @@ export const evolutionTable: EvolutionDef[] = [
   },
   {
     id: 'armadura-papelao',
-    name: 'Armadura de Papelão Reforçado',
+    name: 'Armadura de Papelão com Fita Larga',
     icon: '📦',
     effectLine: '-3 de dano por pancada e +30 de HP máximo',
     requires: ['capa', 'capacete'],

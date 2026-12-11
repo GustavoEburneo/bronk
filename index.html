@@ -13,7 +13,7 @@
       name="description"
       content="Survivors-like 3D grátis, direto no navegador: escolha a capivara, o carteiro ou o churrasqueiro e sobreviva às hordas da cidade. Sem download, joga no PC e no celular."
     />
-    <meta name="theme-color" content="#d9a441" />
+    <meta name="theme-color" content="#a3977a" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <!-- Preview do link (WhatsApp, Discord, X, Telegram). A imagem precisa de
@@ -45,14 +45,14 @@
            toque — o jogo trata o toque como controle, não como navegação. */
         overscroll-behavior: none;
         -webkit-tap-highlight-color: transparent;
-        background: #d9a441; /* --ui-bg-0 (tokens em src/theme/tokens.ts) */
+        background: #a3977a; /* --ui-bg-0 (tokens em src/theme/tokens.ts) */
         /* Barlow Condensed (corpo) + Bangers no peso 700 (letra de cartaz),
-           EMBARCADAS via @fontsource no main.ts — tema "lambe-lambe de
-           mercadinho" (2026-12-06). Fallbacks condensados de sistema. */
+           EMBARCADAS via @fontsource no main.ts — tema "Brasil de rua,
+           encardido" (2026-12-09). Fallbacks condensados de sistema. */
         font-family: 'Barlow Condensed', 'Arial Narrow', 'Liberation Sans Narrow',
           'Helvetica Neue', sans-serif;
         font-weight: 500;
-        color: #15120f;
+        color: #1a1612;
       }
       #game {
         display: block;
@@ -88,7 +88,7 @@
         align-items: center;
         justify-content: center;
         gap: 16px;
-        background: rgba(8, 11, 17, 0.82);
+        background: rgba(26, 22, 18, 0.82); /* --ui-ink translúcido: véu escuro da paleta */
         text-align: center;
       }
       #death-overlay[hidden] {
@@ -111,10 +111,10 @@
         padding: 18px;
         box-sizing: border-box;
         overflow: hidden;
-        color: #15120f;
+        color: #1a1612;
         background:
-          radial-gradient(rgba(21, 18, 15, 0.16) 1.1px, transparent 1.4px) 0 0 / 9px 9px,
-          linear-gradient(160deg, #f0c14b, #d9a441 55%, #c98c2c);
+          radial-gradient(rgba(26, 22, 18, 0.16) 1.1px, transparent 1.4px) 0 0 / 9px 9px,
+          linear-gradient(160deg, #bfb28c, #a3977a);
         transition: opacity 0.3s ease-in;
         -webkit-user-select: none;
         user-select: none;
@@ -129,10 +129,10 @@
         width: min(460px, 100%);
         padding: 30px 28px 22px;
         text-align: center;
-        background: #f7f0dd;
-        border: 3px solid #15120f;
+        background: #e4d6b0;
+        border: 3px solid #1a1612;
         border-radius: 14px 4px 12px 5px / 5px 13px 4px 12px;
-        box-shadow: 8px 8px 0 0 #15120f;
+        box-shadow: 8px 8px 0 0 #1a1612;
         transform: rotate(-1.6deg);
       }
       .boot-poster::before {
@@ -142,7 +142,7 @@
         left: 0;
         right: 0;
         height: 6px;
-        background: repeating-linear-gradient(135deg, #15120f 0 9px, #ffd21f 9px 18px);
+        background: repeating-linear-gradient(135deg, #1a1612 0 9px, #e0b021 9px 18px);
       }
       .boot-title {
         margin: 0;
@@ -154,10 +154,10 @@
         font-style: italic;
         line-height: 1;
         letter-spacing: 0.03em;
-        color: #e4202a;
-        -webkit-text-stroke: 3px #15120f;
+        color: #c2291f;
+        -webkit-text-stroke: 3px #1a1612;
         paint-order: stroke fill;
-        text-shadow: 6px 6px 0 #15120f;
+        text-shadow: 6px 6px 0 #1a1612;
       }
       .boot-sub {
         display: inline-block;
@@ -167,16 +167,16 @@
         font-weight: 600;
         letter-spacing: 0.14em;
         text-transform: uppercase;
-        color: #ffd21f;
-        background: #15120f;
+        color: #e0b021;
+        background: #1a1612;
         border-radius: 3px 8px 4px 9px / 8px 3px 9px 4px;
         transform: rotate(1.2deg);
       }
       .boot-tape {
         height: 20px;
-        border: 3px solid #15120f;
+        border: 3px solid #1a1612;
         border-radius: 4px 9px 5px 8px / 8px 4px 9px 5px;
-        background: repeating-linear-gradient(135deg, #15120f 0 14px, #ffd21f 14px 28px);
+        background: repeating-linear-gradient(135deg, #1a1612 0 14px, #e0b021 14px 28px);
         background-size: 39.6px 100%;
         animation: boot-march 0.55s linear infinite;
       }

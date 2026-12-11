@@ -5,18 +5,21 @@
  * cópia é consciente: mudou uma, mude as três.
  */
 export const INK_HEX = {
-  preto: 0x15120f,
-  papel: 0xf7f0dd,
-  verde: 0x12a150,
-  verdeFundo: 0x0b6b34,
-  amarelo: 0xffd21f,
-  azul: 0x2447d6,
-  vermelho: 0xe4202a,
-  laranja: 0xff7a1a,
+  preto: 0x1a1612,
+  papel: 0xe4d6b0,
+  verde: 0x3f8a4a,
+  verdeFundo: 0x2c5a36,
+  amarelo: 0xe0b021,
+  azul: 0x2f4a9c,
+  vermelho: 0xc2291f,
+  laranja: 0xd9691e,
 } as const;
 
-/** Olhos esbugalhados da casa (jogador e inimigos): branco sujo e pupila. */
-export const EYE_WHITE_HEX = 0xf4f0e6;
+/**
+ * Olhos esbugalhados da casa (jogador e inimigos): branco amarelado de quem
+ * não dormiu (as veias e a pálpebra vêm da textura de `eyeTexture.ts`) e pupila.
+ */
+export const EYE_WHITE_HEX = 0xf0e2c2;
 export const EYE_BLACK_HEX = 0x141414;
 
 /**
@@ -26,9 +29,12 @@ export const EYE_BLACK_HEX = 0x141414;
 export const DEFAULT_LIGHT = {
   /** Fundo e névoa (quase preto arroxeado). */
   backdrop: 0x14121a,
-  sun: 0xfff2d8,
+  // Sol de mormaço: branco puxado para a poeira, não o amarelo de desenho.
+  sun: 0xf2e2c0,
   sunIntensity: 1.6,
-  skyTint: 0xcfd8ff,
-  groundTint: 0x403429,
-  hemisphereIntensity: 1.1,
+  skyTint: 0xc4c8d6,
+  groundTint: 0x45382a,
+  // Um tanto acima do que era (1.1): compensa o banho de encardido das
+  // texturas (canvasTexture.ts) para a leitura de inimigo não escurecer.
+  hemisphereIntensity: 1.17,
 } as const;

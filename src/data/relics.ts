@@ -27,7 +27,7 @@ export const RELIC_CHOICE_COUNT = 3;
 export const relicTable: RelicDef[] = [
   {
     id: 'santo-antonio',
-    name: 'Santo Antônio de Cabeça pra Baixo',
+    name: 'Simpatia de Cabeça pra Baixo',
     icon: '🙃',
     effectLine: '+45% de dano, mas -20 de HP máximo',
     effects: [
@@ -67,7 +67,7 @@ export const relicTable: RelicDef[] = [
   },
   {
     id: 'fitinha',
-    name: 'Fitinha do Bonfim',
+    name: 'Fitinha de Pulso Encardida',
     icon: '🎗️',
     effectLine: '+1,2 de HP por segundo',
     effects: [{ stat: 'player.hpRegen', percentPerStack: 0, flatPerStack: 1.2 }],

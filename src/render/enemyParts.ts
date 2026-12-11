@@ -2,6 +2,10 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { RigSpec } from './enemyRig';
 import { applyEnemyRig, ensureRig, liftRigged, rig } from './enemyRig';
+import { makeRng } from './canvasTexture';
+import { createTiredEyeTexture, droopEyeGeometry } from './eyeTexture';
+import { EYE_BLACK_HEX, EYE_WHITE_HEX } from './palette';
+import { applyVertexSnap } from './retro';
 
 /**
  * Jeito de se mexer de um tipo: os números que a animação do CORPO consome em
@@ -67,6 +71,20 @@ export interface EnemyTypeModel {
 /** Todo material de inimigo leva o rig (os atributos vêm da geometria). */
 export const rigged = applyEnemyRig;
 
+/**
+ * Par de materiais dos olhos, compartilhado por todos os tipos: o branco leva
+ * a textura do olho cansado (eyeTexture.ts), o preto serve pupila e
+ * sobrancelha. Um lugar só para a horda, os retratos e a prancha de conferência.
+ */
+export function createEnemyEyeMaterials(): { eyeWhite: THREE.MeshLambertMaterial; eyeBlack: THREE.MeshLambertMaterial } {
+  return {
+    eyeWhite: rigged(
+      applyVertexSnap(new THREE.MeshLambertMaterial({ color: EYE_WHITE_HEX, map: createTiredEyeTexture() })),
+    ),
+    eyeBlack: rigged(applyVertexSnap(new THREE.MeshLambertMaterial({ color: EYE_BLACK_HEX }))),
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Montagem
 // ---------------------------------------------------------------------------
@@ -101,21 +119,94 @@ export function buildGroupedModel(
 // Peças articuladas reutilizadas
 // ---------------------------------------------------------------------------
 
+/** Semente estável a partir do lugar do olho: cada tipo sai com a sua cara. */
+function eyeRng(x: number, y: number, z: number): () => number {
+  const rnd = makeRng(Math.round((x * 7.3 + y * 13.7 + z * 29.1) * 1000));
+  rnd();
+  return rnd;
+}
+
+/** Quanto o olho incha no dano e no ataque (branco, pupila e sobrancelha juntos). */
+const EYE_PULSE = 0.55;
+
+/** Pálpebra: quanto cai sobre a frente (rad) e quanto a linha dela inclina. */
+const LID_DROOP_MIN = 0.08;
+const LID_DROOP_RANGE = 0.38;
+const LID_SLANT_MIN = 0.08;
+const LID_SLANT_RANGE = 0.3;
+
 /**
- * Olho esbugalhado: esfera que INCHA no dano e no ataque. A pupila passa o
- * centro do olho como pivô — incha junto e continua colada na superfície.
+ * Olho esbugalhado: esfera que INCHA no dano e no ataque. A textura do branco
+ * (eyeTexture.ts) traz pálpebra e olheira; aqui cada olho ganha a própria
+ * queda, sorteada pelo lugar dele — um sempre sai mais caído que o outro.
  */
-export function eyeball(
+export function eyeball(radius: number, x: number, y: number, z: number, segments = 6): THREE.BufferGeometry {
+  const eye = new THREE.SphereGeometry(radius, segments, Math.max(4, segments - 1));
+  const rnd = eyeRng(x, y, z);
+  const outward = x < 0 ? 1 : -1;
+  droopEyeGeometry(eye, LID_DROOP_MIN + rnd() * LID_DROOP_RANGE, outward * (LID_SLANT_MIN + rnd() * LID_SLANT_RANGE));
+  eye.translate(x, y, z);
+  return rig(eye, { pivot: [x, y, z], pulse: EYE_PULSE });
+}
+
+/** Pupila miúda de quem não dormiu (fração do raio que o modelo pede). */
+const PUPIL_SHRINK = 0.74;
+/** Vesgo: desvio da pupila rumo ao nariz e para cima/baixo (rad). */
+const PUPIL_CROSS_MIN = 0.1;
+const PUPIL_CROSS_RANGE = 0.4;
+const PUPIL_PITCH_MIN = -0.3;
+const PUPIL_PITCH_RANGE = 0.4;
+/** Sobrancelha (× raio do olho): largura, altura, fundo e inclinação (rad). */
+const BROW_SIZE = [1.9, 0.27, 0.5] as const;
+const BROW_TILT_MIN = 0.18;
+const BROW_TILT_RANGE = 0.42;
+const BROW_LIFT_MIN = 0.86;
+const BROW_LIFT_RANGE = 0.22;
+const BROW_FORWARD = 0.55;
+
+/**
+ * Pupila + sobrancelha de um olho (as duas no material preto: nenhuma peça
+ * nova no lote). A pupila encolhe e desvia — cada olho olha para um canto —
+ * e a sobrancelha é uma tábua grossa e torta por cima. `eye` é o centro do
+ * branco: pivô do inchaço, para tudo crescer junto e continuar colado.
+ */
+export function pupil(
   radius: number,
   x: number,
   y: number,
   z: number,
-  segments = 6,
-  center: readonly [number, number, number] = [x, y, z],
+  eye: readonly [number, number, number],
 ): THREE.BufferGeometry {
-  const eye = new THREE.SphereGeometry(radius, segments, Math.max(4, segments - 1));
-  eye.translate(x, y, z);
-  return rig(eye, { pivot: center, pulse: 0.55 });
+  const rnd = eyeRng(eye[0], eye[1], eye[2]);
+  const side = eye[0] < 0 ? -1 : 1;
+  const dx = x - eye[0];
+  const dy = y - eye[1];
+  const dz = z - eye[2];
+  const eyeRadius = Math.hypot(dx, dy, dz);
+  const cross = -side * (PUPIL_CROSS_MIN + rnd() * PUPIL_CROSS_RANGE);
+  const pitch = PUPIL_PITCH_MIN + rnd() * PUPIL_PITCH_RANGE;
+  const crossedX = dx * Math.cos(cross) + dz * Math.sin(cross);
+  const crossedZ = dz * Math.cos(cross) - dx * Math.sin(cross);
+
+  const ball = new THREE.SphereGeometry(radius * PUPIL_SHRINK, 5, 4);
+  ball.translate(
+    eye[0] + crossedX,
+    eye[1] + dy * Math.cos(pitch) + crossedZ * Math.sin(pitch),
+    eye[2] + crossedZ * Math.cos(pitch) - dy * Math.sin(pitch),
+  );
+  const brow = new THREE.BoxGeometry(eyeRadius * BROW_SIZE[0], eyeRadius * BROW_SIZE[1], eyeRadius * BROW_SIZE[2]);
+  // Ponta de dentro para baixo (cara de poucos amigos), cada uma num ângulo.
+  brow.rotateZ(side * (BROW_TILT_MIN + rnd() * BROW_TILT_RANGE));
+  brow.translate(
+    eye[0],
+    eye[1] + eyeRadius * (BROW_LIFT_MIN + rnd() * BROW_LIFT_RANGE),
+    eye[2] + eyeRadius * BROW_FORWARD,
+  );
+  const merged = mergeGeometries([ball, brow]);
+  if (merged === null) throw new Error('falha ao montar pupila');
+  ball.dispose();
+  brow.dispose();
+  return rig(merged, { pivot: eye, pulse: EYE_PULSE });
 }
 
 /**
@@ -191,8 +282,8 @@ export function vehicleEyes(
   return {
     whites: [eyeball(r * 0.2, ...left, 8), eyeball(r * 0.15, ...right, 8)],
     pupils: [
-      eyeball(r * 0.08, -r * 0.31, y, z + r * 0.17, 5, left),
-      eyeball(r * 0.06, r * 0.33, y + r * 0.04, z + r * 0.13, 5, right),
+      pupil(r * 0.08, -r * 0.31, y, z + r * 0.17, left),
+      pupil(r * 0.06, r * 0.33, y + r * 0.04, z + r * 0.13, right),
     ],
   };
 }

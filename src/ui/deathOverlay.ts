@@ -2,12 +2,8 @@ import type { World } from '../sim/world';
 import type { AchievementDef, NextGoal } from '../data/achievements';
 import type { DeathReport } from '../meta/deathReport';
 import type { MasteryStatus } from '../meta/metaStore';
-import {
-  el,
-  injectScreenThemeOnce,
-  injectStyleOnce,
-  MEDIA_COMPACT,
-} from './screens/screenTheme';
+import { el, injectScreenThemeOnce, injectStyleOnce } from './screens/screenTheme';
+import { DEATH_OVERLAY_CSS } from './deathOverlayStyles';
 import { formatRunTime, percentLabel, plural } from './format';
 import type { RunCeremony } from '../meta/runCeremony';
 import { setRichText } from './itemArt';
@@ -18,7 +14,7 @@ export interface RunCloseout {
   newAchievements: readonly AchievementDef[];
   /**
    * Resumo para a cerimônia (2026-12-03): saldo antes/depois e figurinhas da
-   * run. Ausente = fim de run "seco" (só a súmula), como antes.
+   * run. Ausente = fim de run "seco" (só os itens do cupom), como antes.
    */
   ceremony?: RunCeremony | undefined;
   /** Sem animação (configuração "reduzir efeitos"). */
@@ -70,13 +66,15 @@ const ACHIEVEMENT_STAGGER_MS = 260;
 const SECTION_GAP_MS = 220;
 
 /**
- * Linha da súmula (rótulo | valor). Cada valor numérico conta de 0 até
+ * Linha do cupom (descrição | valor). Cada valor numérico conta de 0 até
  * `target`; `format` escreve o texto de um valor parcial.
  */
 interface SummaryRow {
   label: string;
   target: number;
   format(value: number): string;
+  /** Linha de TOTAL do cupom: sai maior, entre tracejados. */
+  isTotal?: boolean;
 }
 
 /** Peça revelada pela cerimônia: aparece em `at` ms, com som opcional. */
@@ -103,7 +101,27 @@ interface CeremonyPlan {
   cursor: number;
 }
 
-/** Linhas da súmula, na ordem em que aparecem. */
+/** Como a run fechou: vitória, morte ou desistência ("Finalizar run" na pausa). */
+type RunOutcome = 'victory' | 'death' | 'archived';
+
+/**
+ * Lê o desfecho do world congelado, pelo mesmo critério do fechamento da run
+ * (`buildRunRecord`, `buildDeathReport`): sem vitória e sem jogador morto, a
+ * run foi encerrada pela pausa.
+ */
+function runOutcome(world: World): RunOutcome {
+  if (world.status === 'victory') return 'victory';
+  return world.player.state === 'dead' ? 'death' : 'archived';
+}
+
+/** Carimbo do título e cabeçalho do cupom, por desfecho da run. */
+const OUTCOME_TEXT: Record<RunOutcome, { stamp: string; receiptTitle: string }> = {
+  victory: { stamp: 'DEFERIDO', receiptTitle: 'Bateu o ponto!' },
+  death: { stamp: 'INDEFERIDO', receiptTitle: 'Fim de jogo' },
+  archived: { stamp: 'ARQUIVADO', receiptTitle: 'Fim de jogo' },
+};
+
+/** Itens do cupom, na ordem em que aparecem: os da run, o TOTAL e o saldo. */
 function summaryRows(world: World, ceremony: RunCeremony | undefined): SummaryRow[] {
   const won = world.status === 'victory';
   let cardsEarned = 0;
@@ -115,8 +133,6 @@ function summaryRows(world: World, ceremony: RunCeremony | undefined): SummaryRo
     { label: won ? 'Tempo de expediente' : 'Tempo sobrevivido', target: world.time, format: (v) => formatRunTime(v) },
     { label: 'Nível alcançado', target: world.player.level, format: (v) => String(Math.round(v)) },
     { label: 'Abates', target: world.kills, format: (v) => String(Math.round(v)) },
-    // O crédito em si é do integrador (main.ts), no momento do fim de run.
-    { label: '🍌 Bananas pro cofre', target: world.bananasEarned, format: (v) => `+${Math.round(v)}` },
   ];
   if (cardsEarned > 0) {
     rows.push({ label: '🃏 Figurinhas pro álbum', target: cardsEarned, format: (v) => `+${Math.round(v)}` });
@@ -129,13 +145,20 @@ function summaryRows(world: World, ceremony: RunCeremony | undefined): SummaryRo
       format: (v) => `${Math.round(v)}/${total}`,
     });
   }
-  // Cofre: o saldo de antes CONTA até o de agora (run + prêmios de
-  // conquista). Linha da própria súmula: sempre visível, sem rolagem.
+  // TOTAL do cupom: as bananas da run. O crédito em si é do integrador
+  // (main.ts), no momento do fim de run.
+  rows.push({
+    label: '🍌 Total pro cofre',
+    target: world.bananasEarned,
+    format: (v) => `+${Math.round(v)}`,
+    isTotal: true,
+  });
+  // Saldo: o de antes CONTA até o de agora (run + prêmios de conquista).
   if (ceremony !== undefined) {
     const before = ceremony.bananasBefore;
     const gain = ceremony.bananasEarned + ceremony.rewardBananas;
     rows.push({
-      label: 'Cofre',
+      label: 'Saldo do cofre',
       target: gain,
       format: (v) => `${before} → ${before + Math.round(v)}`,
     });
@@ -143,14 +166,41 @@ function summaryRows(world: World, ceremony: RunCeremony | undefined): SummaryRo
   return rows;
 }
 
-/** Súmula em TABELA (2026-11-24): uma linha por `SummaryRow`, entrando em cascata. */
+/** Cabeçalho do cupom: desfecho da run, quem jogou e onde. */
+function buildReceiptHeader(world: World): HTMLElement {
+  const character = world.data.characters[world.characterIndex]?.name ?? '?';
+  const map = world.data.maps.find((def) => def.id === world.mapId)?.name ?? world.mapId;
+  const head = el('div', 'cupom-head', null);
+  head.append(
+    el('div', 'cupom-brand', '*** Cupom não fiscal ***'),
+    el('div', 'cupom-title', OUTCOME_TEXT[runOutcome(world)].receiptTitle),
+    el('div', 'cupom-meta', `Operador: ${character}`),
+    el('div', 'cupom-meta', `Praça: ${map}`),
+  );
+  return head;
+}
+
+/** Rodapé do cupom: código de barras de mentira e as letras miúdas. */
+function buildReceiptFooter(): HTMLElement {
+  const foot = el('div', 'cupom-foot', null);
+  const barcode = el('div', 'cupom-barcode', null);
+  barcode.setAttribute('aria-hidden', 'true');
+  foot.append(
+    barcode,
+    el('div', 'cupom-foot-line', 'Volte sempre (se conseguir)'),
+    el('div', 'cupom-foot-fine', 'Não é documento fiscal. Reclamações: guichê fechado.'),
+  );
+  return foot;
+}
+
+/** Itens do cupom em TABELA: uma linha por `SummaryRow`, entrando em cascata. */
 function buildSummaryTable(rows: readonly SummaryRow[], plan: CeremonyPlan): HTMLElement {
   const table = document.createElement('table');
   table.className = 'death-table';
   const body = document.createElement('tbody');
   for (const row of rows) {
     const tr = document.createElement('tr');
-    tr.className = 'pending';
+    tr.className = row.isTotal === true ? 'pending cupom-total' : 'pending';
     const th = document.createElement('th');
     th.scope = 'row';
     setRichText(th, row.label);
@@ -275,7 +325,10 @@ function buildNextSteps(closeout: RunCloseout | undefined, plan: CeremonyPlan): 
  * Overlay de fim de run. A UI lê o estado e dispara as ações (reinício e
  * volta ao menu) via callbacks — nunca mexe na simulação por dentro.
  *
- * CERIMÔNIA (2026-12-03): os números da súmula CONTAM, o pacotinho revela as
+ * VISUAL (2026-12-09, ver deathOverlayStyles): o título é um carimbo e
+ * `#death-stats` é um cupom fiscal — cabeçalho, itens, TOTAL, extras e rodapé.
+ *
+ * CERIMÔNIA (2026-12-03): os números do cupom CONTAM, o pacotinho revela as
  * figurinhas da run uma a uma e as conquistas pipocam. Todo o DOM nasce de
  * uma vez (layout estável, sem pulo) com a classe `pending`; a linha do tempo
  * só tira a classe. Pular = tirar todas e escrever os valores finais. "Jogar
@@ -395,10 +448,11 @@ export function createDeathOverlay(
       injectScreenThemeOnce();
       injectStyleOnce('death-overlay-style', DEATH_OVERLAY_CSS);
 
-      // Vitória (2026-12-03): mesma tela, outro título — a run fechou por cima.
-      const won = world.status === 'victory';
-      heading.textContent = won ? '🏆 Bateu o ponto!' : 'Fim de jogo';
-      root.classList.toggle('victory', won);
+      // Mesma tela para os três desfechos: muda o carimbo e a cor da tinta.
+      const outcome = runOutcome(world);
+      heading.textContent = OUTCOME_TEXT[outcome].stamp;
+      root.classList.toggle('victory', outcome === 'victory');
+      root.classList.toggle('archived', outcome === 'archived');
 
       deathBox.hidden = closeout?.death === undefined;
       if (closeout?.death !== undefined) {
@@ -410,12 +464,14 @@ export function createDeathOverlay(
       // cada peça aparece.
       const plan: CeremonyPlan = { reveals: [], counters: [], cursor: 0 };
       stats.textContent = '';
+      stats.append(buildReceiptHeader(world));
       stats.append(buildSummaryTable(summaryRows(world, closeout?.ceremony), plan));
       stats.append(...buildCardPack(closeout?.ceremony, plan, hooks.onCardReveal));
       stats.append(
         ...buildAchievementList(closeout?.newAchievements ?? [], plan, hooks.onAchievementReveal),
       );
       stats.append(...buildNextSteps(closeout, plan));
+      stats.append(buildReceiptFooter());
 
       const reduced =
         closeout?.instant === true ||
@@ -434,231 +490,3 @@ export function createDeathOverlay(
     },
   };
 }
-
-/**
- * Visual do fim de run (tema "placar esportivo BR", 2026-11-26): o CSS do
- * overlay saiu do index.html para cá — o index guarda só a casca e os ids do
- * contrato do harness. O título vira letreiro "FIM DE JOGO" e a tabela vira a
- * SÚMULA DA PARTIDA (linhas zebradas, números tabulares à direita).
- */
-const DEATH_OVERLAY_CSS = `
-#death-overlay h1 {
-  margin: 0;
-  position: relative;
-  padding: 10px 30px 12px;
-  font-size: clamp(32px, 6vw, 52px);
-  font-weight: 700;
-  font-style: italic;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--ui-text);
-  background: var(--ui-panel);
-  border: var(--ui-line) solid var(--ui-edge);
-  box-shadow: var(--ui-off) var(--ui-danger);
-  border-radius: var(--ui-wobble);
-  animation: sb-slide-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-#death-overlay.victory h1 { box-shadow: var(--ui-off) var(--ui-green); color: var(--ui-red); }
-#death-overlay h1::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 6px;
-  background: var(--ui-stripe);
-  pointer-events: none;
-}
-
-/* Súmula: painel de placar com a tabela zebrada dentro. */
-#death-stats {
-  position: relative;
-  padding: 16px 8px 14px;
-  background: var(--ui-panel);
-  border: var(--ui-line) solid var(--ui-edge);
-  box-shadow: var(--ui-off) var(--ui-yellow);
-  border-radius: var(--ui-wobble);
-}
-#death-stats::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 6px;
-  background: var(--ui-stripe);
-  pointer-events: none;
-}
-.death-table {
-  margin: 0 auto;
-  border-collapse: collapse;
-  text-align: left;
-}
-.death-table th,
-.death-table td {
-  padding: 6px 12px;
-  font-size: 16px;
-}
-/* Zebra de tabela de classificação (sem bordas tracejadas do tema velho). */
-.death-table tr:nth-child(even) { background: var(--ui-panel-2); }
-.death-table th { font-weight: 500; color: var(--ui-text-dim); }
-.death-table td {
-  font-weight: 700;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.death-achievements {
-  margin: 14px auto 0;
-  padding: 10px 14px 0;
-  list-style: none;
-  border-top: 1px solid var(--ui-edge);
-  font-size: 15px;
-  text-align: center;
-}
-.death-achievements li { margin-top: 4px; }
-
-/* --- Cerimônia (2026-12-03): peças nascem "pending" e entram uma a uma. --- */
-#death-stats { max-height: min(62vh, 560px); overflow-y: auto; }
-#death-stats .pending { visibility: hidden; }
-#death-stats tr:not(.pending),
-#death-stats .death-section:not(.pending),
-#death-stats li:not(.pending) {
-  animation: sb-slide-in 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-.death-section {
-  margin: 14px 0 8px;
-  padding-top: 10px;
-  border-top: 1px solid var(--ui-edge);
-  font-size: 14px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--ui-text-dim);
-  text-align: center;
-}
-/* Causa da morte + dica (2026-12-03): cartão vermelho acima da súmula. */
-.death-cause {
-  margin: 0 auto 10px;
-  max-width: 520px;
-  padding: 9px 12px;
-  text-align: left;
-  background: var(--ui-panel-2);
-  box-shadow: var(--ui-off) var(--ui-danger);
-}
-.death-cause[hidden] { display: none; }
-.death-cause-line { font-size: 17px; font-weight: 700; }
-.death-cause-tip { margin-top: 4px; font-size: 15px; color: var(--ui-text-dim); }
-
-/* Recordes, maestria e próxima meta. */
-.death-next {
-  list-style: none;
-  margin: 10px 0 0;
-  padding: 10px 6px 0;
-  border-top: 1px solid var(--ui-edge);
-  text-align: left;
-  font-size: 15px;
-}
-.death-next li { margin-top: 6px; padding: 6px 10px; background: var(--ui-panel-2); }
-.death-next .death-record { box-shadow: var(--ui-off) var(--ui-yellow); font-weight: 700; }
-.death-next .death-mastery { box-shadow: var(--ui-off) var(--ui-green); }
-.death-next .death-mastery.up { font-weight: 700; }
-.death-next .death-goal { box-shadow: var(--ui-off) var(--ui-blue); font-weight: 700; }
-.death-goal-desc { display: block; font-size: 13px; font-weight: 500; color: var(--ui-text-dim); }
-.death-goal-bar { display: block; margin-top: 4px; height: 5px; background: rgba(0, 0, 0, 0.45); }
-.death-goal-fill { display: block; height: 100%; background: var(--ui-yellow); }
-
-.death-pack {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 8px;
-  padding: 0 6px;
-}
-.death-card {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  width: 96px;
-  padding: 8px 6px 6px;
-  background: var(--ui-panel-2);
-  border: var(--ui-line) solid var(--ui-edge);
-  border-top: 4px solid var(--ui-yellow);
-}
-.death-card:not(.pending) { animation: death-card-flip 320ms cubic-bezier(0.2, 0.8, 0.2, 1); }
-@keyframes death-card-flip {
-  0% { transform: rotateY(90deg) scale(0.7); opacity: 0; }
-  60% { transform: rotateY(-8deg) scale(1.08); opacity: 1; }
-  100% { transform: rotateY(0) scale(1); opacity: 1; }
-}
-.death-card-icon { font-size: 30px; line-height: 1.1; }
-.death-card-name { font-size: 12px; line-height: 1.15; text-align: center; }
-.death-card-count { font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.death-card-tag {
-  padding: 1px 6px;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  white-space: nowrap;
-}
-.death-card-tag.new { background: var(--ui-yellow); color: #14121a; }
-.death-card-tag.tier { background: var(--ui-green); color: #14121a; }
-
-/* Botões de fim de run: botão de placar (o estilo tinha se perdido na leva da
-   cerimônia e os dois apareciam como botões crus do navegador). "Jogar de
-   novo" é a ação principal — maior e com a barra verde; "Menu" é neutra.
-   Rótulos e ids são contrato (DECISIONS 2026-11-17 + harness). */
-.death-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  align-items: stretch;
-  gap: 12px;
-}
-#restart-btn,
-#menu-btn {
-  font: inherit;
-  font-size: 18px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  min-height: 48px;
-  padding: 10px 28px;
-  color: var(--ui-text);
-  background: var(--ui-panel);
-  border: var(--ui-line) solid var(--ui-edge);
-  border-radius: var(--ui-wobble);
-  cursor: pointer;
-  transition: background-color 0.12s ease-out, transform 0.08s ease-out;
-}
-#restart-btn {
-  box-shadow: var(--ui-off) var(--ui-green);
-  font-size: 22px;
-  font-weight: 700;
-  padding: 10px 36px;
-  color: var(--ui-red);
-}
-#menu-btn { box-shadow: var(--ui-off) var(--ui-edge); }
-#restart-btn:hover,
-#menu-btn:hover {
-  background: var(--ui-panel-hover);
-}
-/* Foco: anel interno (outline morre no clip-path — regra da casa). */
-#restart-btn:focus-visible,
-#menu-btn:focus-visible {
-  outline: none;
-  box-shadow: inset 0 0 0 3px var(--ui-focus);
-  background: var(--ui-panel-hover);
-}
-@media ${MEDIA_COMPACT} {
-  #death-overlay { gap: 8px; }
-  #death-overlay h1 { font-size: 28px; padding: 7px 20px 8px; }
-  #death-stats { max-height: 50vh; padding: 12px 6px 10px; }
-  .death-table th, .death-table td { padding: 3px 10px; font-size: 14px; }
-  #restart-btn { font-size: 18px; padding: 8px 26px; }
-  #menu-btn { font-size: 15px; padding: 8px 20px; }
-  #restart-btn, #menu-btn { min-height: 44px; }
-}
-`;

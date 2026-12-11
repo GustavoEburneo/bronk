@@ -22,6 +22,7 @@ Megabonk e PokéBonk, como referência de gênero e de ritmo. Elenco, nomes e ar
 
 - Navegador, desktop primeiro. Celular: **jogável por toque** desde 2026-11-26 (joystick virtual, arrasto de câmera, botões de pulo e pausa — DECISIONS 2026-11-26).
 - 3D, tosco de propósito (referência: Megabonk): primitivas low-poly com proporções exageradas, texturas de canvas desenhadas "mal", render interno em baixa resolução com upscale pixelado, vertex snapping estilo PS1. A ANIMAÇÃO é fluida e legível desde 2026-12-04 (o tosco fica na forma, não no movimento): andar, pular, atacar, levar dano e morrer têm pose própria em personagens e inimigos. O humor vem do tema brasileiro, não de memes de terceiros. *(decidido)*
+- Tema e tom *(decidido em 2026-12-09)*: **"Brasil de rua, encardido"** — cultura visual popular de rua com sujeira de boteco e fim de feira; tom mais ácido e adulto, "trash e zuado", menos fofo. Substitui o registro "lambe-lambe de mercadinho limpo" de 2026-12-06. O tosco continua na forma e a animação segue fluida. Rostos de personagens e inimigos deixam de ser fofos. Detalhes na seção "Direção de tema: Brasil de rua, encardido".
 - Público inicial (Brasil ou global) e idioma: *em aberto*.
 
 ## Loop principal
@@ -72,9 +73,15 @@ São João, Chute de Capotão, Gato de Luz, Dendê Fervendo e Chuva de Coco. Cad
 - **Arma nova vem no Panfleto**, no mesmo sorteio das melhorias, com a tarja "ARMA NOVA". O "Caiu
   do Caminhão" (2026-12-04) foi desligado em 2026-12-07 e *removido em 2026-12-09*: as armas vêm
   só pelas ofertas de level-up.
-- **Cabem 3 armas por run** ("só cabe 3 na pochete"). As vagas ficam sempre visíveis na HUD.
-- **Vagas cheias:** o Panfleto só oferece **+1 nível** das armas em mãos (tarja "ARMA · NÍVEL n").
-  A raspadinha segue a mesma regra.
+- **Vagas da build** *(2026-12-09; custos: hipótese)*: cabem **3 armas e 3 passivas diferentes
+  por run**; a Loja de Talentos abre mais vagas, até **6 de cada**. Passiva é toda melhoria de
+  efeito contínuo que não é arma, acessórios de arma incluídos. **Nível de arma não ocupa vaga**:
+  reforço específico de uma arma é o nível dela. Relíquias, fusões e o Trocado também não ocupam.
+- **Vagas cheias:** o Panfleto só oferece **+1 nível** das armas em mãos (tarja "ARMA · NÍVEL n")
+  e **+1 stack** das passivas em mãos. A raspadinha segue a mesma regra.
+- **Na HUD** as vagas ficam sempre visíveis, em duas fileiras de 6 casas (armas e passivas):
+  casa vazia tracejada para a vaga livre e casa com cadeado
+  para a que a loja ainda libera. A pausa mostra a mesma conta.
 - **Subir de nível é mais lento no começo:** o 1º nível custa **12 XP** (antes 5) e cada nível
   seguinte custa **22% a mais** (antes 30%). A curva cruza a antiga perto do nível 19, então o fim
   da run não muda; o começo tem menos Panfletos e as armas não chegam todas no 1º minuto.
@@ -88,7 +95,7 @@ São João, Chute de Capotão, Gato de Luz, Dendê Fervendo e Chuva de Coco. Cad
   | Fermento em Pó | +15% de área (explosão, poça, bola, órbita, salto do raio) | 3 |
 
 Por quê: o autor preferiu a arma como escolha do level-up; o que incomodava era o excesso de
-escolhas no começo, resolvido pelo ritmo de XP e pelo limite de 3 armas.
+escolhas no começo, resolvido pelo ritmo de XP e pelo limite de vagas (3 armas e 3 passivas).
 
 Como saber se funcionou: a 1ª arma não chega antes de ~30 s; ninguém reclama de "opção demais" no
 Panfleto nos dois primeiros minutos; quem morre entre 4 e 6 min chegou a ter pelo menos 1 arma.
@@ -109,8 +116,8 @@ partida**: o `systems-engineer` simula e devolve os números, e o GDD é ajustad
 |---|---|---|---|
 | Creatina | +25% dano da habilidade base | 5 | `ability.damage` |
 | Abriu o Bocão | +20% alcance da habilidade base | 4 | `ability.range` |
-| Café Passado na Hora | −12% cooldown da habilidade base (piso 0,35 s) | 4 | `ability.cooldown` |
-| Chinelo Ligeiro | +10% velocidade de movimento | 4 | `player.moveSpeed` |
+| Café Passado na Meia | −12% cooldown da habilidade base (piso 0,35 s) | 4 | `ability.cooldown` |
+| Chinelo com Prego | +10% velocidade de movimento | 4 | `player.moveSpeed` |
 | Marmita de Frango com Batata-Doce | +20 HP máx e cura 20 na hora | 5 | `player.maxHp` |
 | Ímã de Geladeira Gigante | +50% raio do ímã de XP | 3 | `xp.magnetRadius` |
 | Capa de Chuva de Saco de Lixo | +0,25 s de i-frames (teto 1,1 s) | 2 | `player.contactIFrames` |
@@ -349,9 +356,9 @@ Ações, em coluna de panfletos:
 
 | Personagem | Habilidade base | O que muda no jeito de jogar | Estado |
 |---|---|---|---|
-| Capivara | Mordida automática | Briga colada: curto alcance, ritmo rápido | **no protótipo** |
-| Carteiro | Cartas que voltam (bumerangue) | Briga à distância: a carta atravessa a horda na ida e na volta | **no protótipo** (v1 mínima) |
-| Churrasqueiro | Baforadas de fumaça ao redor | Briga no meio da horda: ser cercado é o plano | **no protótipo** (v1 mínima) |
+| Capivara | Mordida automática | Alcance curto, ritmo rápido, paciência zero | **no protótipo** |
+| Carteiro | Cartas que voltam, igual boleto | De longe, atravessam a horda na ida e na volta | **no protótipo** (v1 mínima) |
+| Churrasqueiro | Fumaça na cara de quem chegar perto | Briga no meio da horda: ser cercado é o plano | **no protótipo** (v1 mínima) |
 | Motoboy | Dano por velocidade | Quanto mais rápido, mais forte | hipótese |
 | Vendedor de praia | Planta guarda-sóis e isopores | Defesa de território | hipótese |
 | DJ de paredão | Ondas de som no ritmo | Acertar a batida amplia o alcance | hipótese |
@@ -509,8 +516,8 @@ sem depender de mira ou de trajetória. **Por que repete:** cada segundo é a de
 um pulso aqui ou recuo?" — o trade-off entre risco de contato e inimigos na nuvem muda o tempo
 todo, e errar o ponto de recuo custa a run.
 
-A tagline do card (formato dos outros dois): **"Baforadas de fumaça ao redor — briga no meio da
-horda: ser cercado é o plano"**.
+A tagline do card (formato dos outros dois): **"Fumaça na cara de quem chegar perto — briga no
+meio da horda: ser cercado é o plano"**. *(texto atualizado em 2026-12-09)*
 
 Comportamento (decidido para a leva):
 
@@ -679,8 +686,8 @@ principal de balanceamento fino.
 
 | Mapa | Em uma linha | Estado |
 |---|---|---|
-| **Avenida em Obras** | Pista urbana, cones de trânsito por todo lado, prédios ao fundo — a obra nunca termina | **decidido** (nome do mapa atual; cenário já existe) |
-| **Feira de Domingo** | Barracas de lona, chão de terra batida e carrinho desgovernado — leve o troco e corra | **decidido em 2026-11-19** (jogável; bestiário próprio na seção "Inimigos — Feira de Domingo") |
+| **Avenida em Obras** | Asfalto remendado, cone pra todo lado e uma placa de "previsão de entrega" de anos atrás | **decidido** (nome do mapa atual; cenário já existe) |
+| **Feira de Domingo** | Lona furada, chão de terra e carrinho no seu calcanhar — confira o troco e saia correndo | **decidido em 2026-11-19** (jogável; bestiário próprio na seção "Inimigos — Feira de Domingo") |
 | **Rio de Janeiro** | O maior mapa (arena 220×220): orla, mata e Corcovado escalável; fauna própria (Sagui, Bola, Coco, Urubu) | **decidido em 2026-11-23** (jogável; substituiu a hipótese "Orla no Feriadão"; relevo é só apresentação — DECISIONS 2026-11-23) |
 | Festa na Laje | Lajes vizinhas ligadas por tábuas, pouco espaço para errar | hipótese (slot "em breve") |
 
@@ -690,9 +697,9 @@ de inimigos, de ritmo e de prioridades, não só de cenário. A linha da **Feira
 é o texto de jogador do card, como implementado.
 
 A linha da **Avenida em Obras** acima é o **texto de jogador** do card, fixado exatamente como
-implementado: "Pista urbana, cones de trânsito por todo lado, prédios ao fundo — a obra nunca
-termina". O antigo prefixo "A avenida da POC:" era contexto interno de documento, nunca texto de
-tela — removido do card e da tabela. *(fixado em 2026-11-17)*
+implementado: "Asfalto remendado, cone pra todo lado e uma placa de "previsão de entrega" de anos
+atrás". O antigo prefixo "A avenida da POC:" era contexto interno de documento, nunca texto de
+tela — removido do card e da tabela. *(fixado em 2026-11-17; texto atualizado em 2026-12-09)*
 
 Os dois mapas futuros (Orla, Laje) existem na v1 **apenas como nome em slot bloqueado**. As
 linhas de conceito servem só para dar cara ao card; o design real de cada um é trabalho futuro
@@ -963,7 +970,7 @@ Referência direta: PowerUps do Vampire Survivors. Primeira progressão ENTRE ru
   mural de cartazes das outras telas. Cada talento é um cartaz com ícone, efeito por nível,
   o nível atual/máximo em número grande com uma barra de segmentos e a plaquinha de preço do
   próximo nível (apagada e com "faltam N" quando não há saldo); o topo mostra o saldo e os
-  pontos distribuídos (N/26). Sem saldo ou esgotado, o clique dá o feedback de negado padrão.
+  pontos distribuídos (N/32). Sem saldo ou esgotado, o clique dá o feedback de negado padrão.
   Esc/Voltar retornam ao início.
 - **Preço crescente por pontos distribuídos** *(2026-12-07; valor: hipótese)*: o preço cobrado
   é o custo base do nível × (1 + 10% × pontos já distribuídos em QUALQUER talento),
@@ -974,10 +981,14 @@ Referência direta: PowerUps do Vampire Survivors. Primeira progressão ENTRE ru
   base do stat, antes do clamp (o piso/teto mais apertado entre melhorias e talentos vence).
   Comprar não tem volta na v1 (sem reembolso).
 - **Tabela v1 (8 talentos; custos crescentes por nível — valores: hipótese):** Feijoada
-  Completa (+5% dano ×5), Bulking de Coxinha (+10 HP ×3), Tênis de Camelô (+4% velocidade ×3),
+  Requentada (+5% dano ×5), Bulking de Coxinha (+10 HP ×3), Tênis de Camelô (+4% velocidade ×3),
   Pré-Treino (−5% recarga ×3, piso 0,35 s compartilhado com o Café), Chá da Vizinha
   (+0,2 HP/s ×2), Bolso Fundo (+20% ímã ×2), Crachá de Esforçado (+10% XP ×3), Pé de Coelho
   Falsificado (+2% crítico ×3).
+- **Talentos de vaga** *(2026-12-09; custos: hipótese)*: **Pochete Extra** (+1 vaga de arma ×3)
+  e **Mochila de Rodinha** (+1 vaga de passiva ×3), 3 → 6 vagas cada. São os mais caros da
+  loja de propósito: preço base 800, 1.600 e 3.000 bananas por nível, antes do acréscimo por
+  pontos distribuídos.
 
 ### Como saber se funcionou
 
@@ -1154,10 +1165,103 @@ leva Dopamina e Identidade — só o veículo que cruza; buracos e ladeiras segu
 
 Descartado: escolha de melhorias em formato de buffet por quilo.
 
+## Direção de tema: "Brasil de rua, encardido" *(novo em 2026-12-09; direção: decidida; detalhes: hipótese)*
+
+Motivo: o autor achou o jogo com cara infantil. A direção troca o "mercadinho limpo" de
+2026-12-06 por rua suja e tom ácido, **sem jogar fora o que existe** (panfleto, orelhão,
+raspadinha, álbum e santinho continuam e ganham a mesma sujeira).
+
+**O que o jogador vê e por que importa:** a tela inteira parece um poste de esquina — o jogo se
+reconhece em três segundos (pilar 1) e a piada está nos objetos, não em bichinho simpático.
+
+- **Repertório visual** *(decidido)*: letreiro pintado à mão com erro de português, plaquinha
+  amarela de oferta, lambe-lambe de poste ("trago a pessoa amada em 3 dias"), santinho de
+  candidato fictício, rifa, bingo de paróquia, senha de repartição, carro de som, tarja de
+  programa policial, cupom fiscal.
+- **Sujeira** *(decidido)*: paleta encardida e dessaturada, gordura, ferrugem, bituca, tampinha,
+  poça suspeita.
+- **Rostos** *(direção: decidida; traços por personagem e por tipo de inimigo: hipótese)*: olho
+  torto ou desalinhado, olheira, dente faltando, barba por fazer. Nada de olho grande e brilhante
+  nem sorriso simpático.
+- **Forma e movimento** *(decidido, inalterado)*: o tosco fica na forma; a animação segue fluida
+  e legível (2026-12-04).
+
+### Paleta encardida *(decidido em 2026-12-09)*
+
+Valores únicos, iguais em `theme/tokens.ts`, na paleta do render e nas texturas do mundo. Cor
+nova entra aqui antes de entrar no código.
+
+| Tinta | Valor |
+|---|---|
+| Preto | `#1a1612` |
+| Papel | `#e4d6b0` |
+| Verde | `#3f8a4a` |
+| Verde fundo | `#2c5a36` |
+| Amarelo | `#e0b021` |
+| Azul | `#2f4a9c` |
+| Vermelho | `#c2291f` |
+| Laranja | `#d9691e` |
+
+### Metáforas da HUD *(metáfora: decidida; textos, tamanhos e limiares: hipótese)*
+
+Cada elemento troca só a apresentação; nenhuma regra de jogo muda e a HUD continua lendo o
+estado da sim sem recalcular.
+
+| Elemento | Metáfora | Texto de referência |
+|---|---|---|
+| Vida | Senha de fila de repartição; o número é a vida atual | "SENHA Nº 047 — AGUARDE" |
+| XP | Cartela de bingo de paróquia sendo marcada conforme o XP do nível | — |
+| Nível | Rodada do bingo | "RODADA N" |
+| Cronômetro *(ajustado em 2026-12-10 ao implementado)* | Plaquinha preta de giz, torta | rótulo "EXPEDIENTE" + tempo da run |
+| Bordões e avisos (toasts) *(ajustado em 2026-12-10 ao implementado)* | Plaquinhas amarelas de oferta com letra de cartazista; texto em voz de carro de som | "ATENÇÃO FREGUESIA: ..." |
+| Chegada do chefe | Tarja de programa policial com selo vermelho | "URGENTE" |
+| Chegada do mini-chefe | A mesma tarja, com selo amarelo | "PLANTÃO" |
+| Vida baixa | Carimbo sobre a senha; o rodapé da senha troca de texto | "NO SUFOCO!" / "GUICHÊ FECHANDO" |
+| Morte | Carimbo sobre a tela | "INDEFERIDO" |
+| Vitória | Carimbo sobre a tela | "DEFERIDO" |
+| Fim de run | Cupom fiscal comprido com os stats da run | ver "Cupom fiscal" abaixo |
+
+Regras e casos de borda:
+
+- **Vida baixa se lê por forma, não só por cor** (regra já vigente, mantida): no limiar de vida
+  baixa que a HUD já usa, a senha ganha o carimbo "NO SUFOCO!" e o rodapé passa de "AGUARDE
+  SER CHAMADO" para "GUICHÊ FECHANDO".
+- **Número da senha** *(hipótese)*: vida atual em inteiro, 3 dígitos com zero à esquerda. Vida
+  fracionária (regeneração) arredonda para cima, para a senha nunca mostrar 000 com o jogador
+  vivo.
+- **Cartela cheia** = level-up: a cartela zera e a rodada sobe. Vários níveis no mesmo tick
+  seguem a fila do Panfleto, uma rodada por tela.
+- **Carimbo de fim de run** *(decidido em 2026-12-10; texto: hipótese)*: "INDEFERIDO" na morte,
+  "DEFERIDO" na vitória. "Finalizar run" pela pausa usa "ARQUIVADO", em azul (implementado em 2026-12-10;
+  texto: hipótese, a confirmar pelo autor).
+- **Plaquinhas de bordão e tarja do chefe** não pausam a sim nem cobrem o centro da tela; com
+  "Reduzir efeitos" ligado, os bordões aparecem parados, sem o pop.
+- **Cupom fiscal** mantém o que a tela de fim já entrega (causa da morte, próxima meta, cerimônia
+  das figurinhas) e "Jogar de novo" disponível desde o primeiro instante. Textos *(hipótese)*:
+  cabeçalho "*** Cupom não fiscal ***", "Operador: {personagem}", "Praça: {mapa}", "Total pro
+  cofre", "Saldo do cofre" e rodapé "Volte sempre (se conseguir)".
+
+**O que torna dispensável:** a barra de vida e a barra de XP genéricas, e qualquer resto do
+vocabulário de placar esportivo na HUD.
+
+**Custo:** só `ui` e `render` (CSS, texturas de canvas e textos); zero sim, zero dado de
+balanceamento. A versão mais barata de cada metáfora é texto e moldura, sem animação nova.
+
+**Como saber se funcionou:** quem vê uma captura da HUD por três segundos aponta vida, XP e tempo
+sem ajuda; ninguém perde a vida baixa de vista no meio da horda; o autor e os primeiros
+jogadores deixam de descrever o jogo como "infantil" ou "fofo".
+
+### Áudio da direção *(proposta futura; NÃO implementada nesta leva)*
+
+Locutor de rádio AM, vinheta de carro de som e narrador nos abates em sequência (o combo). Segue
+a regra do áudio sintetizado por código; como fazer voz sem asset externo é *em aberto*.
+
 ## Diretrizes de tema
 
 - Humor sobre situações e objetos do cotidiano, não sobre grupos de pessoas.
 - Sem marcas reais, personagens ou nomes de terceiros.
+- Órgãos, programas, candidatos e produtos são sempre fictícios ou genéricos. *(novo em 2026-12-09)*
+- O tom ácido mira burocracia, gambiarra e perrengue, nunca pobreza ou pessoas. *(novo em 2026-12-09)*
 
 ## Em aberto
 
@@ -1169,10 +1273,42 @@ Descartado: escolha de melhorias em formato de buffet por quilo.
 - Progressão entre runs além de loja, conquistas e álbum (todas na v1 desde 2026-11-19;
   reembolso/reset de talentos e exibir o saldo de bananas fora da loja ficam em aberto).
 - **Toast de conquista dentro da run**: hoje o anúncio vive no fim de run. *(novo em 2026-11-19)*
+- **Bordões do combo** ainda usam vocabulário de futebol, fora da direção "Brasil de rua,
+  encardido"; falta reescrever. *(novo em 2026-12-10)*
+- **Campo `flavor` opcional** em talentos, melhorias, relíquias e inimigos, para azedar o texto
+  sem rebatizar (ids e nomes intactos): entra ou não? *(novo em 2026-12-10)*
+- **Carimbo do "Finalizar run"** pela pausa: implementado como "ARQUIVADO"; falta o autor confirmar o texto. *(novo em 2026-12-10)*
 - Modelo de negócio e onde publicar.
 - Conta e ranking: necessários na primeira versão?
 
 ## Registro de mudanças
+
+### 2026-12-10 — metáforas da HUD ajustadas ao implementado (só documentação)
+
+- Cronômetro: plaquinha preta de giz "EXPEDIENTE" (era "relógio de ponto ou plaquinha"). Bordões
+  e avisos: plaquinhas amarelas de oferta com letra de cartazista (era "faixa de carro de som
+  rolando"); com "Reduzir efeitos", parados e sem o pop.
+- Registrados os textos implementados: selos "URGENTE" (chefe) e "PLANTÃO" (mini-chefe), "NO
+  SUFOCO!" e "GUICHÊ FECHANDO" na vida baixa, "DEFERIDO" na vitória e os textos do cupom.
+- Três itens novos em "Em aberto": bordões do combo, campo `flavor`, carimbo do "Finalizar run".
+- Sistemas afetados: nenhum (o código já está assim). Se o `flavor` for aprovado: `data` e `ui`.
+
+### 2026-12-09 — direção de tema "Brasil de rua, encardido" (sistemas afetados, para o orquestrador redistribuir)
+
+- Seção nova "Direção de tema: Brasil de rua, encardido" (repertório, rostos, paleta encardida,
+  metáforas da HUD, áudio como proposta futura); linha de tema e tom em "Plataforma e público";
+  duas diretrizes novas em "Diretrizes de tema". Substitui o registro "mercadinho limpo" de
+  2026-12-06; nenhuma regra de jogo muda.
+- `theme`/`ui`: tokens com a paleta encardida; HUD (senha, cartela de bingo, rodada, plaquinha
+  de giz "EXPEDIENTE", plaquinhas de oferta dos bordões, tarja do chefe); overlay de fim (carimbo
+  "INDEFERIDO"/"DEFERIDO") e tela de fim de run (cupom fiscal). *(ajustado em 2026-12-10 ao
+  implementado)*
+- `render`: paleta, texturas do mundo e rostos de personagens e inimigos.
+- `data`: textos exibíveis (nomes, descrições, bordões) revisados para o tom novo; ids e números
+  intactos.
+- Nomes e taglines citados no GDD sincronizados com `src/data` (melhorias Café e Chinelo, talento
+  Feijoada, taglines dos três personagens e dos mapas Avenida e Feira); só texto.
+- `sim`, `meta`, `net`: não afetados. `audio`: nada nesta leva (proposta futura).
 
 ### 2026-12-03 — leva "Dopamina e Identidade" (sistemas afetados, para o orquestrador redistribuir)
 

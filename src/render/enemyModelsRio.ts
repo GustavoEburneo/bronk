@@ -2,10 +2,11 @@ import * as THREE from 'three';
 import { rig } from './enemyRig';
 import type { RigSpec } from './enemyRig';
 import type { EnemyTypeModel } from './enemyParts';
-import { buildGroupedModel, eyeball, foot, limb, rigged, styleOf } from './enemyParts';
+import { buildGroupedModel, eyeball, foot, limb, pupil, rigged, styleOf } from './enemyParts';
 import type { LoftSection } from './loft';
 import { createLoft } from './loft';
 import { applyVertexSnap } from './retro';
+import { paintEyeWhitePlain } from './eyeTexture';
 import type { AtlasRegion } from './enemyTexturesRioChefes';
 import {
   createBolaAtlas,
@@ -189,8 +190,8 @@ export function createSaguiModel(r: number, eyeWhite: THREE.Material, eyeBlack: 
   const rightEye: [number, number, number] = [r * 0.33, r * 2.26, r * 0.52];
   const whites = [eyeball(r * 0.28, ...leftEye), eyeball(r * 0.2, ...rightEye)];
   const pupils = [
-    eyeball(r * 0.11, -r * 0.33, r * 2.22, r * 0.81, 5),
-    eyeball(r * 0.08, r * 0.37, r * 2.28, r * 0.7, 5),
+    pupil(r * 0.11, -r * 0.33, r * 2.22, r * 0.81, leftEye),
+    pupil(r * 0.08, r * 0.37, r * 2.28, r * 0.7, rightEye),
   ];
   for (const part of [head, ...tufts, ...whites, ...pupils]) rig(part, neck);
 
@@ -256,7 +257,7 @@ export function createSaguiModel(r: number, eyeWhite: THREE.Material, eyeBlack: 
     [
       { material: atlasMaterial(map), parts: [torso, head, tail, ...legs, ...arms] },
       { material: atlasMaterial(map, 0.45), parts: [pastel] },
-      { material: eyeWhite, parts: [...tufts, ...whites] },
+      { material: eyeWhite, parts: [...tufts.map(paintEyeWhitePlain), ...whites] },
       { material: eyeBlack, parts: pupils },
     ],
     styleOf({ gaitRate: 22, hop: 0.24, sway: 0.06, lean: 0.2, squash: 0.14, lunge: 0.7, attackRate: 2.2 }),
@@ -329,8 +330,8 @@ export function createBolaModel(
       {
         material: eyeBlack,
         parts: [
-          eyeball(r * 0.14, -r * 0.36, r * 1.3, r * 1.02, 5, leftEye),
-          eyeball(r * 0.1, r * 0.41, r * 1.24, r * 1.0, 5, rightEye),
+          pupil(r * 0.14, -r * 0.36, r * 1.3, r * 1.02, leftEye),
+          pupil(r * 0.1, r * 0.41, r * 1.24, r * 1.0, rightEye),
         ],
       },
     ],
@@ -463,8 +464,8 @@ export function createCocoModel(r: number, eyeWhite: THREE.Material, eyeBlack: T
       {
         material: eyeBlack,
         parts: [
-          eyeball(r * 0.08, -r * 0.35, r * 1.82, r * 1.2, 5, leftEye),
-          eyeball(r * 0.06, r * 0.38, r * 1.88, r * 1.12, 5, rightEye),
+          pupil(r * 0.08, -r * 0.35, r * 1.82, r * 1.2, leftEye),
+          pupil(r * 0.06, r * 0.38, r * 1.88, r * 1.12, rightEye),
         ],
       },
     ],
@@ -543,13 +544,15 @@ export function createUrubuModel(r: number, eyeBlack: THREE.Material): EnemyType
   head.translate(0, flightY + r * 0.82, r * 1.0);
   // Olhos amarelos desiguais com pupilas saltadas (padrão da casa).
   const eyeY = flightY + r * 0.98;
+  const leftEye: [number, number, number] = [-r * 0.27, eyeY, r * 1.31];
+  const rightEye: [number, number, number] = [r * 0.3, eyeY + r * 0.04, r * 1.27];
   const whites = [
-    paintFlat(eyeball(r * 0.17, -r * 0.27, eyeY, r * 1.31), at.eye),
-    paintFlat(eyeball(r * 0.23, r * 0.3, eyeY + r * 0.04, r * 1.27), at.eye),
+    paintFlat(eyeball(r * 0.17, ...leftEye), at.eye),
+    paintFlat(eyeball(r * 0.23, ...rightEye), at.eye),
   ];
   const pupils = [
-    eyeball(r * 0.08, -r * 0.33, eyeY, r * 1.45, 5),
-    eyeball(r * 0.1, r * 0.38, eyeY + r * 0.05, r * 1.45, 5),
+    pupil(r * 0.08, -r * 0.33, eyeY, r * 1.45, leftEye),
+    pupil(r * 0.1, r * 0.38, eyeY + r * 0.05, r * 1.45, rightEye),
   ];
   for (const part of [neck, head, ...whites, ...pupils]) rig(part, scan);
 

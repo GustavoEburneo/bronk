@@ -108,7 +108,7 @@ export const achievementTable: AchievementDef[] = [
   {
     id: 'estreia',
     name: 'Estreia no Asfalto',
-    description: 'Jogue a sua primeira run',
+    description: 'Sobreviva (ou não) à 1ª run',
     icon: '🎬',
     reward: 2,
     condition: { kind: 'runsPlayed', count: 1 },
@@ -140,7 +140,7 @@ export const achievementTable: AchievementDef[] = [
   },
   {
     id: 'deja-vu',
-    name: 'Déjà Vu',
+    name: 'Volte Amanhã',
     description: 'Jogue 10 runs',
     icon: '🔁',
     reward: 4,
@@ -174,7 +174,7 @@ export const achievementTable: AchievementDef[] = [
   },
   {
     id: 'mil-e-uma',
-    name: 'Mil e Uma Utilidades',
+    name: 'Mil na Caderneta',
     description: 'Derrote 1.000 inimigos no total',
     icon: '🧮',
     reward: 6,
@@ -214,7 +214,7 @@ export const achievementTable: AchievementDef[] = [
   },
   {
     id: 'estacionamento',
-    name: 'Flanelinha Vingador',
+    name: 'Meu Calcanhar Agradece',
     description: 'Derrote 30 Carrinhos de Feira Desembestados',
     icon: '🛒',
     reward: 4,
@@ -232,7 +232,7 @@ export const achievementTable: AchievementDef[] = [
   },
   {
     id: 'hora-extra',
-    name: 'Hora Extra',
+    name: 'Hora Extra Não Paga',
     description: 'Sobreviva 10 minutos numa run',
     icon: '🕙',
     reward: 12,
@@ -257,7 +257,7 @@ export const achievementTable: AchievementDef[] = [
   {
     id: 'rapidinha',
     name: 'Rapidinha',
-    description: 'Morra em menos de 30 segundos (acontece nas melhores famílias)',
+    description: 'Morra em menos de 30 segundos (durou menos que pilha de camelô)',
     icon: '💀',
     reward: 2,
     condition: { kind: 'runDeathUnder', seconds: 30 },
@@ -274,7 +274,7 @@ export const achievementTable: AchievementDef[] = [
   },
   {
     id: 'investidor-anjo',
-    name: 'Investidor Anjo',
+    name: 'Quitou o Carnê',
     description: 'Compre todos os níveis de um talento',
     icon: '😇',
     reward: 8,
@@ -290,7 +290,7 @@ export const achievementTable: AchievementDef[] = [
   },
   {
     id: 'rodizio',
-    name: 'Rodízio de Heróis',
+    name: 'Rodízio de Sofredores',
     description: 'Jogue com os 3 personagens',
     icon: '🎭',
     reward: 4,
@@ -308,7 +308,7 @@ export const achievementTable: AchievementDef[] = [
   // ——— Álbum ——————————————————————————————————————————————————————————
   {
     id: 'colecionador',
-    name: 'Colecionador Iniciante',
+    name: 'Vício em Pacotinho',
     description: 'Ganhe a sua primeira figurinha do álbum',
     icon: '🃏',
     reward: 2,
@@ -360,7 +360,7 @@ export const achievementTable: AchievementDef[] = [
   },
   {
     id: 'viciado-em-loterica',
-    name: 'Cliente da Lotérica',
+    name: 'Dessa Vez Eu Ganho',
     description: 'Raspe 25 raspadinhas',
     icon: '🍀',
     reward: 8,

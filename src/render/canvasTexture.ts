@@ -33,7 +33,27 @@ export function setCrudeTextureAnisotropy(value: number): void {
   textureAnisotropy = Math.max(1, value);
 }
 
+/**
+ * Banho de encardido (direção "Brasil de rua", 2026-12-09): toda textura
+ * pintada à mão leva uma demão rala de poeira marrom antes de virar textura —
+ * é o que tira o berrante de desenho animado de TUDO de uma vez, sem repintar
+ * arquivo por arquivo. `source-atop` só tinge o que já foi pintado: o que é
+ * transparente (poça de dendê, faixa de rua) continua transparente.
+ */
+const GRIME_WASH = 'rgba(74, 58, 36, 0.18)';
+
+function washWithGrime(context: CanvasRenderingContext2D): void {
+  context.save();
+  context.setTransform(1, 0, 0, 1, 0, 0);
+  context.globalAlpha = 1;
+  context.globalCompositeOperation = 'source-atop';
+  context.fillStyle = GRIME_WASH;
+  context.fillRect(0, 0, context.canvas.width, context.canvas.height);
+  context.restore();
+}
+
 export function toCrudeTexture(context: CanvasRenderingContext2D): THREE.CanvasTexture {
+  washWithGrime(context);
   const texture = new THREE.CanvasTexture(context.canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   // Linear na magnificação (passe gráfico 2026-11-24, era Nearest): o traço

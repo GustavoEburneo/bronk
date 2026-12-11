@@ -13,8 +13,16 @@ import { EnemyState } from '../../sim/enemyState';
 import type { GroundHeightFn } from '../terrain';
 import { applyEyes, applyRootPose, createMotionTracker } from '../playerAnim';
 import type { PlayerView } from '../playerView';
-import { PLAYER_BODY_NAME, applyInvulnBlink, snapped } from './shared';
-import { EYE_BLACK_HEX, EYE_WHITE_HEX } from '../palette';
+import {
+  LEFT_LID,
+  PLAYER_BODY_NAME,
+  RIGHT_LID,
+  applyInvulnBlink,
+  createDroopyEye,
+  createEyeWhiteMaterial,
+  snapped,
+} from './shared';
+import { EYE_BLACK_HEX } from '../palette';
 
 /**
  * Janela do leque da mordida (s) — longa o bastante para o ataque ser LIDO.
@@ -44,7 +52,7 @@ export function createCapivaraView(ground: GroundHeightFn): PlayerView {
   const legFur = snapped({ map: createFurTexture('plain'), flatShading: true });
   const darkMaterial = snapped({ color: 0x4a2c1a, flatShading: true });
   const noseMaterial = snapped({ color: 0x4a2a1c });
-  const whiteMaterial = snapped({ color: EYE_WHITE_HEX });
+  const whiteMaterial = createEyeWhiteMaterial();
   const blackMaterial = snapped({ color: EYE_BLACK_HEX });
   const tongueMaterial = snapped({ color: 0xe0567a });
   const mouthMaterial = snapped({ color: 0x7a1f2b });
@@ -158,11 +166,11 @@ export function createCapivaraView(ground: GroundHeightFn): PlayerView {
 
   // Olhos esbugalhados no ALTO da cabeça, de tamanhos diferentes (regra de
   // ouro do tosco), cada pupila olhando para um lado.
-  const leftEye = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 6), whiteMaterial);
+  const leftEye = createDroopyEye(0.11, LEFT_LID, whiteMaterial);
   leftEye.position.set(-0.25, 0.19, 0.16);
-  const rightEye = new THREE.Mesh(new THREE.SphereGeometry(0.155, 8, 6), whiteMaterial);
+  const rightEye = createDroopyEye(0.155, RIGHT_LID, whiteMaterial);
   rightEye.position.set(0.26, 0.21, 0.12);
-  const pupilGeometry = new THREE.SphereGeometry(0.05, 6, 4);
+  const pupilGeometry = new THREE.SphereGeometry(0.038, 6, 4);
   const leftPupil = new THREE.Mesh(pupilGeometry, blackMaterial);
   leftPupil.position.set(-0.31, 0.2, 0.24);
   const rightPupil = new THREE.Mesh(pupilGeometry, blackMaterial);

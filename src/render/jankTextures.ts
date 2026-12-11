@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { makeCanvas, makeRng, toCrudeTexture } from './canvasTexture';
+import { INK, pasteStreetPoster, sprayTag } from './worldTextures';
 
 /**
  * Texturas "desenhadas mal" de propósito, em canvas minúsculo — o estilo do
@@ -10,20 +11,93 @@ import { makeCanvas, makeRng, toCrudeTexture } from './canvasTexture';
 
 export { makeCanvas, makeRng, setCrudeTextureAnisotropy, toCrudeTexture } from './canvasTexture';
 
-/** Asfalto com manchas, rachaduras e um chiclete. Tile pensado para 4×4 un. */
+// ---------------------------------------------------------------------------
+// Lixo de rua (2026-12-09): o que sobra no chão de boteco e de fim de feira.
+// Tudo miúdo e pintado dentro do tile que já existia.
+// ---------------------------------------------------------------------------
+
+type Ctx = CanvasRenderingContext2D;
+
+/** Bituca: filtro amarelado, ponta queimada e a cinza do lado. */
+function bituca(ctx: Ctx, x: number, y: number, turn: number): void {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(turn);
+  ctx.fillStyle = '#d9c79a';
+  ctx.fillRect(-2.5, -0.8, 3.4, 1.6);
+  ctx.fillStyle = '#b0642a';
+  ctx.fillRect(0.9, -0.8, 1.4, 1.6);
+  ctx.fillStyle = 'rgba(30, 28, 28, 0.7)';
+  ctx.fillRect(2.4, -0.5, 1.2, 1);
+  ctx.restore();
+}
+
+/** Tampinha amassada vista de cima: disco de cor com a borda serrilhada escura. */
+function tampinha(ctx: Ctx, x: number, y: number, color: string): void {
+  ctx.fillStyle = 'rgba(20, 18, 18, 0.75)';
+  ctx.beginPath();
+  ctx.arc(x, y, 2.3, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.arc(x - 0.2, y - 0.2, 1.6, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+/** Chiclete pisado: mancha chata que já foi rosa. */
+function chiclete(ctx: Ctx, x: number, y: number, color = '#8a6f80'): void {
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.ellipse(x, y, 2.4, 1.7, 0.5, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+/**
+ * Mancha no chão: borrão (`core`) com um anel mais ralo em volta (`ring`).
+ * Nas cores de óleo vira mancha de carro; esverdeada, a poça que ninguém
+ * quer saber do quê.
+ */
+function stain(ctx: Ctx, rnd: () => number, x: number, y: number, radius: number, core: string, ring: string): void {
+  for (const [color, scale] of [[ring, 1], [core, 0.68]] as const) {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    for (let i = 0; i <= 9; i++) {
+      const angle = (i / 9) * Math.PI * 2;
+      const reach = radius * scale * (0.72 + rnd() * 0.4);
+      const px = x + Math.cos(angle) * reach * 1.25;
+      const py = y + Math.sin(angle) * reach;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+  }
+}
+
+const OIL_CORE = 'rgba(14, 12, 16, 0.62)';
+const OIL_RING = 'rgba(70, 58, 96, 0.3)';
+const PUDDLE_CORE = 'rgba(52, 66, 40, 0.6)';
+const PUDDLE_RING = 'rgba(96, 88, 50, 0.38)';
+
+/**
+ * Asfalto com manchas, rachaduras, REMENDO mal feito, mancha de óleo, poça
+ * suspeita, bituca, tampinha e chiclete. Tile pensado para 4×4 un.
+ */
 export function createAsphaltTexture(): THREE.CanvasTexture {
   const ctx = makeCanvas(64, 64);
   const rnd = makeRng(101);
 
-  ctx.fillStyle = '#3b3b41';
+  // Base e manchas clareadas ~30% (2026-12-10): com o banho de encardido e a
+  // luz de entardecer da Avenida o chão ia a quase preto e comia sombra e XP.
+  ctx.fillStyle = '#4d4d55';
   ctx.fillRect(0, 0, 64, 64);
 
   for (let i = 0; i < 26; i++) {
-    ctx.fillStyle = rnd() > 0.5 ? '#36363c' : '#404048';
+    ctx.fillStyle = rnd() > 0.5 ? '#46464e' : '#53535e';
     ctx.fillRect(rnd() * 64, rnd() * 64, 2 + rnd() * 6, 2 + rnd() * 5);
   }
 
-  ctx.strokeStyle = '#2c2c31';
+  ctx.strokeStyle = '#393940';
   ctx.lineWidth = 1;
   for (let i = 0; i < 3; i++) {
     ctx.beginPath();
@@ -38,10 +112,24 @@ export function createAsphaltTexture(): THREE.CanvasTexture {
     ctx.stroke();
   }
 
-  ctx.fillStyle = '#4d4450';
-  ctx.beginPath();
-  ctx.arc(14, 46, 2.2, 0, Math.PI * 2);
-  ctx.fill();
+  // Remendo de asfalto: retângulo torto mais escuro, com a emenda aparecendo.
+  ctx.save();
+  ctx.translate(44, 22);
+  ctx.rotate(-0.12);
+  ctx.fillStyle = '#3d3c42';
+  ctx.fillRect(-9, -6, 18, 12);
+  ctx.strokeStyle = '#605e68';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(-9, -6, 18, 12);
+  ctx.restore();
+
+  stain(ctx, rnd, 20, 14, 6, OIL_CORE, OIL_RING);
+  stain(ctx, rnd, 50, 52, 5, PUDDLE_CORE, PUDDLE_RING);
+  chiclete(ctx, 14, 46);
+  chiclete(ctx, 36, 58, '#6e6470');
+  bituca(ctx, 30, 36, 0.6);
+  bituca(ctx, 57, 9, -1.1);
+  tampinha(ctx, 8, 28, '#a8322a');
 
   return toCrudeTexture(ctx);
 }
@@ -78,6 +166,10 @@ export function createCurbTexture(): THREE.CanvasTexture {
     ctx.closePath();
     ctx.fill();
   }
+
+  // Pé de guia: fuligem de escapamento e marca de pneu raspado.
+  ctx.fillStyle = 'rgba(30, 26, 24, 0.4)';
+  for (let i = 0; i < 9; i++) ctx.fillRect(rnd() * 32, 9 + rnd() * 7, 2 + rnd() * 5, 1 + rnd() * 2);
 
   return toCrudeTexture(ctx);
 }
@@ -384,6 +476,16 @@ export function createDirtGroundTexture(): THREE.CanvasTexture {
   ctx.fillStyle = 'rgba(214, 177, 62, 0.7)';
   ctx.fillRect(12, 50, 7, 3);
 
+  // Fim de feira: caldo de peixe escorrido, bituca, tampinha e palito de churrasco.
+  stain(ctx, rnd, 30, 34, 6, PUDDLE_CORE, PUDDLE_RING);
+  stain(ctx, rnd, 54, 54, 4, 'rgba(60, 30, 20, 0.5)', 'rgba(90, 50, 30, 0.3)');
+  bituca(ctx, 22, 12, 0.3);
+  bituca(ctx, 50, 40, 2.1);
+  tampinha(ctx, 8, 30, '#b88a1e');
+  tampinha(ctx, 40, 6, '#3f6a8a');
+  ctx.fillStyle = '#c9b48a';
+  ctx.fillRect(34, 56, 9, 1);
+
   return toCrudeTexture(ctx);
 }
 
@@ -419,6 +521,13 @@ export function createAwningTexture(variant: number): THREE.CanvasTexture {
   for (let i = 0; i < 8; i++) {
     ctx.fillRect(rnd() * 64, 40 + rnd() * 8, 4 + rnd() * 7, 2 + rnd() * 3);
   }
+  // Lona velha: mancha de chuva escorrida, remendo de fita e presente de pombo.
+  ctx.fillStyle = 'rgba(60, 50, 36, 0.22)';
+  for (let i = 0; i < 5; i++) ctx.fillRect(rnd() * 64, 0, 2 + rnd() * 3, 14 + rnd() * 30);
+  ctx.fillStyle = 'rgba(150, 150, 150, 0.85)';
+  ctx.fillRect(18 + rnd() * 24, 14 + rnd() * 10, 9, 4);
+  ctx.fillStyle = 'rgba(240, 240, 228, 0.9)';
+  ctx.fillRect(40 + rnd() * 16, 6 + rnd() * 8, 2.5, 4);
 
   return toCrudeTexture(ctx);
 }
@@ -451,6 +560,9 @@ export function createCrateTexture(): THREE.CanvasTexture {
   ctx.beginPath();
   ctx.arc(14 + rnd() * 6, 6 + rnd() * 5, 1.4, 0, Math.PI * 2);
   ctx.fill();
+  // Caldo de fruta podre escorrido entre as tábuas.
+  ctx.fillStyle = 'rgba(52, 36, 18, 0.45)';
+  for (let i = 0; i < 5; i++) ctx.fillRect(4 + rnd() * 24, 5 + rnd() * 3, 1.5 + rnd() * 2, 3 + rnd() * 7);
 
   return toCrudeTexture(ctx);
 }
@@ -459,11 +571,30 @@ const BUILDING_PALETTE = ['#4f7ca8', '#d9b23c', '#c97b8e', '#6a9a6d'];
 
 export const BUILDING_VARIANTS = BUILDING_PALETTE.length;
 
-/** Fachada de prédio: janelas desalinhadas (algumas acesas) e porta fora do eixo. */
-export function createBuildingTexture(variant: number): THREE.CanvasTexture {
-  const ctx = makeCanvas(48, 64);
-  const rnd = makeRng(900 + variant * 17);
+/** Lado (px) da fachada: dobrou em 2026-12-09 para o lambe-lambe do térreo ser lido. */
+const FACADE_SCALE = 2;
+const FACADE_W = 48 * FACADE_SCALE;
+const FACADE_H = 64 * FACADE_SCALE;
 
+/**
+ * Fachada de prédio: janelas desalinhadas (algumas acesas) e porta fora do
+ * eixo, com o que a rua faz com parede — infiltração escorrendo da platibanda,
+ * ar-condicionado pingando ferrugem, pichação ilegível e lambe-lambe rasgado
+ * no térreo.
+ */
+export function createBuildingTexture(variant: number): THREE.CanvasTexture {
+  const ctx = makeCanvas(FACADE_W, FACADE_H);
+  const rnd = makeRng(900 + variant * 17);
+  // As janelas seguem nas medidas de 48×64; só a sujeira usa o pixel novo.
+  ctx.save();
+  ctx.scale(FACADE_SCALE, FACADE_SCALE);
+  paintFacadeWindows(ctx, rnd, variant);
+  ctx.restore();
+  paintFacadeStreetLevel(ctx, rnd, variant);
+  return toCrudeTexture(ctx);
+}
+
+function paintFacadeWindows(ctx: Ctx, rnd: () => number, variant: number): void {
   ctx.fillStyle = BUILDING_PALETTE[variant % BUILDING_PALETTE.length]!;
   ctx.fillRect(0, 0, 48, 64);
 
@@ -491,8 +622,25 @@ export function createBuildingTexture(variant: number): THREE.CanvasTexture {
 
   ctx.fillStyle = '#2b2430';
   ctx.fillRect(20 + (rnd() - 0.5) * 6, 56, 9, 8);
+}
 
-  return toCrudeTexture(ctx);
+function paintFacadeStreetLevel(ctx: Ctx, rnd: () => number, variant: number): void {
+  // Infiltração: escorridos escuros descendo da platibanda e de baixo das janelas.
+  ctx.fillStyle = 'rgba(24, 20, 18, 0.22)';
+  for (let i = 0; i < 9; i++) {
+    ctx.fillRect(rnd() * FACADE_W, 8 + Math.floor(rnd() * 4) * 24, 2 + rnd() * 3, 10 + rnd() * 26);
+  }
+  // Reboco caído mostrando o tijolo.
+  ctx.fillStyle = 'rgba(140, 78, 52, 0.7)';
+  for (let i = 0; i < 3; i++) ctx.fillRect(rnd() * (FACADE_W - 12), 20 + rnd() * 70, 5 + rnd() * 8, 3 + rnd() * 5);
+  // Barra do térreo: encardido de mão, de chuva e de cachorro.
+  ctx.fillStyle = 'rgba(30, 24, 20, 0.3)';
+  ctx.fillRect(0, FACADE_H - 9, FACADE_W, 9);
+  for (let i = 0; i < 14; i++) ctx.fillRect(rnd() * FACADE_W, FACADE_H - 22 + rnd() * 14, 3 + rnd() * 7, 2 + rnd() * 4);
+  // Pichação e lambe-lambe, cada um de um lado da porta (que fica no meio).
+  const posterOnLeft = variant % 2 === 0;
+  sprayTag(ctx, rnd, posterOnLeft ? 62 : 4, FACADE_H - 22, 30, 9, posterOnLeft ? INK.preto : INK.papel);
+  pasteStreetPoster(ctx, rnd, posterOnLeft ? 20 : FACADE_W - 20, FACADE_H - 19, 38, 28, variant);
 }
 
 /**
@@ -530,6 +678,12 @@ export function createMorroGroundTexture(): THREE.CanvasTexture {
     ctx.stroke();
   }
 
+  // Lixo de trilha: tampinha, bituca e a poça de vazamento que desce o morro.
+  stain(ctx, rnd, 18, 44, 5, PUDDLE_CORE, PUDDLE_RING);
+  tampinha(ctx, 46, 14, '#a8322a');
+  bituca(ctx, 34, 30, 1.2);
+  bituca(ctx, 8, 10, -0.4);
+
   return toCrudeTexture(ctx);
 }
 
@@ -563,6 +717,17 @@ export function createCalcadaoTexture(): THREE.CanvasTexture {
     ctx.fillRect(rnd() * 64, rnd() * 64, 1.5, 1.5);
   }
 
+  // Pedra faltando (buraco de terra), chiclete preto de anos, mijo de cachorro e bituca.
+  ctx.fillStyle = '#7a6444';
+  ctx.fillRect(30, 26, 5, 4);
+  ctx.fillRect(52, 58, 4, 3);
+  chiclete(ctx, 12, 30, '#3c3838');
+  chiclete(ctx, 48, 24, '#4a4444');
+  chiclete(ctx, 26, 56, '#8a6f80');
+  stain(ctx, rnd, 56, 34, 5, 'rgba(150, 130, 50, 0.4)', 'rgba(150, 130, 50, 0.22)');
+  bituca(ctx, 20, 6, 0.9);
+  bituca(ctx, 40, 44, -0.5);
+
   return toCrudeTexture(ctx);
 }
 
@@ -584,6 +749,14 @@ export function createSandTexture(): THREE.CanvasTexture {
     ctx.fillStyle = rnd() > 0.7 ? '#f0e8d4' : '#b89f6a';
     ctx.fillRect(rnd() * 64, rnd() * 64, 1.5, 1.5);
   }
+  // Feriadão: bituca enterrada pela metade, tampinha, palito e mancha de óleo de barco.
+  bituca(ctx, 14, 20, 0.7);
+  bituca(ctx, 44, 50, -1.3);
+  tampinha(ctx, 52, 14, '#3f6a8a');
+  tampinha(ctx, 22, 46, '#b88a1e');
+  ctx.fillStyle = '#a8946a';
+  ctx.fillRect(30, 30, 8, 1);
+  stain(ctx, rnd, 8, 56, 4, 'rgba(60, 52, 40, 0.4)', 'rgba(90, 80, 56, 0.25)');
 
   return toCrudeTexture(ctx);
 }
@@ -616,6 +789,10 @@ export function createFavelaTexture(variant: number): THREE.CanvasTexture {
   ctx.fillRect(wx - 1.5, wy - 1.5, 11, 10);
   ctx.fillStyle = '#241f28';
   ctx.fillRect(wx + (rnd() - 0.5) * 2, wy, 8, 7);
+  // Rua na parede: infiltração escorrida e um rabisco de spray na barra.
+  ctx.fillStyle = 'rgba(28, 22, 20, 0.25)';
+  for (let i = 0; i < 3; i++) ctx.fillRect(rnd() * 32, 0, 1.5 + rnd() * 2, 8 + rnd() * 14);
+  sprayTag(ctx, rnd, 3 + rnd() * 10, 24, 16, 5, INK.preto);
 
   return toCrudeTexture(ctx);
 }

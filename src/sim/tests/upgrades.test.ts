@@ -41,6 +41,21 @@ function maxOutAllUpgrades(world: World): void {
   recomputeEffectiveStats(world);
 }
 
+/**
+ * Build com as vagas cheias em que só `pimenta` e `cafe` ainda sobem: as
+ * outras melhorias estão no teto (armas e `bocao`) ou fora da build (passiva
+ * nova não cabe com as 3 vagas ocupadas).
+ */
+function leaveOnlyPimentaAndCafe(world: World): void {
+  for (let i = 0; i < world.data.upgrades.length; i++) {
+    const def = world.data.upgrades[i]!;
+    world.upgradeStacks[i] = def.weapon !== undefined || def.id === 'bocao' ? def.maxStacks : 0;
+  }
+  world.upgradeStacks[findUpgradeIndex(world.data, 'pimenta')] = 1;
+  world.upgradeStacks[findUpgradeIndex(world.data, 'cafe')] = 1;
+  recomputeEffectiveStats(world);
+}
+
 /** Dispara um level-up pelo caminho real: orbe colado que cobre o custo. */
 function levelUpViaOrb(world: World): void {
   const needed = world.player.xpToNext - world.player.xp;
@@ -272,11 +287,7 @@ describe('escolha pendente no level-up', () => {
 
   it('melhoria no teto sai do sorteio: só as elegíveis aparecem', () => {
     const world = makeWorld();
-    maxOutAllUpgrades(world);
-    // Reabre só pimenta e cafe: as duas únicas elegíveis.
-    world.upgradeStacks[findUpgradeIndex(world.data, 'pimenta')] = 0;
-    world.upgradeStacks[findUpgradeIndex(world.data, 'cafe')] = 0;
-    recomputeEffectiveStats(world);
+    leaveOnlyPimentaAndCafe(world);
 
     levelUpViaOrb(world);
 
@@ -364,10 +375,7 @@ describe('escolha pendente no level-up', () => {
 
   it('reroll com só 2 elegíveis devolve o mesmo par', () => {
     const world = makeWorld();
-    maxOutAllUpgrades(world);
-    world.upgradeStacks[findUpgradeIndex(world.data, 'pimenta')] = 0;
-    world.upgradeStacks[findUpgradeIndex(world.data, 'cafe')] = 0;
-    recomputeEffectiveStats(world);
+    leaveOnlyPimentaAndCafe(world);
     levelUpViaOrb(world);
 
     rerollChoice(world);

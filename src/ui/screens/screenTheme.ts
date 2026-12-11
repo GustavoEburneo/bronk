@@ -1,17 +1,19 @@
 /**
  * Base compartilhada das telas de menu (início → personagem → mapa) E das
- * peças visuais do tema "LAMBE-LAMBE DE MERCADINHO" (decisão 2026-12-06,
- * substitui o "placar esportivo BR" de 2026-11-26 — mesma direção dos ícones
- * de `itemArt.ts`).
+ * peças visuais do tema "BRASIL DE RUA, ENCARDIDO" (decisão 2026-12-09,
+ * substitui o "lambe-lambe de mercadinho" limpo de 2026-12-06 — mesma direção
+ * dos ícones de `itemArt.ts`): letreiro pintado à mão, papel amarelado, fita
+ * crepe e picote de senha.
  *
  * As CORES vivem em `:root` (src/theme/tokens.ts, injetado no boot pelo main)
  * — aqui ficam as CLASSES. As classes `.sb-*` são o vocabulário compartilhado
- * do tema (o prefixo é herança do placar; hoje leia "sticker/banca") e NÃO são
- * escopadas a `#screens` de propósito: HUD e overlays (que vivem fora de
- * `#screens`) as reutilizam chamando `injectScreenThemeOnce()`.
+ * do tema (o prefixo é herança do antigo placar; hoje leia "sticker/banca") e
+ * NÃO são escopadas a `#screens` de propósito: HUD e overlays (que vivem fora
+ * de `#screens`) as reutilizam chamando `injectScreenThemeOnce()`.
  *
  * RECEITA DO PAINEL (vale para CSS local de módulo também):
- *  - papel claro (`--ui-panel`) com tinta preta (`--ui-text`);
+ *  - papel amarelado (`--ui-panel`, com `--ui-grime` por cima quando couber)
+ *    e tinta preta gasta (`--ui-text`);
  *  - contorno de pincel atômico: `border: var(--ui-line) solid var(--ui-edge)`
  *    + `border-radius: var(--ui-wobble)` (o canto torto de quem cortou à mão);
  *  - cor FORA DE REGISTRO: `box-shadow: var(--ui-off) var(--ui-<cor>)` — a
@@ -46,7 +48,7 @@ export interface Screen {
  */
 export const INPUT_GUARD_MS = 250;
 
-/** Injeta o tema (classes compartilhadas do placar) uma vez. */
+/** Injeta o tema (classes compartilhadas `.sb-*`) uma vez. */
 export function injectScreenThemeOnce(): void {
   injectStyleOnce('screen-theme-style', THEME_CSS);
 }
@@ -134,6 +136,40 @@ export function guardEnterRepeat(isVisible: () => boolean): void {
  */
 export const MEDIA_COMPACT = '(max-width: 640px), (max-height: 560px)';
 
+/**
+ * `clip-path` de papel destacado de bobina (senha, cupom): picote em dente de
+ * serra em cima e embaixo, com `teeth` dentes de `depthPx` de altura. Quem usa
+ * soma `depthPx` ao padding vertical, senão o picote come o texto.
+ */
+export function picoteClipPath(teeth: number, depthPx: number): string {
+  const steps = teeth * 2;
+  const top: string[] = [];
+  const bottom: string[] = [];
+  for (let i = 0; i <= steps; i++) {
+    const x = `${((i / steps) * 100).toFixed(2)}%`;
+    const inset = i % 2 === 0 ? depthPx : 0;
+    top.push(`${x} ${inset}px`);
+    bottom.push(`${x} calc(100% - ${inset}px)`);
+  }
+  return `polygon(${[...top, ...bottom.reverse()].join(', ')})`;
+}
+
+/**
+ * Pedaço de fita crepe que "cola" um papel (vai num `::before`/`::after` de
+ * elemento posicionado). Quem usa pode trocar lado e inclinação depois.
+ */
+export const TAPE_PIECE_DECLARATIONS = `  content: '';
+  position: absolute;
+  top: -8px;
+  left: 16px;
+  width: 44px;
+  height: 14px;
+  background: var(--ui-tape);
+  opacity: 0.92;
+  rotate: -5deg;
+  pointer-events: none;
+`;
+
 /** Letreiro de oferta: declarações comuns de `.sb-title` e `.screen-title`. */
 const POSTER_TITLE_DECLARATIONS = `  margin: 0;
   position: relative;
@@ -166,7 +202,7 @@ const POSTER_BUTTON_DECLARATIONS = `  font: inherit;
 `;
 
 const THEME_CSS = `
-/* ===== Vocabulário "lambe-lambe de mercadinho" (compartilhado por telas, HUD
+/* ===== Vocabulário "Brasil de rua, encardido" (compartilhado por telas, HUD
    e overlays — nada aqui é escopado a #screens de propósito) ============== */
 
 /* Folha de cartaz: papel, contorno de pincel e cor fora de registro. */
@@ -250,12 +286,13 @@ ${POSTER_BUTTON_DECLARATIONS}}
   color: var(--ui-text);
   font-weight: 500;
   text-align: center;
-  /* Muro de lambe-lambe (opaco: em menu nada do canvas aparece): retícula de
-     impressão barata + raios de "oferta" saindo do centro + tinta amarelo-ovo. */
+  /* Muro chapiscado (opaco: em menu nada do canvas aparece): retícula de
+     impressão barata + raios de "oferta" desbotados saindo do centro + muro
+     chapiscado (o vermelho dos raios é o --ui-red, translúcido). */
   background:
     var(--ui-halftone) 0 0 / 8px 8px,
     repeating-conic-gradient(from 0deg at 50% 42%,
-      rgba(228, 32, 42, 0.13) 0deg 9deg, transparent 9deg 18deg),
+      rgba(194, 41, 31, 0.1) 0deg 9deg, transparent 9deg 18deg),
     linear-gradient(180deg, var(--ui-bg-1) 0%, var(--ui-bg-0) 100%);
 }
 #screens[hidden] { display: none; }
@@ -391,7 +428,7 @@ ${POSTER_TITLE_DECLARATIONS}}
   text-transform: uppercase;
   letter-spacing: 0.05em;
   padding: 4px 12px;
-  color: #fff;
+  color: var(--ui-ink);
   border: 2px solid var(--ui-edge);
   border-radius: 9px 3px 8px 4px;
   transform: rotate(4deg);
@@ -575,7 +612,7 @@ ${POSTER_BUTTON_DECLARATIONS}}
   width: 100%;
   padding: 13px 12px;
   background: var(--ui-green);
-  color: #fff;
+  color: var(--ui-ink);
   border: var(--ui-line) solid var(--ui-edge);
   border-radius: var(--ui-wobble);
   cursor: pointer;

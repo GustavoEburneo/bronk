@@ -3,6 +3,8 @@ import type { World } from '../../sim/world';
 import { isSimBlocked } from '../../sim/world';
 import type { LoftSection } from '../loft';
 import { createLoft } from '../loft';
+import { createTiredEyeTexture, droopEyeGeometry } from '../eyeTexture';
+import { EYE_WHITE_HEX } from '../palette';
 import { applyVertexSnap } from '../retro';
 import type { Limb } from '../playerAnim';
 
@@ -39,6 +41,38 @@ export function snapped(parameters: THREE.MeshLambertMaterialParameters): THREE.
   return applyVertexSnap(new THREE.MeshLambertMaterial(parameters));
 }
 
+/**
+ * Branco do olho dos personagens: a mesma textura de olho cansado dos inimigos
+ * (veias, pálpebra, olheira). Peça que reusa este material sem ser olho passa
+ * por `paintEyeWhitePlain`.
+ */
+export function createEyeWhiteMaterial(): THREE.MeshLambertMaterial {
+  return snapped({ color: EYE_WHITE_HEX, map: createTiredEyeTexture() });
+}
+
+/** Queda e inclinação da pálpebra (rad): o olho ESQUERDO é o caído, o direito só desconfia. */
+export const LEFT_LID = { droop: 0.42, slant: 0.22 } as const;
+export const RIGHT_LID = { droop: 0.12, slant: -0.14 } as const;
+
+/** Globo ocular com a pálpebra já caída (a esfera é girada antes de ir para o lugar). */
+export function createDroopyEye(
+  radius: number,
+  lid: { readonly droop: number; readonly slant: number },
+  material: THREE.Material,
+  widthSegments = 8,
+  heightSegments = 6,
+): THREE.Mesh {
+  const geometry = droopEyeGeometry(new THREE.SphereGeometry(radius, widthSegments, heightSegments), lid.droop, lid.slant);
+  return new THREE.Mesh(geometry, material);
+}
+
+/** Pupila miúda dos bípedes e o desvio de cada uma (vesgo: uma para o nariz e para baixo, outra para cima). */
+const BIPED_PUPIL_RADIUS = 0.034;
+const BIPED_PUPIL_GAZE = [
+  { lid: LEFT_LID, inward: 0.8, lift: -0.02 },
+  { lid: RIGHT_LID, inward: 1.02, lift: 0.025 },
+] as const;
+
 /** Peças de cabeça comuns aos bípedes: devolve os olhos para piscar/esbugalhar. */
 export function addBipedEyes(
   headGroup: THREE.Group,
@@ -47,15 +81,16 @@ export function addBipedEyes(
   left: { radius: number; x: number; y: number; z: number },
   right: { radius: number; x: number; y: number; z: number },
 ): THREE.Object3D[] {
-  const pupilGeometry = new THREE.SphereGeometry(0.045, 6, 4);
+  const pupilGeometry = new THREE.SphereGeometry(BIPED_PUPIL_RADIUS, 6, 4);
   const eyes: THREE.Object3D[] = [];
-  for (const spec of [left, right]) {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(spec.radius, 8, 6), whiteMaterial);
+  [left, right].forEach((spec, index) => {
+    const gaze = BIPED_PUPIL_GAZE[index]!;
+    const eye = createDroopyEye(spec.radius, gaze.lid, whiteMaterial);
     eye.position.set(spec.x, spec.y, spec.z);
     const pupil = new THREE.Mesh(pupilGeometry, blackMaterial);
-    pupil.position.set(spec.x * 1.08, spec.y + 0.01, spec.z + spec.radius * 0.85);
+    pupil.position.set(spec.x * gaze.inward, spec.y + gaze.lift, spec.z + spec.radius * 0.9);
     eyes.push(eye, pupil);
-  }
+  });
   headGroup.add(...eyes);
   return eyes;
 }

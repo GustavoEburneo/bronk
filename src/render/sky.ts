@@ -51,57 +51,57 @@ export interface SkyDef {
 export function skyForMap(mapId: string): SkyDef {
   switch (mapId) {
     case 'rio':
-      // Dia de praia: azul forte no alto, esbranquiçado no horizonte.
+      // Dia de praia abafado: azul cansado no alto, mormaço amarelado no horizonte.
       return {
-        top: 0x2f6fd0,
-        horizon: 0xbcd8e6,
-        sun: 0xfff3c0,
+        top: 0x4474b4,
+        horizon: 0xcfd4c4,
+        sun: 0xf6e6b0,
         sunDirection: [0.5, 0.75, 0.3],
         sunRadius: 14,
-        cloud: 0xf5f2e8,
+        cloud: 0xe4dccb,
         light: {
           // Sol a pino de praia: luz branca forte, sombra azulada do céu.
-          sun: 0xfff6e0,
+          sun: 0xf8ecd0,
           sunIntensity: 2.1,
-          skyTint: 0xbfdcff,
-          groundTint: 0x8a7a5c,
-          hemisphereIntensity: 1.15,
+          skyTint: 0xbccfe0,
+          groundTint: 0x86755a,
+          hemisphereIntensity: 1.22,
         },
       };
     case 'feira':
-      // Manhã de domingo: azul mais lavado.
+      // Manhã de domingo: azul lavado, horizonte de poeira e fumaça de pastel.
       return {
-        top: 0x4a86c8,
-        horizon: 0xd3e2e6,
-        sun: 0xfff0b8,
+        top: 0x5a86b0,
+        horizon: 0xd8d8c4,
+        sun: 0xf4e2a8,
         sunDirection: [-0.45, 0.6, 0.45],
         sunRadius: 12,
-        cloud: 0xf2eee2,
+        cloud: 0xe0d8c6,
         light: {
           // Manhã: luz amarelada macia, rebatida quente da terra batida.
-          sun: 0xffeccb,
+          sun: 0xf6e0ba,
           sunIntensity: 1.8,
-          skyTint: 0xcfe2f2,
+          skyTint: 0xc8d4dc,
           groundTint: 0x7a5a3c,
-          hemisphereIntensity: 1.1,
+          hemisphereIntensity: 1.17,
         },
       };
     case 'cidade':
-      // Entardecer de obra: roxo no alto caindo para laranja no horizonte.
+      // Entardecer de obra: roxo no alto caindo para laranja de poeira e escapamento.
       return {
-        top: 0x2c2650,
-        horizon: 0xc9754a,
-        sun: 0xffb36b,
+        top: 0x2e2848,
+        horizon: 0xb8734e,
+        sun: 0xf2a862,
         sunDirection: [-0.7, 0.22, -0.4],
         sunRadius: 16,
-        cloud: 0xa06a78,
+        cloud: 0x8e6468,
         light: {
           // Entardecer: sol laranja rasante, sombra arroxeada do alto do céu.
-          sun: 0xffb478,
+          sun: 0xf4ae78,
           sunIntensity: 2.1,
-          skyTint: 0xb9aee6,
+          skyTint: 0xb0a6cc,
           groundTint: 0x6a4a48,
-          hemisphereIntensity: 1.45,
+          hemisphereIntensity: 1.55,
         },
       };
     default:

@@ -1,5 +1,6 @@
 import type * as THREE from 'three';
 import { makeCanvas, makeRng, toCrudeTexture } from './jankTextures';
+import { INK } from './worldTextures';
 
 /**
  * Texturas dos BÍPEDES jogáveis (carteiro e churrasqueiro) — passe de arte de
@@ -183,7 +184,7 @@ export function createCarteiroShirtTexture(): THREE.CanvasTexture {
   ctx.restore();
 
   // Gola amarela (topo = ombro) e barra pespontada.
-  ctx.fillStyle = '#ffd21f';
+  ctx.fillStyle = INK.amarelo;
   ctx.fillRect(0, 0, W, H * 0.07);
   ctx.fillStyle = '#e0a800';
   for (let x = 0; x < W; x += 9) ctx.fillRect(x, H * 0.06 + rnd() * 3, 6, 3);
@@ -275,7 +276,7 @@ export function createCarteiroCapTexture(): THREE.CanvasTexture {
   const ctx = makeCanvas(W, H);
   const rnd = makeRng(909);
 
-  ctx.fillStyle = '#ffd21f';
+  ctx.fillStyle = INK.amarelo;
   ctx.fillRect(0, 0, W, H);
   // Gomos: costuras tortas descendo do botão.
   ctx.strokeStyle = '#d99a00';
@@ -765,7 +766,7 @@ export function createFloralShortsTexture(): THREE.CanvasTexture {
       ctx.arc(cx + Math.cos(angle) * 5, cy + Math.sin(angle) * 5, 4, 0, Math.PI * 2);
       ctx.fill();
     }
-    ctx.fillStyle = i % 2 === 0 ? '#ffe03a' : '#ff7a1a';
+    ctx.fillStyle = i % 2 === 0 ? '#ffe03a' : INK.laranja;
     ctx.beginPath();
     ctx.arc(cx, cy, 2.5, 0, Math.PI * 2);
     ctx.fill();

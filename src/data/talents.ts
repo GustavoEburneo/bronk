@@ -24,6 +24,7 @@
  * no Vampire Survivors, cada compra encarece todas as seguintes.
  */
 import type { UpgradeEffect } from './upgrades';
+import { BUILD_SLOTS_MAX } from './upgrades';
 
 export interface TalentDef {
   id: string;
@@ -63,7 +64,7 @@ export function talentPrice(baseCost: number, pointsSpent: number): number {
 export const talentTable: TalentDef[] = [
   {
     id: 'feijoada',
-    name: 'Feijoada Completa',
+    name: 'Feijoada Requentada',
     effectLine: '+5% de dano',
     icon: '🍛',
     maxRank: 5,
@@ -89,7 +90,7 @@ export const talentTable: TalentDef[] = [
     effect: { stat: 'player.moveSpeed', percentPerStack: 0.04, flatPerStack: 0 },
   },
   {
-    // Mesmo piso de recarga do Café Passado na Hora: os clamps são por stat,
+    // Mesmo piso de recarga do Café Passado na Meia: os clamps são por stat,
     // e o mais apertado vence (ver effectiveStatValue).
     id: 'despertador',
     name: 'Pré-Treino',
@@ -145,5 +146,35 @@ export const talentTable: TalentDef[] = [
     maxRank: 2,
     costPerRank: [150, 400],
     effect: { stat: 'banana.dropAmount', percentPerStack: 0, flatPerStack: 1 },
+  },
+  // Vagas da build (2026-12-09): 3 → 6 armas e 3 → 6 passivas por run. São o
+  // fim de jogo da loja, de propósito os mais caros dela. Custos: hipótese.
+  {
+    id: 'pochete',
+    name: 'Pochete Extra',
+    effectLine: `+1 vaga de arma por run (até ${BUILD_SLOTS_MAX})`,
+    icon: '👝',
+    maxRank: 3,
+    costPerRank: [800, 1600, 3000],
+    effect: {
+      stat: 'build.weaponSlots',
+      percentPerStack: 0,
+      flatPerStack: 1,
+      max: BUILD_SLOTS_MAX,
+    },
+  },
+  {
+    id: 'mochila',
+    name: 'Mochila de Rodinha',
+    effectLine: `+1 vaga de passiva por run (até ${BUILD_SLOTS_MAX})`,
+    icon: '🎒',
+    maxRank: 3,
+    costPerRank: [800, 1600, 3000],
+    effect: {
+      stat: 'build.passiveSlots',
+      percentPerStack: 0,
+      flatPerStack: 1,
+      max: BUILD_SLOTS_MAX,
+    },
   },
 ];

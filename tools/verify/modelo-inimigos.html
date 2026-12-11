@@ -20,7 +20,7 @@
     <script type="module">
       import * as THREE from 'three';
       import { enemyTypeTable } from '/src/data/enemies.ts';
-      import { createEnemyTypeModel, rigged } from '/src/render/enemyModels.ts';
+      import { createEnemyEyeMaterials, createEnemyTypeModel } from '/src/render/enemyModels.ts';
       import { addRigInstanceAttributes } from '/src/render/enemyRig.ts';
       import { setSnapEnabled } from '/src/render/retro.ts';
 
@@ -67,8 +67,8 @@
       floor.rotation.x = -Math.PI / 2;
       scene.add(floor);
 
-      const eyeWhite = rigged(new THREE.MeshLambertMaterial({ color: 0xf4f0e6 }));
-      const eyeBlack = rigged(new THREE.MeshLambertMaterial({ color: 0x141414 }));
+      // Os mesmos materiais de olho da horda (branco com a textura do olho cansado).
+      const { eyeWhite, eyeBlack } = createEnemyEyeMaterials();
 
       const failures = [];
       const triangles = {};

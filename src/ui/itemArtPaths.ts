@@ -16,26 +16,29 @@ export interface Art {
   readonly bg?: readonly [Backdrop, string];
 }
 
-/** Tintas de cartaz. `-` = só traço; `!` = brilho branco sem traço; `.` = preto cheio. */
+/**
+ * Tintas de letreiro: Y, R, B, G, D, O, W e X repetem as de `theme/tokens.ts`.
+ * `-` = só traço; `!` = brilho branco sem traço; `.` = preto cheio.
+ */
 export const INK: Record<string, string> = {
-  Y: '#ffd21f',
-  R: '#e4202a',
-  B: '#2447d6',
-  G: '#12a150',
-  D: '#0b6b34',
-  O: '#ff7a1a',
+  Y: '#e0b021',
+  R: '#c2291f',
+  B: '#2f4a9c',
+  G: '#3f8a4a',
+  D: '#2c5a36',
+  O: '#d9691e',
   P: '#ff6fae',
   V: '#7a3cc2',
   N: '#8a4b23',
   M: '#4d2612',
   K: '#e3b877',
-  W: '#f7f0dd',
+  W: '#e4d6b0',
   S: '#a9afb8',
   X: '#1a1612',
   T: '#f0a070',
   L: '#7fd4ff',
 };
-export const OUTLINE = '#15120f';
+export const OUTLINE = '#1a1612';
 
 // --- Mini-linguagem de caminhos (mantém os desenhos curtos e legíveis) -------
 

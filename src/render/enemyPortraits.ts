@@ -1,9 +1,8 @@
 import * as THREE from 'three';
 import type { EnemyTypeDef } from '../data/enemies';
 import { addRigInstanceAttributes } from './enemyRig';
-import { createEnemyTypeModel, rigged } from './enemyModels';
-import { applyVertexSnap } from './retro';
-import { DEFAULT_LIGHT, EYE_BLACK_HEX, EYE_WHITE_HEX } from './palette';
+import { createEnemyEyeMaterials, createEnemyTypeModel } from './enemyModels';
+import { DEFAULT_LIGHT } from './palette';
 
 /**
  * Retratos dos inimigos para a UI (álbum de figurinhas): o MESMO modelo da
@@ -57,8 +56,7 @@ export function renderEnemyPortraits(types: readonly EnemyTypeDef[]): Map<string
       ), sun);
 
     const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100);
-    const eyeWhite = rigged(applyVertexSnap(new THREE.MeshLambertMaterial({ color: EYE_WHITE_HEX })));
-    const eyeBlack = rigged(applyVertexSnap(new THREE.MeshLambertMaterial({ color: EYE_BLACK_HEX })));
+    const { eyeWhite, eyeBlack } = createEnemyEyeMaterials();
 
     const identity = new THREE.Matrix4();
     const center = new THREE.Vector3();
@@ -118,6 +116,7 @@ export function renderEnemyPortraits(types: readonly EnemyTypeDef[]): Map<string
       }
     }
 
+    eyeWhite.map?.dispose();
     eyeWhite.dispose();
     eyeBlack.dispose();
   } catch (error) {

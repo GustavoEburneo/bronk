@@ -1,5 +1,6 @@
 import type * as THREE from 'three';
 import { makeCanvas, makeRng, toCrudeTexture } from './jankTextures';
+import { INK } from './worldTextures';
 
 /**
  * ATLAS dos inimigos comuns da Avenida e da Feira (passe de arte 2026-12-07,
@@ -233,6 +234,13 @@ export function createConeRevoltadoTexture(): THREE.CanvasTexture {
     ctx.fillStyle = '#fff6e0';
     for (let i = 0; i < 5; i++) ctx.fillRect(82 + i * 6, 44.5 - i * 0.5, 4.5, 3.5);
     for (let i = 0; i < 4; i++) ctx.fillRect(85 + i * 6, 49.5 - i * 0.5, 4.5, 3);
+    // Um dente a menos em cima, um cariado embaixo e baba no canto.
+    ctx.fillStyle = '#1a1214';
+    ctx.fillRect(93.5, 43, 5.5, 4.5);
+    ctx.fillStyle = '#b89a3c';
+    ctx.fillRect(91, 49, 4.5, 3);
+    ctx.fillStyle = 'rgba(214, 226, 214, 0.8)';
+    ctx.fillRect(109, 52, 2, 7);
 
     // Chiclete grudado e um rabisco de spray azul do lado.
     blob(ctx, 62, 38, 4, 3, '#ff7fc0', 0.4);
@@ -391,7 +399,7 @@ export function createBritadeiraTexture(): THREE.CanvasTexture {
   const [ctx, rnd] = startFixedAtlas(515, '#ffc21a', [
     '#9aa3ad',
     '#1c1a20',
-    '#ff7a1a',
+    INK.laranja,
     '#f4f0e6',
     '#e3202b',
     '#fff27a',
@@ -1076,7 +1084,7 @@ export function createMaritacaAtlasTexture(): THREE.CanvasTexture {
   // Meio mamão enrolado num loft: a metade esquerda do decalque é o corte
   // (polpa + sementes, virado para cima), a direita é a casca.
   inDecal(ctx, 2, 1, '#ff8f2a', (_w, h) => {
-    blotches(ctx, rnd, 5, ['#ffa040', '#ff7a1a'], [0, 0, 16, h], 6);
+    blotches(ctx, rnd, 5, ['#ffa040', INK.laranja], [0, 0, 16, h], 6);
     ctx.fillStyle = '#c94a10';
     ctx.fillRect(3, 0, 10, h);
     for (let i = 0; i < 22; i++) {

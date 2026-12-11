@@ -9,7 +9,7 @@ import { createBolaModel, createCocoModel, createSaguiModel, createUrubuModel } 
 // Peças e contratos moram em enemyParts.ts; os modelos, num arquivo por mapa
 // (enemyModelsAvenida/Feira/Rio/Chefes.ts). Aqui fica só o despacho por id.
 export type { EnemyAnimStyle, EnemyTypeModel } from './enemyParts';
-export { rigged } from './enemyParts';
+export { createEnemyEyeMaterials } from './enemyParts';
 
 
 /**

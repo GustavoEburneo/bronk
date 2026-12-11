@@ -1,3 +1,4 @@
+import { countOwnedPassives, countOwnedWeapons } from '../sim/upgrades';
 import type { World } from '../sim/world';
 import type { GameSettings } from '../meta/settingsStore';
 import { formatNumber, formatRunTime } from './format';
@@ -162,8 +163,16 @@ export function createPauseOverlay(
 
     const next = el('div', 'pause-build', null);
     next.append(labeled('Golpe da casa', buildSkillCard(world)));
-    const { list, count } = buildPassiveList(world);
-    next.append(labeled(`Na sacola desta run (${count})`, list));
+    // Vagas ocupadas e liberadas vêm da sim: a pausa só escreve.
+    const weapons = countOwnedWeapons(world, world.upgradeStacks);
+    const passives = countOwnedPassives(world, world.upgradeStacks);
+    const { weaponSlots, passiveSlots } = world.stats;
+    next.append(
+      labeled(
+        `Na sacola desta run · armas ${weapons}/${weaponSlots} · passivas ${passives}/${passiveSlots}`,
+        buildPassiveList(world),
+      ),
+    );
 
     build.replaceWith(next);
     build = next;
@@ -218,15 +227,13 @@ function buildSkillCard(world: World): HTMLElement {
   return skill;
 }
 
-/** Passivas da run (melhorias com efeito contínuo ou arma, stack > 0) e quantas são. */
-function buildPassiveList(world: World): { list: HTMLElement; count: number } {
+/** Build da run: armas e passivas com stack > 0. */
+function buildPassiveList(world: World): HTMLElement {
   const list = el('div', 'pause-passives', null);
-  let count = 0;
   for (let i = 0; i < world.data.upgrades.length; i++) {
     const stacks = world.upgradeStacks[i] ?? 0;
     const def = world.data.upgrades[i]!;
     if (stacks <= 0 || (def.effect === undefined && def.weapon === undefined)) continue;
-    count++;
     const item = el('div', 'pause-passive', null);
     const stackLabel = Number.isFinite(def.maxStacks) ? `×${stacks}/${def.maxStacks}` : `×${stacks}`;
     item.append(
@@ -235,10 +242,10 @@ function buildPassiveList(world: World): { list: HTMLElement; count: number } {
     );
     list.append(item);
   }
-  if (count === 0) {
+  if (list.childElementCount === 0) {
     list.append(el('p', 'pause-empty', 'Sacola vazia — sobe de nível que a oferta aparece.'));
   }
-  return { list, count };
+  return list;
 }
 
 /** Botão de placar (classes do screenTheme) com rótulo + sublinha. */

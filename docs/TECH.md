@@ -29,6 +29,8 @@
   ticks) e `renderMs` (em volta do draw), nos pixel ratios 1 e 1.5. A linha fica OCULTA para o
   jogador desde o passe de polimento de 2026-12-03: aparece com `?debug=1` na URL ou alternando
   com **F3** durante a run; o texto segue sempre no DOM (o harness lê o `textContent` de `#hud`).
+  Rótulo que é só cenário da HUD ("RODADA", "SENHA Nº", "EXPEDIENTE") entra por CSS `content` com
+  texto alternativo vazio: o `textContent` continua sendo só estado ("Nível 3 · 4/12 XP").
 - Se `simMs` estoura, o gargalo é CPU/simulação; se o FPS cai com `simMs` baixo, é GPU/render.
 - **Tela de diagnóstico (tecla ', 2026-12-03)**: `src/ui/debugOverlay.ts` abre com a tecla **'** (ou `?log=1`
 - **Leva de game design (2026-12-03)**: dados em `src/data/{relics,evolutions,curses,mastery}.ts` (+ `dash`, `explosives`, `shrines` em `tables.ts` e `miniBoss`/`explosives` em `maps.ts`), todos validados no boot (`validateRunExtras`). Sim: `sim/relics.ts` (baú; `world.relicChoice` bloqueia como o Panfleto), `sim/mods.ts` (contrato × maldições), `sim/systems/{explosives,shrines}.ts`, esquiva em `playerMovement.ts` (`InputFrame.dash`), mini-chefe em `scheduledSpawns.ts` (`EnemyRank.MiniBoss`), evoluções em `sim/upgrades.ts`. Meta: `metaStore` ganhou `mapBest`, `nextGoals` e a maestria (`masteryStatus`/`buyMasteryNode`/`masterySources` → `MatchSelection.masterySources`); `meta/deathReport.ts` monta causa + dica. Render: `render/worldObjectsView.ts` (botijões e santinhos, fora do lote estático porque somem). Overrides de verificação: `?bau=1`, `?reliquias=id,id`, `?maestria=N`. Sistemas novos são no-op exato sem a entrada/config (testes: `sim/tests/runExtras.test.ts`, `meta/progression.test.ts`, `meta/deathReport.test.ts`).
@@ -71,7 +73,7 @@ src/
 └── ui/         # HUD e overlays da partida; telas de menu
     └── screens/   # início → personagem → mapa (módulos DOM + wizard linear)
         ├── screenFlow.ts      # wizard: ordem das telas, voltar/Esc, callback onPlay(seleção)
-        ├── screenTheme.ts     # tema compartilhado das telas (CSS injetado + helpers DOM)
+        ├── screenTheme.ts     # tema compartilhado das telas (CSS injetado + helpers DOM, picote e fita crepe)
         ├── startScreen.ts
         ├── characterScreen.ts # cards gerados de data.characters
         └── mapScreen.ts       # cards gerados de data.maps (1 jogável + slots "em breve")
@@ -877,13 +879,56 @@ e atendidos, fim de run). Regras:
   75% horda (vivos/220) + 25% combo (/60), suavizada.
 - Contrato inalterado: tudo degrada para silêncio, nada lança, nada loga.
 
-### Cerimônia de fim de run (`meta/runCeremony.ts`, `ui/deathOverlay.ts`)
+### Cerimônia de fim de run (`meta/runCeremony.ts`, `ui/deathOverlay.ts`, `ui/deathOverlayStyles.ts`)
 
 O integrador fotografa o cofre (`bananas`, `albumCopiesArray()`) ANTES do `recordRun` e monta o
 resumo com `buildRunCeremony` (puro). O overlay cria todo o DOM de uma vez com a classe
 `pending` e a linha do tempo só a remove; pular (clique fora dos botões) = remover todas e
 escrever os valores finais. Os ids do harness (`#death-overlay`, `#death-stats`,
 `#restart-btn`, `#menu-btn`) não mudaram.
+
+Desde 2026-12-09 o título é um carimbo ("INDEFERIDO" na morte, "DEFERIDO" na vitória) e o resumo
+é um cupom fiscal (linhas descrição | valor, linha de TOTAL com as bananas da run, saldo do
+cofre). `deathOverlay.ts` monta o DOM e a linha do tempo; todo o CSS mora em
+`deathOverlayStyles.ts` (`DEATH_OVERLAY_CSS`). Só apresentação: `buildRunCeremony` não mudou.
+
+### Tema "Brasil de rua, encardido" na apresentação (2026-12-09)
+
+Só `theme/`, `ui/` e `render/` mudaram; nenhuma regra de jogo, tabela ou contrato do harness.
+
+- **Tokens** (`theme/tokens.ts`): as oito tintas-base são as do GDD ("Paleta encardida") e
+  existem em três cópias conscientes — tokens (CSS), `INK` (`render/worldTextures.ts`, string
+  para canvas) e `INK_HEX` (`render/palette.ts`, número para material). O render não importa de
+  `theme/`/`ui/`: mudou uma, mude as três. Tokens novos: `--ui-thermal`, `--ui-purple`,
+  `--ui-shade`, `--ui-grime`, `--ui-cup-ring`, `--ui-tape`, `--ui-chalk`, `--ui-chalk-dust`,
+  `--ui-mono`. Os nomes antigos seguem semânticos (superfície clara, letra escura).
+- **HUD** (`ui/hud.ts` monta, `ui/hudStyles.ts` estiliza, `ui/hudBuildRow.ts` desenha as vagas
+  da build): vida = senha de repartição, XP = cartela de bingo, nível = placa "RODADA N",
+  relógio = plaquinha de giz, chefe = tarja "URGENTE" (mini-chefe: "PLANTÃO"), bordões e
+  avisos = plaquinhas de oferta. Sujeira e inclinação são gradiente e `rotate` ESTÁTICOS; nenhum
+  painel usa `filter`/`drop-shadow` (as barras repintam por frame). As cadências não mudaram:
+  transforms por frame, textos a ~5 Hz.
+- **Papel de bobina**: `picoteClipPath(dentes, alturaPx)` e `TAPE_PIECE_DECLARATIONS`
+  (`ui/screens/screenTheme.ts`) servem senha e cupom; quem usa o picote soma a altura do dente
+  ao padding vertical.
+- **Banho de encardido**: `toCrudeTexture` (`render/canvasTexture.ts`) aplica `washWithGrime`
+  (uma demão `source-atop`, só sobre o que já foi pintado) em TODA textura pintada, uma vez, na
+  criação — custo zero por frame. `toPlainTexture` (partículas, halos, sombra) não leva o banho.
+  A luz de hemisfério subiu para compensar (`DEFAULT_LIGHT` em `palette.ts`; céu e luz por mapa
+  em `sky.ts`, dessaturados).
+- **Olho da casa**: UMA textura (`createTiredEyeTexture`, `render/eyeTexture.ts`, 64×64) no `map`
+  do material branco que já existia — sem material nem draw call a mais. Inimigos usam
+  `createEnemyEyeMaterials`, `eyeball`, `pupil` e `vehicleEyes` (`render/enemyParts.ts`);
+  personagens usam `createEyeWhiteMaterial`, `createDroopyEye` e `addBipedEyes`
+  (`render/player/shared.ts`); o veículo da cidade aplica a mesma textura em `hazardView.ts`.
+  Peça que reusa o material branco sem ser olho (dente, sola, tufo) passa por
+  `paintEyeWhitePlain`. Queda da pálpebra e desvio da pupila saem de `makeRng` semeado pela
+  posição do olho: determinístico, fora da sim.
+- **Rua nas texturas**: `pasteStreetPoster` (lambe-lambe) e `sprayTag` (pichação ilegível) em
+  `render/worldTextures.ts` pintam DENTRO de texturas existentes (atlas de placas, fachadas,
+  lateral de veículo, orelhão) — nenhuma textura ou material novo. A fachada de prédio dobrou
+  para 96×128 (`jankTextures.ts`) para o lambe-lambe do térreo ser lido.
+- Contrato visual e regras de conteúdo: `docs/ART.md`.
 
 ### Propostas e contratos do orelhão (`sim/orelhaoOffer.ts`, `sim/systems/contract.ts`)
 
@@ -1003,9 +1048,13 @@ Valem para toda alteração. O agente `code-standards` aplica esta seção; o `c
 | borda com o localStorage | `meta/storage.ts` |
 | tempo, número, percentual e plural exibidos | `ui/format.ts` |
 | criar elemento, injetar CSS, foco | `ui/dom.ts` |
-| esqueleto de tela, status, cartão negado | `ui/screens/screenTheme.ts` |
+| esqueleto de tela, status, cartão negado, picote e fita crepe | `ui/screens/screenTheme.ts` |
+| cores, medidas e sujeira da interface (`--ui-*`) | `theme/tokens.ts` |
 | CSS comum dos overlays de decisão | `ui/overlayStyles.ts` |
-| canvas, textura e gradiente em código | `render/canvasTexture.ts` |
+| canvas, textura (com banho de encardido) e gradiente em código | `render/canvasTexture.ts` |
+| textura do olho, pálpebra caída, branco liso | `render/eyeTexture.ts` |
+| olho, pupila e materiais de olho (inimigo / personagem) | `render/enemyParts.ts` / `render/player/shared.ts` |
+| letra de placa, lambe-lambe e pichação em canvas | `render/worldTextures.ts` |
 | InstancedMesh com escrita no buffer | `render/instancing.ts` |
 | faixa de veículo; rótulo projetado | `render/vehicleLane.ts`, `render/screenLabel.ts` |
 | cores e luzes do cenário | `render/palette.ts` |
@@ -1018,7 +1067,8 @@ Valem para toda alteração. O agente `code-standards` aplica esta seção; o `c
   o mesmo valor não é escrito em dois arquivos.
 - Função de até cerca de 80 linhas, com uma responsabilidade. Arquivo com uma responsabilidade:
   tabela, lógica, CSS e montagem de DOM se separam quando qualquer um passa de ~150 linhas
-  (`itemArtData.ts`/`itemArtSvg.ts`, `hud.ts`/`hudStyles.ts`, `achievements.ts`/`achievementRules.ts`).
+  (`itemArtData.ts`/`itemArtSvg.ts`, `hud.ts`/`hudStyles.ts`, `deathOverlay.ts`/`deathOverlayStyles.ts`,
+  `achievements.ts`/`achievementRules.ts`).
 - Arquivo grande com várias entidades vira pasta com um arquivo por entidade e um ponto de
   entrada que mantém a API (`render/player/`, `render/arena/`).
 - Identificadores em inglês; substantivos do domínio em português, como no GDD. Dois módulos

@@ -59,7 +59,14 @@ export type UpgradeStatId =
    * quantas caem por drop. Bases em `data.bananas` (`dropChance`/`dropAmount`).
    */
   | 'banana.dropChance'
-  | 'banana.dropAmount';
+  | 'banana.dropAmount'
+  /**
+   * VAGAS DA BUILD (2026-12-09): quantas armas e quantas passivas DIFERENTES
+   * cabem na run. Bases `WEAPON_SLOTS_BASE`/`PASSIVE_SLOTS_BASE`; os talentos
+   * de vaga somam até `BUILD_SLOTS_MAX`. Nível de arma não ocupa vaga.
+   */
+  | 'build.weaponSlots'
+  | 'build.passiveSlots';
 
 export const ALL_UPGRADE_STATS: readonly UpgradeStatId[] = [
   'ability.damage',
@@ -80,6 +87,8 @@ export const ALL_UPGRADE_STATS: readonly UpgradeStatId[] = [
   'weapon.area',
   'banana.dropChance',
   'banana.dropAmount',
+  'build.weaponSlots',
+  'build.passiveSlots',
 ];
 
 export interface UpgradeEffect {
@@ -166,6 +175,24 @@ export const WEAPON_AREA_BASE_MULTIPLIER = 1;
 /** Teto de projéteis/ataques a mais por arma (a apresentação dimensiona por ele). */
 export const WEAPON_EXTRA_COUNT_MAX = 2;
 
+/**
+ * Vagas da build (2026-12-09): armas e passivas DIFERENTES que cabem numa run.
+ * Começam em 3 de cada; os talentos de vaga levam até `BUILD_SLOTS_MAX`.
+ */
+export const WEAPON_SLOTS_BASE = 3;
+export const PASSIVE_SLOTS_BASE = 3;
+/** Teto de vagas de cada tipo (a HUD desenha esse tanto, trancadas incluídas). */
+export const BUILD_SLOTS_MAX = 6;
+
+/**
+ * A melhoria é uma PASSIVA (ocupa vaga de passiva)? Efeito contínuo que não é
+ * arma: os acessórios (valem para todas as armas) contam; nível de arma e
+ * cura instantânea (fallback) não.
+ */
+export function isPassiveUpgrade(def: UpgradeDef): boolean {
+  return def.effect !== undefined && def.weapon === undefined;
+}
+
 /** Multiplicador de dano do crítico (regra do Dado Viciado, GDD). */
 export const CRIT_DAMAGE_MULTIPLIER = 2;
 
@@ -195,7 +222,7 @@ export const upgradeTable: UpgradeDef[] = [
   {
     id: 'cafe',
     icon: '☕',
-    name: 'Café Passado na Hora',
+    name: 'Café Passado na Meia',
     effectLine: '-12% de recarga',
     maxStacks: 4,
     effect: { stat: 'ability.cooldown', percentPerStack: -0.12, flatPerStack: 0, min: 0.35 },
@@ -203,7 +230,7 @@ export const upgradeTable: UpgradeDef[] = [
   {
     id: 'chinelo',
     icon: '🩴',
-    name: 'Chinelo Ligeiro',
+    name: 'Chinelo com Prego',
     effectLine: '+10% de velocidade',
     maxStacks: 4,
     effect: { stat: 'player.moveSpeed', percentPerStack: 0.1, flatPerStack: 0 },
@@ -379,6 +406,10 @@ export function baseStatValue(
       return data.bananas.dropChance;
     case 'banana.dropAmount':
       return data.bananas.dropAmount;
+    case 'build.weaponSlots':
+      return WEAPON_SLOTS_BASE;
+    case 'build.passiveSlots':
+      return PASSIVE_SLOTS_BASE;
   }
 }
 

@@ -5,7 +5,8 @@ import { applyUpgradesById, findUpgradeIndex } from '../upgrades';
 import { updateWeapons } from '../systems/weapons';
 import { ShotKind, WeaponFxKind } from '../weaponState';
 import { validateGameData } from '../../data/validate';
-import { MAX_WEAPONS, PUDDLE_TICK_SEC } from '../../data/weapons';
+import { WEAPON_SLOTS_BASE } from '../../data/upgrades';
+import { PUDDLE_TICK_SEC } from '../../data/weapons';
 import { openScratchCard } from '../scratchCard';
 import type { WeaponDef } from '../../data/weapons';
 import {
@@ -235,7 +236,7 @@ describe('armas de run', () => {
     expect(ownedOffers).toBeGreaterThan(0);
   });
 
-  it(`a ${MAX_WEAPONS + 1}ª arma diferente não cabe; subir o nível de uma das ${MAX_WEAPONS} continua valendo`, () => {
+  it(`a ${WEAPON_SLOTS_BASE + 1}ª arma diferente não cabe; subir o nível de uma das ${WEAPON_SLOTS_BASE} continua valendo`, () => {
     const world = makeWorld();
     applyUpgradesById(world, ['peao', 'rojao', 'capotao']);
     expect(() => applyUpgradesById(world, ['gatoluz'])).toThrow(/limite/);
@@ -253,7 +254,7 @@ describe('armas de run', () => {
         const def = world.data.upgrades[index]!;
         if (def.weapon !== undefined) weapons.add(def.id);
       }
-      expect(weapons.size).toBeLessThanOrEqual(MAX_WEAPONS);
+      expect(weapons.size).toBeLessThanOrEqual(WEAPON_SLOTS_BASE);
     }
   });
 

@@ -2,7 +2,8 @@
  * ARMAS DE RUN (2026-12-03): armas extras da partida. Cada arma é uma
  * melhoria comum (`UpgradeDef` com o campo `weapon`): o stack É o nível da
  * arma. Desde 2026-12-07 a arma NOVA vem do "Panfleto na Esquina" enquanto
- * houver vaga (cabem `MAX_WEAPONS` por run); com as vagas cheias ele só
+ * houver vaga (stat `build.weaponSlots`, ver `WEAPON_SLOTS_BASE` e
+ * `BUILD_SLOTS_MAX` em `data/upgrades.ts`); com as vagas cheias ele só
  * oferece NÍVEL de arma em mãos. Elas atiram sozinhas, em paralelo à
  * habilidade do personagem, e nenhuma repete o desenho das três habilidades
  * base (mordida em leque, carta bumerangue, pulso de fumaça).
@@ -85,9 +86,6 @@ export interface WeaponDef {
   levels: WeaponLevel[];
 }
 
-/** Quantas armas diferentes cabem numa run ("só cabe 3 na pochete"). */
-export const MAX_WEAPONS = 3;
-
 /** Intervalo entre pulsos de dano da poça (s). */
 export const PUDDLE_TICK_SEC = 0.5;
 /** Distância das poças extras (acessório) ao jogador, em raios de poça. */
@@ -111,21 +109,21 @@ function weapon(
 
 /** As armas, na ordem em que entram na tabela de melhorias. */
 export const weaponUpgrades: UpgradeDef[] = [
-  weapon('peao', '🪀', 'Pião de Madeira', 'Piões giram ao seu redor e ralam quem encosta', {
+  weapon('peao', '🪀', 'Pião de Madeira', 'Piões giram em volta e ralam a canela de quem encosta', {
     kind: 'orbit',
     range: 0,
     speed: 3.4,
     duration: 0,
     hitRadius: 0.75,
     levels: [
-      { damage: 7, cooldown: 0.5, count: 1, area: 2.6, line: 'Um pião gira ao seu redor e rala quem encosta' },
+      { damage: 7, cooldown: 0.5, count: 1, area: 2.6, line: 'Um pião gira em volta e rala a canela de quem encosta' },
       { damage: 7, cooldown: 0.5, count: 2, area: 2.6, line: '+1 pião (2 girando)' },
       { damage: 10, cooldown: 0.5, count: 2, area: 3.0, line: '+3 de dano e órbita mais larga' },
       { damage: 10, cooldown: 0.45, count: 3, area: 3.0, line: '+1 pião (3 girando)' },
       { damage: 14, cooldown: 0.4, count: 4, area: 3.2, line: '+1 pião (4 girando) e +4 de dano' },
     ],
   }),
-  weapon('rojao', '🧨', 'Rojão de São João', 'Dispara no inimigo mais próximo e explode em área', {
+  weapon('rojao', '🧨', 'Rojão de São João', 'Vai no inimigo mais próximo e explode em área. Vizinho odeia', {
     kind: 'rocket',
     range: 17,
     speed: 16,
@@ -139,49 +137,49 @@ export const weaponUpgrades: UpgradeDef[] = [
       { damage: 34, cooldown: 2.0, count: 3, area: 3.2, line: '+1 rojão (3 por disparo) e +5 de dano' },
     ],
   }),
-  weapon('capotao', '⚽', 'Chute de Capotão', 'Bolão em linha reta que atravessa a horda', {
+  weapon('capotao', '⚽', 'Chute de Capotão', 'Bicuda em linha reta que atravessa a horda', {
     kind: 'ball',
     range: 18,
     speed: 18,
     duration: 1.1,
     hitRadius: 0,
     levels: [
-      { damage: 14, cooldown: 2.3, count: 1, area: 0.9, line: 'Bolão em linha reta: atravessa todo mundo' },
+      { damage: 14, cooldown: 2.3, count: 1, area: 0.9, line: 'Bicuda em linha reta: atravessa todo mundo' },
       { damage: 20, cooldown: 2.3, count: 1, area: 0.9, line: '+6 de dano' },
       { damage: 20, cooldown: 1.8, count: 1, area: 1.05, line: 'Recarga mais curta e bola maior' },
       { damage: 23, cooldown: 1.8, count: 2, area: 1.05, line: '+1 bola por chute' },
       { damage: 30, cooldown: 1.6, count: 3, area: 1.25, line: '+1 bola (3 por chute) e +7 de dano' },
     ],
   }),
-  weapon('gatoluz', '⚡', 'Gato de Luz', 'Raio do poste que salta de inimigo em inimigo', {
+  weapon('gatoluz', '⚡', 'Gato de Luz', 'Raio do gato no poste: salta de inimigo em inimigo', {
     kind: 'chain',
     range: 11,
     speed: 0,
     duration: 0,
     hitRadius: 0,
     levels: [
-      { damage: 12, cooldown: 2.0, count: 3, area: 5, line: 'Raio do poste que salta entre 3 inimigos' },
+      { damage: 12, cooldown: 2.0, count: 3, area: 5, line: 'Raio do gato no poste: salta entre 3 inimigos' },
       { damage: 12, cooldown: 2.0, count: 4, area: 5.5, line: 'Salta em +1 inimigo (4)' },
       { damage: 17, cooldown: 1.9, count: 4, area: 5.5, line: '+5 de dano' },
       { damage: 17, cooldown: 1.6, count: 5, area: 6, line: 'Salta em +1 inimigo (5) e recarga mais curta' },
       { damage: 23, cooldown: 1.5, count: 7, area: 6.5, line: 'Salta em 7 inimigos e +6 de dano' },
     ],
   }),
-  weapon('dende', '🫕', 'Dendê Fervendo', 'Larga poças de azeite quente que queimam quem pisa', {
+  weapon('dende', '🫕', 'Dendê Fervendo', 'Larga poças de azeite fervendo que fritam quem pisa', {
     kind: 'puddle',
     range: 14,
     speed: 0,
     duration: 4,
     hitRadius: 0,
     levels: [
-      { damage: 5, cooldown: 4.0, count: 1, area: 2.2, line: 'Larga uma poça de azeite quente: queima quem pisa' },
+      { damage: 5, cooldown: 4.0, count: 1, area: 2.2, line: 'Larga uma poça de azeite fervendo: frita quem pisa' },
       { damage: 5, cooldown: 4.0, count: 1, area: 2.8, line: 'Poça maior' },
       { damage: 8, cooldown: 3.8, count: 1, area: 2.8, line: '+3 de dano por pulso' },
       { damage: 8, cooldown: 2.9, count: 1, area: 3.1, line: 'Larga poças com mais frequência' },
       { damage: 12, cooldown: 2.6, count: 1, area: 3.5, line: 'Poça enorme e +4 de dano por pulso' },
     ],
   }),
-  weapon('chuvacoco', '🥥', 'Chuva de Coco', 'Cocos despencam do céu em cima da horda', {
+  weapon('chuvacoco', '🥥', 'Chuva de Coco', 'Cocos despencam do céu na moleira da horda', {
     kind: 'drop',
     range: 13,
     speed: 0,

@@ -163,7 +163,7 @@ export const mapTable: MapDef[] = [
     id: 'cidade',
     name: 'Avenida em Obras',
     tagline:
-      'Pista urbana, cones de trânsito por todo lado, prédios ao fundo — a obra nunca termina',
+      'Asfalto remendado, cone pra todo lado e uma placa de "previsão de entrega" de anos atrás',
     playable: true,
     // 160 desde a ampliação de 2026-12-03 (era 60): a avenida virou BAIRRO —
     // malha de avenidas, quarteirões e ladeiras (data/mapProps.ts e relief.ts).
@@ -185,7 +185,7 @@ export const mapTable: MapDef[] = [
     id: 'feira',
     name: 'Feira de Domingo',
     tagline:
-      'Barracas de lona, chão de terra batida e carrinho desgovernado — leve o troco e corra',
+      'Lona furada, chão de terra e carrinho no seu calcanhar — confira o troco e saia correndo',
     playable: true,
     // 150 desde a ampliação de 2026-12-03 (era 60): o largo da feira no
     // centro e, em volta, ruas de barracas, vilas, roça, lagos e colinas.
@@ -211,7 +211,7 @@ export const mapTable: MapDef[] = [
     id: 'rio',
     name: 'Rio de Janeiro',
     tagline:
-      'Cartão-postal com morro de verdade: escale o Corcovado até o Cristo, Pão de Açúcar no horizonte, calçadão de Copacabana — e a fauna da orla no seu pé',
+      'Cartão-postal com morro de verdade: suba o Corcovado até o Cristo, Pão de Açúcar no horizonte, calçadão de Copacabana — e a fauna da orla de olho no seu lanche',
     playable: true,
     // halfSize 200 (2026-12-03; era 110 em 2026-11-23 e 60 antes): o maior
     // mapa do jogo — os números do relevo (data/relief.ts) e do cenário

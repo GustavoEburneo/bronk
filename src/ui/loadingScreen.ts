@@ -75,7 +75,7 @@ const CSS = `
   /* Muro de tapume com retícula e a sombra de cartazes velhos arrancados. */
   background:
     var(--ui-halftone) 0 0 / 9px 9px,
-    linear-gradient(160deg, var(--ui-bg-1), var(--ui-bg-0) 55%, #c98c2c);
+    linear-gradient(160deg, var(--ui-bg-1), var(--ui-bg-0));
   opacity: 1;
   transition: opacity ${FADE_MS}ms ease-in;
   -webkit-user-select: none;

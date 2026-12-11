@@ -1,13 +1,14 @@
 import * as THREE from 'three';
-import { makeCanvas, makeRng, toCrudeTexture } from './jankTextures';
+import { makeCanvas, makeRng, toCrudeTexture } from './canvasTexture';
 
 /**
  * Texturas do MUNDO (2026-12-07): coletáveis, armas, veículos, orelhão,
  * botijão, oratório e as placas pintadas à mão do cenário. É o passe da
  * capivara (DECISIONS 2026-12-06) levado para tudo que não é personagem nem
- * inimigo: tinta de cartaz saturada (as mesmas de `theme/tokens.ts`), traço
- * preto grosso e torto, cor fora de registro e detalhe de história (remendo,
- * fita zebrada, lambe-lambe, pichação).
+ * inimigo, na direção "Brasil de rua, encardido" (2026-12-09): tinta de
+ * letreiro desbotada (as mesmas de `theme/tokens.ts`), traço preto grosso e
+ * torto, cor fora de registro e detalhe de história (remendo, ferrugem, fita
+ * zebrada, lambe-lambe rasgado, pichação).
  *
  * A LETRA das placas não usa fonte do sistema: é um alfabeto de traços
  * (`brushText`) pintado com pincel redondo e tremido — sai igual em qualquer
@@ -15,19 +16,19 @@ import { makeCanvas, makeRng, toCrudeTexture } from './jankTextures';
  * Tudo determinístico (`makeRng`): o visual não muda entre recarregamentos.
  */
 
-/** Tintas de cartaz — CÓPIA consciente de `theme/tokens.ts` (render não importa de theme/ui). */
+/** Tintas de letreiro — CÓPIA consciente de `theme/tokens.ts` (render não importa de theme/ui). */
 export const INK = {
-  preto: '#15120f',
-  papel: '#f7f0dd',
-  kraft: '#efe1b8',
-  tapume: '#d9a441',
-  verde: '#12a150',
-  verdeFundo: '#0b6b34',
-  amarelo: '#ffd21f',
-  amareloFundo: '#f0a800',
-  azul: '#2447d6',
-  vermelho: '#e4202a',
-  laranja: '#ff7a1a',
+  preto: '#1a1612',
+  papel: '#e4d6b0',
+  kraft: '#cdbb8c',
+  tapume: '#bfb28c',
+  verde: '#3f8a4a',
+  verdeFundo: '#2c5a36',
+  amarelo: '#e0b021',
+  amareloFundo: '#b0851a',
+  azul: '#2f4a9c',
+  vermelho: '#c2291f',
+  laranja: '#d9691e',
 } as const;
 
 // ---------------------------------------------------------------------------
@@ -248,6 +249,123 @@ function grime(
 }
 
 // ---------------------------------------------------------------------------
+// Cultura de rua (2026-12-09): lambe-lambe rasgado e pichação. São pintados
+// POR CIMA de texturas que já existem (placas, fachadas, veículos) — nenhuma
+// textura, material ou draw call novo.
+// ---------------------------------------------------------------------------
+
+/**
+ * Dizeres de poste, originais e genéricos (sem marca, sem nome de gente). O
+ * erro de português é de propósito: quem escreveu tinha pressa.
+ */
+const STREET_POSTERS: readonly (readonly string[])[] = [
+  ['TRAGO A', 'PESSOA', 'AMADA'],
+  ['COMPRO', 'OURO'],
+  ['VENDE-SE', 'GELADINHO'],
+  ['CONCERTA-SE', 'FOGÃO'],
+  ['FRETE', 'BARATO'],
+  ['DESENTOPE', 'JÁ'],
+];
+const POSTER_PAPERS = [INK.papel, INK.amarelo, INK.kraft, '#d98fa8'] as const;
+const POSTER_INKS = [INK.preto, INK.vermelho, INK.azul, INK.preto] as const;
+
+/**
+ * Lambe-lambe colado torto e já rasgado: papel de gráfica barata com letra
+ * de pincel (a 1ª linha é a manchete), canto arrancado, barra em serrilha e cola
+ * escorrida. `index` escolhe o dizer e o papel (determinístico).
+ */
+export function pasteStreetPoster(
+  ctx: CanvasRenderingContext2D,
+  rnd: () => number,
+  cx: number,
+  cy: number,
+  width: number,
+  height: number,
+  index: number,
+): void {
+  const lines = STREET_POSTERS[index % STREET_POSTERS.length]!;
+  const paper = POSTER_PAPERS[index % POSTER_PAPERS.length]!;
+  const ink = POSTER_INKS[index % POSTER_INKS.length]!;
+  const halfW = width / 2;
+  const halfH = height / 2;
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate((rnd() - 0.5) * 0.24);
+  // Cola escorrida por baixo do papel.
+  ctx.fillStyle = 'rgba(40, 32, 24, 0.3)';
+  for (let i = 0; i < 3; i++) ctx.fillRect(-halfW + rnd() * width, halfH - 2, 1.5 + rnd() * 2, 4 + rnd() * height * 0.3);
+  // Papel: um canto de cima arrancado e a barra de baixo em serrilha.
+  ctx.beginPath();
+  ctx.moveTo(-halfW, -halfH);
+  ctx.lineTo(halfW * 0.5, -halfH);
+  ctx.lineTo(halfW * 0.62, -halfH * 0.55);
+  ctx.lineTo(halfW, -halfH * 0.3);
+  ctx.lineTo(halfW, halfH * 0.8);
+  const teeth = 7;
+  for (let i = 1; i <= teeth; i++) {
+    ctx.lineTo(halfW - (i / teeth) * width, halfH * (i % 2 === 0 ? 0.78 : 1) - rnd() * halfH * 0.2);
+  }
+  ctx.closePath();
+  ctx.save();
+  ctx.clip();
+  ctx.fillStyle = paper;
+  ctx.fillRect(-halfW, -halfH, width, height);
+  const lineHeight = (height * 0.8) / lines.length;
+  lines.forEach((line, n) => {
+    const lineY = (n - (lines.length - 1) / 2) * lineHeight;
+    brushText(ctx, line, n === 0 ? -halfW * 0.08 : 0, lineY, lineHeight * 0.84, ink, rnd, width * 0.84);
+  });
+  // Encardido de chuva e de mão.
+  grime(ctx, -halfW, -halfH, width, height, 'rgba(70, 52, 30, 0.4)', Math.round(width * 0.25), rnd);
+  ctx.restore();
+  ctx.strokeStyle = 'rgba(26, 22, 18, 0.55)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.restore();
+}
+
+/**
+ * Pichação genérica ILEGÍVEL: letra reta e comprida de pixo, traço de spray
+ * que não fecha — parece escrita, não diz nada (de propósito: nenhuma sigla
+ * ou nome real).
+ */
+export function sprayTag(
+  ctx: CanvasRenderingContext2D,
+  rnd: () => number,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  color: string,
+): void {
+  const letters = Math.max(3, Math.round(width / (height * 0.5)));
+  const step = width / letters;
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = Math.max(1, height * 0.09);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  for (let i = 0; i < letters; i++) {
+    const left = x + i * step;
+    ctx.beginPath();
+    ctx.moveTo(left + rnd() * step * 0.3, y + height);
+    const strokes = 2 + Math.floor(rnd() * 3);
+    for (let n = 1; n <= strokes; n++) {
+      ctx.lineTo(left + (n / strokes) * step * 0.85, y + (n % 2 === 1 ? rnd() * 0.2 : 0.55 + rnd() * 0.45) * height);
+    }
+    ctx.stroke();
+  }
+  // Sublinhado torto e o escorrido do spray.
+  ctx.beginPath();
+  ctx.moveTo(x, y + height * 1.12);
+  ctx.lineTo(x + width, y + height * (1.02 + rnd() * 0.2));
+  ctx.stroke();
+  ctx.fillStyle = color;
+  for (let i = 0; i < 2; i++) ctx.fillRect(x + rnd() * width, y + height, ctx.lineWidth * 0.6, height * (0.3 + rnd() * 0.5));
+  ctx.restore();
+}
+
+// ---------------------------------------------------------------------------
 // ATLAS de placas do cenário: UMA textura = UM material no lote estático
 // (staticBatch funde por material → +1 draw call por célula visível, não por
 // placa). Placas de 256×80 em 2 colunas; a faixa de baixo é a fita zebrada.
@@ -313,6 +431,34 @@ export const SIGN_RECTS: Readonly<Record<SignId, AtlasRect>> = Object.fromEntrie
 /** Fita zebrada (faixa de baixo do atlas). */
 export const ZEBRA_RECT: AtlasRect = atlasRect(0, 480, ATLAS_SIZE, 32, 2);
 
+/** Ferrugem escorrida dos pregos e mancha de infiltração numa placa. */
+function rustStreaks(ctx: CanvasRenderingContext2D, rnd: () => number, x: number, y: number): void {
+  ctx.fillStyle = 'rgba(110, 58, 22, 0.42)';
+  for (const nailX of [12, SIGN_W - 12]) {
+    ctx.fillRect(x + nailX - 1.5, y + 12, 3, 10 + rnd() * 26);
+  }
+  ctx.fillStyle = 'rgba(30, 24, 18, 0.2)';
+  ctx.fillRect(x, y + SIGN_H - 10 - rnd() * 8, SIGN_W, 18);
+}
+
+/** 2ª linha com até este tanto de letras deixa o canto livre para um lambe-lambe. */
+const POSTER_ROOM_MAX_CHARS = 7;
+
+/**
+ * Rua em cima da placa: toda placa enferruja; a que tem a 2ª linha curta
+ * ganha um lambe-lambe no canto vazio e, das outras, uma sim uma não leva
+ * pichação (traço fino: risca a piada sem tampar).
+ */
+function dirtySign(ctx: CanvasRenderingContext2D, rnd: () => number, x: number, y: number, sign: SignSpec, index: number): void {
+  rustStreaks(ctx, rnd, x, y);
+  const joke = sign.lines[sign.lines.length - 1]!;
+  if (joke.length <= POSTER_ROOM_MAX_CHARS) {
+    pasteStreetPoster(ctx, rnd, x + 214, y + 56, 64, 36, index);
+  } else if (index % 2 === 0) {
+    sprayTag(ctx, rnd, x + 176, y + 58, 62, 11, sign.bg === INK.preto || sign.bg === INK.azul ? INK.papel : INK.preto);
+  }
+}
+
 export function createWorldAtlasTexture(): THREE.CanvasTexture {
   const ctx = makeCanvas(ATLAS_SIZE, ATLAS_SIZE);
   const rnd = makeRng(1998);
@@ -339,7 +485,8 @@ export function createWorldAtlasTexture(): THREE.CanvasTexture {
       // A 1ª linha é a manchete; a 2ª é a piada, menor.
       brushText(ctx, line, x + SIGN_W / 2, cy, n === 0 ? lineH : lineH - 4, sign.ink, rnd, SIGN_W - 30, sign.shadow);
     });
-    grime(ctx, x, y, SIGN_W, SIGN_H, 'rgba(60,40,20,0.35)', 14, rnd);
+    grime(ctx, x, y, SIGN_W, SIGN_H, 'rgba(60,40,20,0.35)', 26, rnd);
+    dirtySign(ctx, rnd, x, y, sign, i);
     wobblyFrame(ctx, x + 5, y + 5, SIGN_W - 10, SIGN_H - 10, sign.bg === INK.preto ? INK.amarelo : INK.preto, 4, rnd);
     // Pregos nos cantos.
     ctx.fillStyle = '#8a8f96';
@@ -622,10 +769,10 @@ export function createDendeTexture(): THREE.CanvasTexture {
     ctx.closePath();
   };
   blob(1);
-  ctx.fillStyle = '#ffd21f';
+  ctx.fillStyle = INK.amarelo;
   ctx.fill();
   blob(0.9);
-  ctx.fillStyle = '#ff7a1a';
+  ctx.fillStyle = INK.laranja;
   ctx.fill();
   blob(0.62);
   ctx.fillStyle = '#e4560c';
@@ -711,8 +858,12 @@ export function createVehicleSideTexture(kind: VehicleKind): THREE.CanvasTexture
     ctx.fillRect(-22, -5, 44, 10);
     ctx.restore();
   }
+  // Rua na lataria: pichação, lambe-lambe na traseira, fuligem do escapamento.
+  sprayTag(ctx, rnd, 150, 72, 70, 11, kind === 'mudanca' ? INK.preto : INK.papel);
+  pasteStreetPoster(ctx, rnd, 32, 80, 54, 27, kind.length);
+  grime(ctx, 0, 0, W, H, 'rgba(30,24,20,0.35)', 40, rnd);
   // Barro da roda para cima e o contorno de pincel.
-  grime(ctx, 0, H - 26, W, 26, 'rgba(60,40,20,0.6)', 60, rnd);
+  grime(ctx, 0, H - 26, W, 26, 'rgba(60,40,20,0.6)', 90, rnd);
   ctx.fillStyle = INK.preto;
   ctx.fillRect(0, H - 6, W, 6);
   wobblyFrame(ctx, 2.5, 2.5, W - 5, H - 5, INK.preto, 4, rnd);
@@ -742,14 +893,10 @@ export function createOrelhaoTexture(faded = false): THREE.CanvasTexture {
   ctx.fillRect(0, H - 9, W, 9);
   ctx.fillStyle = INK.azul;
   ctx.fillRect(0, H - 17, W, 7);
-  // Pichação: rabisco torto de spray.
-  ctx.strokeStyle = INK.preto;
-  ctx.lineWidth = 2.5;
-  ctx.lineJoin = 'round';
-  ctx.beginPath();
-  ctx.moveTo(8, 34);
-  for (let i = 1; i < 9; i++) ctx.lineTo(8 + i * 6, 22 + ((i * 37) % 17) + rnd() * 3);
-  ctx.stroke();
+  // Pichação de spray (ilegível) e chiclete grudado.
+  sprayTag(ctx, rnd, 6, 26, 50, 12, INK.preto);
+  ctx.fillStyle = '#c98aa4';
+  ctx.fillRect(58, 50, 4, 3);
   brushText(ctx, 'ALÔ?', 30, 18, 12, INK.preto, rnd);
   // Adesivos: papel colado torto.
   const stickers: (readonly [number, number, number, string, string, string])[] = [
@@ -769,7 +916,7 @@ export function createOrelhaoTexture(faded = false): THREE.CanvasTexture {
     brushText(ctx, label, 0, 0, 8.5, ink, rnd, 33);
     ctx.restore();
   }
-  grime(ctx, 0, 0, W, H, 'rgba(90,40,0,0.4)', 30, rnd);
+  grime(ctx, 0, 0, W, H, 'rgba(90,40,0,0.4)', 55, rnd);
   if (faded) {
     // Atendido: a mesma concha sem a cor (fora do gancho, fora de serviço).
     ctx.globalCompositeOperation = 'saturation';
@@ -795,7 +942,8 @@ export function createBotijaoTexture(): THREE.CanvasTexture {
   ctx.fillRect(0, 0, W, 14);
   ctx.fillStyle = '#16308f';
   ctx.fillRect(0, H - 12, W, 12);
-  grime(ctx, 0, H - 16, W, 16, '#a8521c', 40, rnd);
+  grime(ctx, 0, H - 16, W, 16, '#a8521c', 60, rnd);
+  grime(ctx, 0, 0, W, H, 'rgba(120, 60, 24, 0.5)', 24, rnd);
   // Solda do meio.
   ctx.fillStyle = '#16308f';
   ctx.fillRect(0, 33, W, 2);
@@ -888,5 +1036,7 @@ export function createOratorioTexture(): THREE.CanvasTexture {
   ctx.fillStyle = INK.preto;
   ctx.fillRect(0, S - 12, S, 2);
   grime(ctx, 0, 0, S, 20, 'rgba(30,20,40,0.5)', 22, rnd);
+  // Cera de vela escorrida e infiltração subindo da barra.
+  grime(ctx, 0, S - 26, S, 14, 'rgba(60, 48, 40, 0.4)', 18, rnd);
   return toCrudeTexture(ctx);
 }

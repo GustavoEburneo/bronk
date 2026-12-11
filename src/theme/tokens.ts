@@ -12,45 +12,50 @@
  * Isto mata a paleta copiada 4× (screenTheme/hud/upgradeOverlay/pauseOverlay)
  * — dívida registrada no BACKLOG ("unificar variáveis num :root").
  *
- * Linguagem visual (decisão 2026-12-06, substitui o "placar esportivo BR" de
- * 2026-11-26): LAMBE-LAMBE DE MERCADINHO — cartaz de oferta pintado à mão,
- * panfleto xerocado, etiqueta de preço. Papel claro com tinta preta de pincel
- * atômico, cor chapada FORA DE REGISTRO (sombra dura colorida), fita zebrada
- * de obra e letra gorda de cartazista. É a mesma direção dos ícones de item
- * (`ui/itemArt.ts`), e as tintas abaixo são as mesmas de lá.
+ * Linguagem visual (decisão 2026-12-09, substitui o "lambe-lambe de mercadinho
+ * limpo" de 2026-12-06): BRASIL DE RUA, ENCARDIDO — letreiro pintado à mão,
+ * plaquinha de oferta, senha de repartição, bingo de paróquia, carro de som,
+ * tarja de programa policial, cupom fiscal e carimbo, tudo com sujeira de
+ * boteco: papel amarelado de gordura, tinta desbotada, fita crepe e halo de
+ * copo. As oito tintas-base (preto, papel, verde, verde fundo, amarelo, azul,
+ * vermelho, laranja) são as do GDD ("Paleta encardida") e as MESMAS do render
+ * e das texturas do mundo; o resto deriva delas.
  *
  * Os NOMES dos tokens são semânticos e não mudaram (os módulos seguem usando
- * `--ui-panel`, `--ui-text`...); o que virou foi o sentido claro/escuro: agora
- * a superfície é CLARA e a letra é ESCURA em toda a UI.
+ * `--ui-panel`, `--ui-text`...): a superfície é CLARA e a letra é ESCURA em
+ * toda a UI. Contraste conferido: tinta sobre papel 12,5:1; texto apagado
+ * sobre papel 7,5:1 e sobre o muro (`--ui-bg-0`) acima de 4,5:1.
  */
 
 export const TOKENS_CSS = `
 :root {
   /* Tinta e papel */
-  --ui-text: #15120f;                    /* tinta de pincel atômico */
-  --ui-text-dim: rgba(21, 18, 15, 0.68);
-  --ui-bg-0: #d9a441;                    /* muro/tapume (fundo das telas) */
-  --ui-bg-1: #f0c14b;
-  --ui-panel: #f7f0dd;                   /* papel sulfite encardido */
-  --ui-panel-2: #efe1b8;                 /* papel kraft claro (linha/zebra) */
-  --ui-panel-hover: #fff6b8;             /* papel amarelado: "tô em cima" */
-  --ui-edge: #15120f;                    /* contorno = a mesma tinta */
+  --ui-text: #1a1612;                    /* preto de pincel atômico gasto */
+  --ui-text-dim: rgba(26, 22, 18, 0.8);
+  --ui-bg-0: #a3977a;                    /* muro chapiscado (fundo das telas) */
+  --ui-bg-1: #bfb28c;                    /* tapume sujo */
+  --ui-panel: #e4d6b0;                   /* papel amarelado de gordura */
+  --ui-panel-2: #cdbb8c;                 /* papel kraft (linha/zebra) */
+  --ui-panel-hover: #f1e7c6;             /* papel mais limpo: "tô em cima" */
+  --ui-thermal: #ebe4cf;                 /* bobina térmica: senha e cupom */
+  --ui-edge: #1a1612;                    /* contorno = a mesma tinta */
 
-  /* Tintas de cartaz (as mesmas dos ícones) */
-  --ui-green: #12a150;
-  --ui-green-deep: #0b6b34;
-  --ui-yellow: #ffd21f;                  /* amarelo-ovo: FUNDO de etiqueta */
-  --ui-yellow-deep: #f0a800;
-  --ui-blue: #2447d6;                    /* azul-bic */
-  --ui-red: #e4202a;                     /* vermelho-oferta: letra de destaque */
-  --ui-ink: #15120f;                     /* tinta escura sobre amarelo/verde */
+  /* Tintas de letreiro (as mesmas do render) */
+  --ui-green: #3f8a4a;
+  --ui-green-deep: #2c5a36;
+  --ui-yellow: #e0b021;                  /* amarelo de plaquinha: FUNDO de etiqueta */
+  --ui-yellow-deep: #b0851a;
+  --ui-blue: #2f4a9c;                    /* azul de caneta */
+  --ui-red: #c2291f;                     /* vermelho de oferta e de carimbo */
+  --ui-purple: #6d3f80;                  /* roxo de santinho (maldições) */
+  --ui-ink: #1a1612;                     /* tinta escura sobre amarelo/verde */
 
   /* Estados */
-  --ui-danger: #e4202a;
-  --ui-danger-ink: #fff4f2;
-  --ui-crit: #ff7a1a;                    /* dano crítico (números de dano do render) */
-  --ui-locked: #cfc6b0;                  /* papel desbotado: "em falta" */
-  --ui-locked-text: #7b7260;
+  --ui-danger: #c2291f;
+  --ui-danger-ink: #f3e9cc;
+  --ui-crit: #d9691e;                    /* dano crítico (números de dano do render) */
+  --ui-locked: #b9ad90;                  /* papel desbotado: "em falta" */
+  --ui-locked-text: #4f4839;
   --ui-focus: var(--ui-blue);
 
   /* Medidas e texturas */
@@ -58,12 +63,32 @@ export const TOKENS_CSS = `
   --ui-line: 3px;                        /* grossura do pincel atômico */
   --ui-off: 5px 5px 0 0;                 /* deslocamento da cor fora de registro */
   --ui-wobble: 14px 4px 12px 5px / 5px 13px 4px 12px;  /* canto cortado à mão */
-  --ui-veil: rgba(240, 226, 190, 0.9);   /* overlay = papel kraft colado por cima do jogo */
-  --ui-halftone: radial-gradient(rgba(21, 18, 15, 0.16) 1.1px, transparent 1.4px);
+  --ui-veil: rgba(196, 180, 140, 0.9);   /* overlay = papel kraft colado por cima do jogo */
+  --ui-shade: rgba(26, 22, 18, 0.55);    /* véu de recarga e trilho vazio de barra */
+  --ui-halftone: radial-gradient(rgba(26, 22, 18, 0.16) 1.1px, transparent 1.4px);
   --ui-stripe: repeating-linear-gradient(135deg,
       var(--ui-ink) 0 9px, var(--ui-yellow) 9px 18px);   /* fita zebrada de obra */
-  --ui-led-bg: #15120f;                  /* plaquinha preta de preço */
-  --ui-led: #ffd21f;                     /* giz amarelo da plaquinha */
+  /* Sujeira de boteco (camadas de background, sempre POR CIMA da cor do papel):
+     amarelado irregular de gordura nos cantos... */
+  --ui-grime:
+    radial-gradient(ellipse 62% 48% at 88% 108%, rgba(122, 84, 28, 0.26), transparent 70%),
+    radial-gradient(ellipse 42% 64% at -6% 8%, rgba(122, 84, 28, 0.18), transparent 70%),
+    linear-gradient(172deg, rgba(255, 250, 225, 0.2), transparent 42%, rgba(96, 70, 30, 0.14));
+  /* ...e o halo que o copo deixou no papel. É um ladrilho: quem usa diz onde e
+     de que tamanho: var(--ui-cup-ring) 20% 40% / 34px 34px no-repeat. */
+  --ui-cup-ring: radial-gradient(circle closest-side,
+      transparent 0 76%, rgba(92, 58, 20, 0.3) 80% 92%, transparent 97%);
+  /* Pedaço de fita crepe (as pontas escurecem onde a cola pegou poeira). */
+  --ui-tape: linear-gradient(90deg, rgba(26, 22, 18, 0.14), transparent 14% 86%,
+      rgba(26, 22, 18, 0.14)), #d9c890;
+  --ui-led-bg: #1a1612;                  /* plaquinha preta de preço */
+  --ui-led: #e0b021;                     /* giz amarelo da plaquinha */
+  --ui-chalk: #efe6cd;                   /* giz branco encardido */
+  /* Poeira de giz mal apagado na plaquinha preta. */
+  --ui-chalk-dust: radial-gradient(ellipse 70% 60% at 28% 38%,
+      rgba(239, 230, 205, 0.15), transparent 70%);
+  /* Letra de máquina: senha, cupom e instrumentação. */
+  --ui-mono: ui-monospace, 'Cascadia Mono', Consolas, 'Courier New', monospace;
 }
 `;
 

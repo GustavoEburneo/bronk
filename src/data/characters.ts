@@ -76,7 +76,7 @@ export const characterTable: CharacterDef[] = [
   {
     id: 'capivara',
     name: 'Capivara',
-    tagline: 'Mordida automática — briga colada: curto alcance, ritmo rápido',
+    tagline: 'Mordida automática — alcance curto, ritmo rápido, paciência zero',
     stats: { moveSpeed: 8, maxHp: 100, radius: 0.5, contactIFrames: 0.6 },
     // Alcance 3,2 desde 2026-12-03 (era 2,2): a mordida ficava colada demais
     // no corpo — o jogador apanhava antes de ver o próprio ataque.
@@ -88,7 +88,7 @@ export const characterTable: CharacterDef[] = [
     id: 'carteiro',
     name: 'Carteiro',
     tagline:
-      'Cartas que voltam — briga à distância: a carta atravessa a horda na ida e na volta',
+      'Cartas que voltam, igual boleto — de longe, atravessam a horda na ida e na volta',
     stats: { moveSpeed: 8, maxHp: 100, radius: 0.5, contactIFrames: 0.6 },
     unlockAchievementId: 'carteira-assinada',
     ability: {
@@ -107,7 +107,7 @@ export const characterTable: CharacterDef[] = [
     id: 'churrasqueiro',
     name: 'Churrasqueiro',
     tagline:
-      'Baforadas de fumaça ao redor — briga no meio da horda: ser cercado é o plano',
+      'Fumaça na cara de quem chegar perto — briga no meio da horda: ser cercado é o plano',
     stats: { moveSpeed: 8, maxHp: 100, radius: 0.5, contactIFrames: 0.6 },
     // Dano do pulso: o experimento 6 → 8 de 2026-11-18 foi REVERTIDO pelo
     // game-designer no fechamento do balanceamento (GDD, "Balanceamento do

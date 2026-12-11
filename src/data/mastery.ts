@@ -94,24 +94,24 @@ export const masteryTable: MasteryTreeDef[] = [
       {
         name: 'Dentada',
         nodes: [
-          { id: 'cap-dente', name: 'Dente Amolado', icon: '🦷', effectLine: '+6% de dano', maxRank: 3, effect: pct('ability.damage', 0.06) },
-          { id: 'cap-bocarra', name: 'Bocarra', icon: '👄', effectLine: '+8% de alcance', maxRank: 2, effect: pct('ability.range', 0.08), requires: 'cap-dente' },
-          { id: 'cap-roedor', name: 'Instinto de Roedor', icon: '⚡', effectLine: '-5% de recarga', maxRank: 2, effect: pct('ability.cooldown', -0.05, 0.35), requires: 'cap-bocarra' },
+          { id: 'cap-dente', name: 'Dente no Meio-Fio', icon: '🦷', effectLine: '+6% de dano', maxRank: 3, effect: pct('ability.damage', 0.06) },
+          { id: 'cap-bocarra', name: 'Boca de Bueiro', icon: '👄', effectLine: '+8% de alcance', maxRank: 2, effect: pct('ability.range', 0.08), requires: 'cap-dente' },
+          { id: 'cap-roedor', name: 'Fome de Fim de Mês', icon: '⚡', effectLine: '-5% de recarga', maxRank: 2, effect: pct('ability.cooldown', -0.05, 0.35), requires: 'cap-bocarra' },
         ],
       },
       {
         name: 'Couro',
         nodes: [
-          { id: 'cap-couro', name: 'Couro Grosso', icon: '🛡️', effectLine: '+8 de HP máximo', maxRank: 3, effect: flat('player.maxHp', 8) },
-          { id: 'cap-lama', name: 'Banho de Lama', icon: '💧', effectLine: '+0,2 de HP por segundo', maxRank: 2, effect: flat('player.hpRegen', 0.2), requires: 'cap-couro' },
+          { id: 'cap-couro', name: 'Couro de Sofá Velho', icon: '🛡️', effectLine: '+8 de HP máximo', maxRank: 3, effect: flat('player.maxHp', 8) },
+          { id: 'cap-lama', name: 'Banho de Valeta', icon: '💧', effectLine: '+0,2 de HP por segundo', maxRank: 2, effect: flat('player.hpRegen', 0.2), requires: 'cap-couro' },
           { id: 'cap-casca', name: 'Casca de Jacaré', icon: '🐊', effectLine: '-1 de dano por pancada', maxRank: 1, effect: flat('player.contactArmor', 1), requires: 'cap-lama' },
         ],
       },
       {
         name: 'Malandragem',
         nodes: [
-          { id: 'cap-trote', name: 'Trote de Brejo', icon: '🐾', effectLine: '+3% de velocidade', maxRank: 3, effect: pct('player.moveSpeed', 0.03) },
-          { id: 'cap-mergulho', name: 'Mergulho no Rio', icon: '🌊', effectLine: 'esquiva recarrega 10% mais rápido', maxRank: 2, effect: pct('dash.cooldown', -0.1, 0.6), requires: 'cap-trote' },
+          { id: 'cap-trote', name: 'Trote de Caloteiro', icon: '🐾', effectLine: '+3% de velocidade', maxRank: 3, effect: pct('player.moveSpeed', 0.03) },
+          { id: 'cap-mergulho', name: 'Mergulho no Córrego', icon: '🌊', effectLine: 'esquiva recarrega 10% mais rápido', maxRank: 2, effect: pct('dash.cooldown', -0.1, 0.6), requires: 'cap-trote' },
         ],
       },
     ],
@@ -122,24 +122,24 @@ export const masteryTable: MasteryTreeDef[] = [
       {
         name: 'Correspondência',
         nodes: [
-          { id: 'car-selo', name: 'Selo Expresso', icon: '📬', effectLine: '-4% de recarga', maxRank: 3, effect: pct('ability.cooldown', -0.04, 0.35) },
-          { id: 'car-registrada', name: 'Carta Registrada', icon: '✉️', effectLine: '+8% de dano', maxRank: 2, effect: pct('ability.damage', 0.08), requires: 'car-selo' },
-          { id: 'car-ar', name: 'Aviso de Recebimento', icon: '🎯', effectLine: '+4% de chance de crítico', maxRank: 2, effect: flat('ability.critChance', 0.04), requires: 'car-registrada' },
+          { id: 'car-selo', name: 'Selo Lambido', icon: '📬', effectLine: '-4% de recarga', maxRank: 3, effect: pct('ability.cooldown', -0.04, 0.35) },
+          { id: 'car-registrada', name: 'Multa Registrada', icon: '✉️', effectLine: '+8% de dano', maxRank: 2, effect: pct('ability.damage', 0.08), requires: 'car-selo' },
+          { id: 'car-ar', name: 'Aviso de Cobrança', icon: '🎯', effectLine: '+4% de chance de crítico', maxRank: 2, effect: flat('ability.critChance', 0.04), requires: 'car-registrada' },
         ],
       },
       {
         name: 'Rota',
         nodes: [
-          { id: 'car-rota', name: 'Rota Longa', icon: '🗺️', effectLine: '+8% de alcance', maxRank: 3, effect: pct('ability.range', 0.08) },
-          { id: 'car-malote', name: 'Malote Fundo', icon: '🎒', effectLine: '+20% no raio do ímã de XP', maxRank: 2, effect: pct('xp.magnetRadius', 0.2), requires: 'car-rota' },
+          { id: 'car-rota', name: 'Rota sem Asfalto', icon: '🗺️', effectLine: '+8% de alcance', maxRank: 3, effect: pct('ability.range', 0.08) },
+          { id: 'car-malote', name: 'Malote Extraviado', icon: '🎒', effectLine: '+20% no raio do ímã de XP', maxRank: 2, effect: pct('xp.magnetRadius', 0.2), requires: 'car-rota' },
         ],
       },
       {
         name: 'Fôlego',
         nodes: [
-          { id: 'car-bike', name: 'Bicicleta Cargueira', icon: '🚲', effectLine: '+3% de velocidade', maxRank: 3, effect: pct('player.moveSpeed', 0.03) },
-          { id: 'car-cachorro', name: 'Fuga de Cachorro', icon: '🐕', effectLine: 'esquiva recarrega 10% mais rápido', maxRank: 2, effect: pct('dash.cooldown', -0.1, 0.6), requires: 'car-bike' },
-          { id: 'car-colete', name: 'Colete Refletivo', icon: '🦺', effectLine: '+10 de HP máximo', maxRank: 2, effect: flat('player.maxHp', 10), requires: 'car-cachorro' },
+          { id: 'car-bike', name: 'Bicicleta sem Freio', icon: '🚲', effectLine: '+3% de velocidade', maxRank: 3, effect: pct('player.moveSpeed', 0.03) },
+          { id: 'car-cachorro', name: 'Cachorro Solto na Rua', icon: '🐕', effectLine: 'esquiva recarrega 10% mais rápido', maxRank: 2, effect: pct('dash.cooldown', -0.1, 0.6), requires: 'car-bike' },
+          { id: 'car-colete', name: 'Colete Vencido', icon: '🦺', effectLine: '+10 de HP máximo', maxRank: 2, effect: flat('player.maxHp', 10), requires: 'car-cachorro' },
         ],
       },
     ],
@@ -150,24 +150,24 @@ export const masteryTable: MasteryTreeDef[] = [
       {
         name: 'Brasa',
         nodes: [
-          { id: 'chu-brasa', name: 'Brasa Viva', icon: '🔥', effectLine: '+6% de dano', maxRank: 3, effect: pct('ability.damage', 0.06) },
-          { id: 'chu-abanador', name: 'Abanador de Palha', icon: '🪭', effectLine: '+8% de alcance', maxRank: 2, effect: pct('ability.range', 0.08), requires: 'chu-brasa' },
-          { id: 'chu-fogo-alto', name: 'Fogo Alto', icon: '♨️', effectLine: '-5% de recarga', maxRank: 2, effect: pct('ability.cooldown', -0.05, 0.35), requires: 'chu-abanador' },
+          { id: 'chu-brasa', name: 'Álcool na Brasa', icon: '🔥', effectLine: '+6% de dano', maxRank: 3, effect: pct('ability.damage', 0.06) },
+          { id: 'chu-abanador', name: 'Abanador de Papelão', icon: '🪭', effectLine: '+8% de alcance', maxRank: 2, effect: pct('ability.range', 0.08), requires: 'chu-brasa' },
+          { id: 'chu-fogo-alto', name: 'Fogo no Talo', icon: '♨️', effectLine: '-5% de recarga', maxRank: 2, effect: pct('ability.cooldown', -0.05, 0.35), requires: 'chu-abanador' },
         ],
       },
       {
         name: 'Avental',
         nodes: [
-          { id: 'chu-avental', name: 'Avental de Couro', icon: '🥼', effectLine: '+10 de HP máximo', maxRank: 3, effect: flat('player.maxHp', 10) },
+          { id: 'chu-avental', name: 'Avental Engordurado', icon: '🥼', effectLine: '+10 de HP máximo', maxRank: 3, effect: flat('player.maxHp', 10) },
           { id: 'chu-sal', name: 'Sal Grosso', icon: '🧂', effectLine: '-1 de dano por pancada', maxRank: 1, effect: flat('player.contactArmor', 1), requires: 'chu-avental' },
-          { id: 'chu-picanha', name: 'Picanha na Tábua', icon: '🥩', effectLine: '+0,25 de HP por segundo', maxRank: 2, effect: flat('player.hpRegen', 0.25), requires: 'chu-sal' },
+          { id: 'chu-picanha', name: 'Carne de Segunda', icon: '🥩', effectLine: '+0,25 de HP por segundo', maxRank: 2, effect: flat('player.hpRegen', 0.25), requires: 'chu-sal' },
         ],
       },
       {
         name: 'Resenha',
         nodes: [
-          { id: 'chu-farofa', name: 'Farofa pra Viagem', icon: '🍚', effectLine: '+8% de XP por orbe', maxRank: 3, effect: pct('xp.gainMultiplier', 0.08) },
-          { id: 'chu-chinelada', name: 'Chinelada no Vento', icon: '🩴', effectLine: 'empurra 0,3 u quem você acerta', maxRank: 2, effect: flat('ability.knockback', 0.3), requires: 'chu-farofa' },
+          { id: 'chu-farofa', name: 'Farofa de Ontem', icon: '🍚', effectLine: '+8% de XP por orbe', maxRank: 3, effect: pct('xp.gainMultiplier', 0.08) },
+          { id: 'chu-chinelada', name: 'Chinelada de Aviso', icon: '🩴', effectLine: 'empurra 0,3 u quem você acerta', maxRank: 2, effect: flat('ability.knockback', 0.3), requires: 'chu-farofa' },
         ],
       },
     ],

@@ -20,13 +20,19 @@ import {
   BIPED_STRIDE,
   PLAYER_BODY_NAME,
   addBipedEyes,
+  createDroopyEye,
+  createEyeWhiteMaterial,
+  LEFT_LID,
+  RIGHT_LID,
   applyInvulnBlink,
   createTaperLimb,
   createUprightLoft,
   hangingBox,
   snapped,
 } from './shared';
-import { EYE_BLACK_HEX, EYE_WHITE_HEX, INK_HEX } from '../palette';
+import { EYE_BLACK_HEX, INK_HEX } from '../palette';
+import { paintEyeWhitePlain } from '../eyeTexture';
+import { INK } from '../worldTextures';
 
 /** Janela (s) do braço do carteiro depois de soltar a carta. */
 const THROW_SECONDS = 0.3;
@@ -66,13 +72,13 @@ export function createCarteiroView(ground: GroundHeightFn): PlayerView {
   const letterMaterial = snapped({ map: createEnvelopeTexture(), emissive: 0x6a6452 });
   const shortsMaterial = snapped({ color: 0xdcc27c, flatShading: true });
   const sockMaterial = snapped({
-    map: createSockTexture('#2f9df0', '#ffd21f'),
+    map: createSockTexture('#2f9df0', INK.amarelo),
     emissive: 0x3c3a32,
     flatShading: true,
   });
   const sockPlainMaterial = snapped({ color: 0xfbf7ea, emissive: 0x3c3a32, flatShading: true });
   const sneakerMaterial = snapped({ color: 0xe0382c, emissive: 0x2a0806 });
-  const whiteMaterial = snapped({ color: EYE_WHITE_HEX });
+  const whiteMaterial = createEyeWhiteMaterial();
   const blackMaterial = snapped({ color: EYE_BLACK_HEX });
   const mouthMaterial = snapped({ color: 0x5a1820 });
   const dogMaterial = snapped({ map: createCarameloTexture(), emissive: 0x3a2204, flatShading: true });
@@ -148,7 +154,7 @@ export function createCarteiroView(ground: GroundHeightFn): PlayerView {
   const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.08, 0.03), mouthMaterial);
   mouth.position.set(0.02, -0.19, 0.235);
   mouth.rotation.z = 0.12;
-  const toothGeometry = new THREE.BoxGeometry(0.055, 0.06, 0.03);
+  const toothGeometry = paintEyeWhitePlain(new THREE.BoxGeometry(0.055, 0.06, 0.03));
   const leftTooth = new THREE.Mesh(toothGeometry, whiteMaterial);
   leftTooth.position.set(-0.03, -0.17, 0.25);
   leftTooth.rotation.z = 0.2;
@@ -266,7 +272,7 @@ export function createCarteiroView(ground: GroundHeightFn): PlayerView {
   // Tênis vermelho encardido de sola branca.
   const makeSneaker = (): THREE.Group => {
     const sneaker = new THREE.Group();
-    const sole = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.05, 0.36), whiteMaterial);
+    const sole = new THREE.Mesh(paintEyeWhitePlain(new THREE.BoxGeometry(0.2, 0.05, 0.36)), whiteMaterial);
     sole.position.set(0, 0.025, 0.07);
     const upper = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.09, 0.3), sneakerMaterial);
     upper.position.set(0, 0.09, 0.05);
@@ -321,11 +327,11 @@ export function createCarteiroView(ground: GroundHeightFn): PlayerView {
   const dogSnout = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.11, 0.1), dogCreamMaterial);
   dogSnout.position.set(0, 0, 0.01);
   // Olhos esbugalhados desiguais também no cachorro (regra da casa).
-  const dogLeftEye = new THREE.Mesh(new THREE.SphereGeometry(0.05, 6, 4), whiteMaterial);
+  const dogLeftEye = createDroopyEye(0.05, LEFT_LID, whiteMaterial, 6, 4);
   dogLeftEye.position.set(-0.09, 0.14, -0.08);
-  const dogRightEye = new THREE.Mesh(new THREE.SphereGeometry(0.075, 6, 4), whiteMaterial);
+  const dogRightEye = createDroopyEye(0.075, RIGHT_LID, whiteMaterial, 6, 4);
   dogRightEye.position.set(0.1, 0.15, -0.07);
-  const dogPupilGeometry = new THREE.SphereGeometry(0.03, 5, 3);
+  const dogPupilGeometry = new THREE.SphereGeometry(0.022, 5, 3);
   const dogLeftPupil = new THREE.Mesh(dogPupilGeometry, blackMaterial);
   dogLeftPupil.position.set(-0.09, 0.175, -0.05);
   const dogRightPupil = new THREE.Mesh(dogPupilGeometry, blackMaterial);

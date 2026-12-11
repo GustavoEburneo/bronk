@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { rig } from './enemyRig';
 import type { EnemyTypeModel } from './enemyParts';
-import { buildGroupedModel, eyeball, foot, limb, rigged, styleOf } from './enemyParts';
+import { buildGroupedModel, eyeball, foot, limb, pupil, rigged, styleOf } from './enemyParts';
 import type { UvRect } from './enemyTexturesAvenidaFeira';
 import {
   ATLAS_BODY,
@@ -284,8 +284,8 @@ export function createConeModel(r: number, eyeWhite: THREE.Material, eyeBlack: T
       {
         material: eyeBlack,
         parts: [
-          eyeball(r * 0.09, -r * 0.22, r * 1.52, r * 0.58, 5, leftEye),
-          eyeball(r * 0.065, r * 0.21, r * 1.56, r * 0.52, 5, rightEye),
+          pupil(r * 0.09, -r * 0.22, r * 1.52, r * 0.58, leftEye),
+          pupil(r * 0.065, r * 0.21, r * 1.56, r * 0.52, rightEye),
         ],
       },
     ],
@@ -394,8 +394,8 @@ export function createRatoModel(r: number, eyeWhite: THREE.Material, eyeBlack: T
       {
         material: eyeBlack,
         parts: [
-          eyeball(r * 0.11, -r * 0.39, r * 0.82, r * 1.31, 5, leftEye),
-          eyeball(r * 0.08, r * 0.43, r * 0.88, r * 1.2, 5, rightEye),
+          pupil(r * 0.11, -r * 0.39, r * 0.82, r * 1.31, leftEye),
+          pupil(r * 0.08, r * 0.43, r * 0.88, r * 1.2, rightEye),
         ],
       },
     ],
@@ -516,8 +516,8 @@ export function createBritadeiraModel(
       {
         material: eyeBlack,
         parts: [
-          eyeball(r * 0.12, -r * 0.34, r * 2.38, r * 0.81, 5, leftEye),
-          eyeball(r * 0.1, r * 0.36, r * 2.48, r * 0.76, 5, rightEye),
+          pupil(r * 0.12, -r * 0.34, r * 2.38, r * 0.81, leftEye),
+          pupil(r * 0.1, r * 0.36, r * 2.48, r * 0.76, rightEye),
         ],
       },
     ],
@@ -642,8 +642,8 @@ export function createPomboModel(r: number, eyeBlack: THREE.Material): EnemyType
       {
         material: eyeBlack,
         parts: [
-          bobEye(eyeball(r * 0.08, -r * 0.37, flightY + r * 0.78, r * 1.36, 5, leftEye), leftEye),
-          bobEye(eyeball(r * 0.1, r * 0.39, flightY + r * 0.75, r * 1.34, 5, rightEye), rightEye),
+          bobEye(pupil(r * 0.08, -r * 0.37, flightY + r * 0.78, r * 1.36, leftEye), leftEye),
+          bobEye(pupil(r * 0.1, r * 0.39, flightY + r * 0.75, r * 1.34, rightEye), rightEye),
         ],
       },
     ],
